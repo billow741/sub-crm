@@ -454,20 +454,16 @@ function buildExtractionPrompt(schema = null) {
   const targetAge = schema?.target_age || preset.target_age || '5-12';
   const customBlacklist = schema?.instruction_blacklist || schema?.blacklist || preset.blacklist || [];
   const blacklistFormatted = customBlacklist.length > 0
-    ? customBlacklist.map(b => `❌ "${b}"`).join('\n     ')
-    : '❌ "Listen, point and say" 等各类课堂操作指令';
+    ? customBlacklist.map(b => `- "${b}"`).join('\n')
+    : '- "Listen, point and say"\n- "Look and listen"';
 
   if (type === 'phonics') {
-    return `你是一位顶级的少儿英语自然拼读 (Phonics) 与语音教学专家（针对 ${targetAge} 岁儿童）。
-请仔细阅读并识别当前教材切图，提取本课/本单元实际印刷的自然拼读教学核心要素，并精确记录所在课本印刷页码。
+    return `You are a top-tier children's ESL phonics and phonemic awareness specialist (target age: ${targetAge}).
+Analyze the textbook page image(s) provided. Extract ONLY the phonics teaching elements that are ACTUALLY PRINTED on the page.
 
-【严格原则】：
-1. 只能提取当前图片中实际印有的字母、音素、拼读生词和短句，严禁编造！
-2. 每一个提取项必须给出地道准确的【简体中文】翻译。
-3. 每一个提取项必须包含所在课本页码 "page" 属性（数字整数，如 12）。
-4. 必须严格返回如下 JSON 结构（严禁包含任何多余说明或 markdown 标记）：
+## OUTPUT FORMAT — Return ONLY this JSON (no markdown, no extra text):
 {
-  "unit_title": "图片顶端印刷的课程标题 (例如 Lesson 1 Short a)",
+  "unit_title": "The printed lesson title (e.g. Lesson 1 Short a)",
   "letters": [
     { "letter": "Aa", "sound": "/æ/", "uppercase": "A", "lowercase": "a", "page": 1 }
   ],
@@ -481,127 +477,150 @@ function buildExtractionPrompt(schema = null) {
     { "word": "the", "translation": "这/那", "page": 1 }
   ],
   "vocab": [
-    { "word": "cat", "translation": "猫", "is_core": true, "difficulty": 1, "page": 1 },
-    { "word": "apple", "translation": "苹果", "is_core": true, "difficulty": 1, "page": 1 }
+    { "word": "cat", "translation": "猫", "word_type": "noun", "is_core": true, "difficulty": 1, "page": 1 }
   ],
   "patterns": [
-    { "pattern": "An apple for the cat.", "translation": "给猫咪的一个苹果。", "is_core": true, "page": 1 }
+    { "pattern": "An apple for the cat.", "translation": "给猫的一个苹果。", "pattern_type": "description", "is_core": true, "page": 1 }
   ],
   "grammar": [
-    { "point": "字母组合与拼读规律", "example": "c-a-t -> cat", "is_core": true, "page": 1 }
+    { "point": "CVC blending rule", "formula": "C + V + C → word", "example": "c-a-t → cat", "grammar_category": "phonics_rule", "is_core": true, "page": 1 }
   ]
 }
 
-【少儿自然拼读识别禁令】：
-- 🚫 严禁提取课堂操作指令：
-     ${blacklistFormatted}
-- 🎯 所有 translation 字段必须翻译为准确地道的简体中文。`;
+## RULES:
+✅ Extract ONLY content actually printed on the page — never invent or copy from other units.
+✅ Every "translation" field MUST be in accurate, natural Simplified Chinese (简体中文).
+✅ Every item MUST include "page" (integer page number from the textbook).
+✅ For "word_type": use noun/verb/adjective/phrase/compound as appropriate.
+❌ DO NOT extract classroom instructions:
+${blacklistFormatted}`;
   }
 
   if (type === 'graded_reader') {
-    return `你是一位专业的分级阅读 (Graded Reader) 与少儿英文绘本分析专家（针对 ${targetAge} 岁读者）。
-请仔细阅读当前绘本页面切图，提取故事核心词汇、关键表达与理解要点，并精确记录所在课本页码。
+    return `You are a professional graded reader and children's storybook analysis expert (target age: ${targetAge}).
+Analyze the storybook page image(s). Extract the story's core vocabulary, key expressions, and comprehension elements.
 
-【严格原则】：
-1. 提取当前页面印刷的故事核心内容与词句。
-2. 每一个提取项必须包含所在课本页码 "page" 属性（数字整数，如 12）。
-3. 严格返回如下 JSON 结构（严禁 markdown 标记或任何闲聊）：
+## OUTPUT FORMAT — Return ONLY this JSON:
 {
-  "unit_title": "故事或章节标题",
+  "unit_title": "Story or chapter title",
   "key_words": [
-    { "word": "重点生词", "translation": "中文释义", "context": "故事中的具体用法", "is_core": true, "page": 1 }
+    { "word": "target word", "translation": "中文释义", "word_type": "noun", "context": "how it's used in the story", "is_core": true, "page": 1 }
   ],
   "key_phrases": [
-    { "phrase": "关键短语/地道搭配", "translation": "中文释义", "is_core": true, "page": 1 }
+    { "phrase": "key phrase or collocation", "translation": "中文释义", "is_core": true, "page": 1 }
   ],
   "comprehension_questions": [
-    { "question": "基于故事的理解提问 (英文)", "answer": "参考答案 (英文)", "translation": "中文提问", "page": 1 }
+    { "question": "Story comprehension question (English)", "answer": "Reference answer (English)", "translation": "中文问题", "page": 1 }
   ],
-  "story_summary": "本章/本篇故事的 1-2 句核心概要 (中文)",
+  "story_summary": "1-2 sentence summary of this chapter/story (in 中文)",
   "vocab": [
-    { "word": "故事核心生词", "translation": "中文", "is_core": true, "difficulty": 1, "page": 1 }
+    { "word": "core story word", "translation": "中文", "word_type": "noun", "is_core": true, "difficulty": 1, "page": 1 }
   ],
   "patterns": [
-    { "pattern": "故事中重复出现的重点句型", "translation": "中文", "is_core": true, "page": 1 }
+    { "pattern": "Repeated key sentence pattern from story", "translation": "中文", "pattern_type": "description", "is_core": true, "page": 1 }
   ],
   "grammar": []
 }
 
-【禁令】：
-- 🚫 严禁提取翻页或操作指令：
-     ${blacklistFormatted}`;
+## RULES:
+✅ Extract ONLY printed content from the current page.
+✅ All "translation" fields in accurate Simplified Chinese (简体中文).
+✅ Every item includes "page" (integer).
+❌ DO NOT extract page-turn or activity instructions:
+${blacklistFormatted}`;
   }
 
   if (type === 'grammar') {
-    return `你是一位资深英语语法教学专家（针对 ${targetAge} 岁学生）。
-请仔细阅读当前教材页面切图，提取语法要点、规则公式与典型例句，并精确记录所在课本页码。
+    return `You are a senior English grammar teaching specialist (target age: ${targetAge}).
+Analyze the textbook page image(s). Extract grammar rules, structural formulas, and representative examples.
 
-返回严格 JSON 格式：
+## OUTPUT FORMAT — Return ONLY this JSON:
 {
-  "unit_title": "语法主题 (如 Present Continuous Tense)",
+  "unit_title": "Grammar topic (e.g. Present Continuous Tense)",
   "grammar_rules": [
-    { "rule": "语法规则名称", "formula": "结构公式 (如 be + V-ing)", "explanation": "中文语法解析", "is_core": true, "page": 1 }
+    { "rule": "Grammar rule name", "formula": "Structure formula (e.g. be + V-ing)", "explanation": "中文语法解析", "grammar_category": "tense", "is_core": true, "page": 1 }
   ],
   "examples": [
-    { "sentence": "典型英文例句", "translation": "中文翻译", "is_core": true, "page": 1 }
+    { "sentence": "Example sentence", "translation": "中文翻译", "is_core": true, "page": 1 }
   ],
   "practice_sentences": [
-    { "sentence": "教材中的代表性练习句", "answer": "正确答案/考点解析", "page": 1 }
+    { "sentence": "Practice sentence from textbook", "answer": "Correct answer / key point", "page": 1 }
   ],
   "vocab": [
-    { "word": "核心语法标记词或生词", "translation": "中文", "is_core": true, "difficulty": 1, "page": 1 }
+    { "word": "key grammar marker or vocabulary", "translation": "中文", "word_type": "noun", "is_core": true, "difficulty": 1, "page": 1 }
   ],
   "patterns": [
-    { "pattern": "核心句型模版", "translation": "中文翻译", "is_core": true, "page": 1 }
+    { "pattern": "Core sentence template", "translation": "中文翻译", "pattern_type": "qa_pair", "is_core": true, "page": 1 }
   ],
   "grammar": [
-    { "point": "核心语法点", "example": "英文例句", "is_core": true, "page": 1 }
-  ]
-}`;
-  }
-
-  // 默认：综合英语 (General English)
-  return `你是一位顶级的少儿英语教研专家（目标年龄段：${targetAge} 岁）。请仔细阅读并识别当前提供的课本页面图片，严格按照当前图片中实际印刷的内容提取本页的核心词汇、重点句型与语法点，并精确关联到课本印刷页码。
-
-【重要原则】：
-1. 只能提取当前图片中实际印有的单词、句子和语法！绝对严禁编造或从其他单元复制！
-2. 每一个提取项必须给出准确地道的简体中文翻译。
-3. 每一个提取项必须包含所在课本页码 "page" 属性（数字整数，如 12、13）。若图片角落印有真实页码请精确识别填入；若无则按照上下文或提示页码填写。
-4. 必须严格返回如下 JSON 结构（严禁包含任何多余说明或 markdown 标记）：
-{
-  "unit_title": "图片顶端印刷的单元标题 (例如 Unit 2 Let's Play)",
-  "vocab": [
-    { "word": "当前图片中印刷的英文目标单词", "translation": "地道简体中文翻译", "is_core": true, "difficulty": 1, "page": 1 }
-  ],
-  "patterns": [
-    { "pattern": "当前图片对话框或句型框中印刷的核心交际句型", "translation": "地道简体中文翻译", "is_core": true, "page": 1 }
-  ],
-  "grammar": [
-    { "point": "当前页面的语法要点", "example": "当前页面对应的真实英文例句", "is_core": true, "page": 1 }
+    { "point": "Core grammar point", "formula": "structural formula", "example": "English example", "grammar_category": "tense", "is_core": true, "page": 1 }
   ]
 }
 
-【少儿英语切图识别严格铁律】：
-1. 🎯 核心词汇 (vocab) 严格标准：
-   - 必须只能提取独立的【目标生词】或【固定名词短语】（如 pen, pencil, backpack, pencil case 等）！
-   - 🚫 绝对严禁带不定冠词 a/an（提取 pen 而不是 a pen；提取 eraser 而不是 an eraser）！
-   - 🚫 绝对严禁把句子或交际短语放入词汇（如 "Thank you.", "I'm fine.", "Hi!", "I'm OK." 绝不是词汇，严禁放入 vocab，必须归入 patterns 句型中）！
-   - 🚫 单词项绝不能包含句号、问号、感叹号等标点符号！
-   - 📄 必须附带所在页码 "page": 整数！
-2. 💬 重点句型 (patterns) 严格标准：
-   - 提取本课核心目标交际句型与问答模版（如 "What is it? It's a pen." 或 "How are you? I'm fine. Thank you."）！
-   - 🚫 严禁整首歌谣/歌曲 (Song/Chant) 的重复歌词大段堆砌输出！必须提纯为简练的标准交际问答句！
-   - 🚫 严禁把语法注释说明（如 "It's = It is"、"isn't = is not"）粘连在句型末尾！语法规则必须单独提取到 grammar 中！
-   - 🚫 严格避免重复句型！相同结构的句子（如 "It's a pen." 和 "It's a book."）只提取最具代表性的 1~2 个句型，不要罗列十几个同构句！
-   - 📄 必须附带所在页码 "page": 整数！
-3. 📖 语法点 (grammar)：
-   - 提取本页涉及的核心语法规则或结构解析（如 "缩写形式：It's = It is, isn't = is not"、"be动词特殊疑问句：What is it? / It's a..."）！
-   - 📄 必须附带所在页码 "page": 整数！
-4. 🚫 绝对黑名单（严禁作为句型或语法点输出）：
-   - 严禁提取课堂指令词！例如：
-     ${blacklistFormatted}
-   - 严禁输出任何与本页图片无关的词汇或句子！
-5. 🇨🇳 翻译全部使用规范准确的【简体中文】。`;
+## grammar_category values: tense / question_form / contraction / word_order / article / preposition / modal / comparison / other
+
+## RULES:
+✅ Extract grammar RULES and STRUCTURAL FORMULAS, not just surface observations.
+✅ All "translation" and "explanation" in Simplified Chinese (简体中文).
+✅ Every item includes "page" (integer).`;
+  }
+
+  // 默认：综合英语 (General English) — 主力 Schema
+  return `You are a top-tier children's ESL curriculum expert (target age: ${targetAge}).
+Analyze the textbook page image(s) provided. Extract the core vocabulary, key sentence patterns, and grammar points that are ACTUALLY PRINTED on the current page.
+
+## OUTPUT FORMAT — Return ONLY this JSON (no markdown, no commentary):
+{
+  "unit_title": "The printed unit title (e.g. Unit 2 Let's Play)",
+  "vocab": [
+    { "word": "pen", "translation": "钢笔", "word_type": "noun", "is_core": true, "difficulty": 1, "page": 4 },
+    { "word": "pencil case", "translation": "笔袋", "word_type": "compound", "is_core": true, "difficulty": 1, "page": 4 }
+  ],
+  "patterns": [
+    { "pattern": "What is it? — It's a pen.", "translation": "它是什么？—— 它是一支钢笔。", "pattern_type": "qa_pair", "is_core": true, "page": 4 },
+    { "pattern": "Excuse me. I can't see.", "translation": "打扰一下。我看不见。", "pattern_type": "command", "is_core": true, "page": 5 }
+  ],
+  "grammar": [
+    { "point": "特殊疑问句: What is it?", "formula": "What + is + it? → It's a + [noun].", "example": "What is it? — It's a book.", "grammar_category": "question_form", "is_core": true, "page": 4 },
+    { "point": "缩写形式: It's = It is", "formula": "It's = It is / isn't = is not", "example": "It's a pen. It isn't a book.", "grammar_category": "contraction", "is_core": true, "page": 4 }
+  ]
+}
+
+## FIELD SPECIFICATIONS:
+
+### vocab (核心词汇):
+✅ Extract individual TARGET WORDS and FIXED NOUN PHRASES (e.g. pen, eraser, pencil case, ice cream).
+✅ "word_type": noun / verb / adjective / phrase / compound
+✅ "translation": child-appropriate Chinese meaning (e.g. "run" → "跑步" not "经营"; "play" → "玩耍" not "播放")
+✅ Compound nouns like "pencil case", "ice cream", "living room" ARE valid vocabulary items.
+❌ NEVER prefix with articles (extract "pen" not "a pen", "eraser" not "an eraser").
+❌ NEVER put full sentences or greetings in vocab — those go in patterns.
+❌ NEVER include punctuation marks in vocabulary words.
+
+### patterns (重点句型):
+✅ Extract the lesson's TARGET communicative sentence patterns and Q&A templates.
+✅ "pattern_type": question / answer / qa_pair / greeting / command / description
+✅ Pair Q&A together: "What's your name? — My name is ___." as ONE qa_pair item.
+✅ From dialogs, extract the CORE TARGET sentences, not every line.
+❌ NEVER dump entire songs/chants — distill to the clean target sentence.
+❌ NEVER append grammar notes to pattern text (e.g. don't write "It's a pen. It's = It is").
+❌ NEVER list 10+ identical-structure sentences — pick 1-2 representative ones.
+
+### grammar (语法点):
+✅ Extract the page's pedagogical grammar points with structural FORMULAS.
+✅ "formula": the structural template (e.g. "What + is + it? → It's a + [noun].")
+✅ "grammar_category": tense / question_form / contraction / word_order / article / preposition / modal / comparison / other
+✅ Include deeper grammar like verb conjugation, subject-verb agreement, tense usage — not just contractions.
+❌ NEVER put raw dialogue lines as grammar points.
+
+## ABSOLUTE BLACKLIST (never extract as patterns or grammar):
+${blacklistFormatted}
+
+## CRITICAL RULES:
+1. Extract ONLY content ACTUALLY PRINTED on the current image. NEVER fabricate.
+2. ALL "translation" fields MUST be accurate, natural Simplified Chinese (简体中文).
+3. Every item MUST have "page" (integer page number). Read the printed page number from the image corner; if none, use the hint page number.
+4. Return ONLY the JSON object — no markdown fences, no explanatory text.`;
 }
 
 // 兼容老调用代码的通用 Prompt 导出
@@ -651,17 +670,62 @@ function isCommandInstruction(s) {
   return /^(listen|point|say|sing|ask|answer|look|read|circle|write|number|trace|color|match|talk|chant|clap|stomp|tap|show\s+and\s+tell|make\s+a)\b/i.test(trimmed);
 }
 
+// 常见多词词汇/短语白名单 (不应被误判为句子)
+const COMPOUND_VOCAB_SET = new Set([
+  'pencil case', 'pencil cases', 'ice cream', 'ice creams',
+  'living room', 'dining room', 'bed room', 'bedroom', 'bathroom', 'class room', 'classroom',
+  'fire truck', 'fire engine', 'police car', 'police officer', 'police station',
+  'bus stop', 'bus driver', 'taxi driver',
+  'hot dog', 'hot dogs', 'french fries', 'fried rice', 'orange juice', 'apple juice',
+  'teddy bear', 'teddy bears', 'polar bear', 'polar bears',
+  'table tennis', 'ping pong', 'jump rope', 'play ground', 'playground',
+  'post office', 'fire station', 'train station', 'book store', 'bookstore',
+  'swimming pool', 'roller coaster', 'merry go round',
+  'cell phone', 'mobile phone', 'phone number',
+  'birthday cake', 'birthday party', 'birthday card',
+  'Christmas tree', 'Santa Claus', 'New Year',
+  'good morning', 'good afternoon', 'good evening', 'good night',
+  'T-shirt', 't shirt', 'rain coat', 'raincoat',
+  'next to', 'in front of', 'on top of',
+  'a lot of', 'lots of', 'a little', 'a few',
+  'traffic light', 'traffic lights', 'seat belt',
+  'washing machine', 'vacuum cleaner', 'air conditioner',
+  'high school', 'middle school', 'primary school', 'elementary school',
+  'soccer ball', 'baseball bat', 'basketball court',
+  'peanut butter', 'chocolate milk', 'mineral water',
+  'best friend', 'pen pal', 'family tree', 'family member',
+  'pet shop', 'toy store', 'candy bar', 'comic book',
+  'paper clip', 'glue stick', 'pencil sharpener', 'colored pencil',
+  'lunch box', 'water bottle', 'school bag', 'school bus',
+]);
+
+function isCompoundVocab(s) {
+  const lower = (s || '').trim().toLowerCase().replace(/[^a-z\s\-]/g, '').trim();
+  if (COMPOUND_VOCAB_SET.has(lower)) return true;
+  // 2-3 词且全是名词/形容词组合（无动词）的通常是复合词汇
+  const words = lower.split(/\s+/);
+  if (words.length <= 3 && !/^(is|are|am|was|were|do|does|did|have|has|had|can|could|will|would|shall|should|may|might|go|come|run|walk|sit|stand|eat|drink|read|write|play|make|take|give|put|get|see|look|hear|say|tell|ask|know|think|want|like|love|need|try|use|find|keep|let|help|show|turn|call|live|work|feel|leave|move|bring|hold|begin|start|stop|open|close|sing|dance|draw|jump|fly|swim|ride|drive|cut|build|grow|pick|carry|pull|push|throw|catch|hit|kick|climb|fall|hang|set|wear|sleep|wake|wash|clean|cook|buy|pay|sell|send|wait|meet|talk|speak|listen|watch|learn|teach|study|remember|forget)\b/i.test(words[0])) {
+    return true; // 首词非常见动词的 2-3 词组合，很可能是复合名词
+  }
+  return false;
+}
+
 function isSentenceOrGreeting(s) {
   const trimmed = (s || '').trim();
   if (!trimmed) return false;
-  // 包含句末或标点符号
+  // 白名单复合词汇直接放行
+  if (isCompoundVocab(trimmed)) return false;
+  // 包含句末标点符号
   if (/[?!.]/.test(trimmed)) return true;
   // 包含常见主谓/问候/交际句首
-  if (/^(thank\s*you|thanks|hi|hello|good\s+(morning|afternoon|evening|night)|goodbye|bye|how\s+are\s+you|how\s+do\s+you|nice\s+to\s+meet|see\s+you|i'?m\b|it'?s\b|what'?s\b|what\s+is\b|who\s+is\b|how\s+is\b|where\s+is\b|this\s+is\b|that\s+is\b|is\s+it\b|are\s+you\b|are\s+they\b|do\s+you\b|can\s+you\b|my\s+name\s+is\b|your\s+name\b|yes\b|no\b|excuse\s+me)\b/i.test(trimmed)) {
+  if (/^(thank\s*you|thanks|hi|hello|goodbye|bye|how\s+are\s+you|how\s+do\s+you|nice\s+to\s+meet|see\s+you|i'?m\b|it'?s\b|what'?s\b|what\s+is\b|who\s+is\b|how\s+is\b|where\s+is\b|this\s+is\b|that\s+is\b|is\s+it\b|are\s+you\b|are\s+they\b|do\s+you\b|can\s+you\b|my\s+name\s+is\b|your\s+name\b|excuse\s+me)\b/i.test(trimmed)) {
     return true;
   }
-  // 单词数 >= 4 (通常是完整句子或长复合句)
-  if (trimmed.split(/\s+/).length >= 4) return true;
+  // 单词数 >= 5 且包含动词特征 (通常是完整句子)
+  const words = trimmed.split(/\s+/);
+  if (words.length >= 5 && /\b(is|are|am|was|were|do|does|did|have|has|had|can|could|will|would|shall|should|may|might)\b/i.test(trimmed)) return true;
+  // 单词数 >= 6 (几乎肯定是句子)
+  if (words.length >= 6) return true;
   return false;
 }
 
@@ -691,6 +755,7 @@ function cleanVocabList(rawList) {
         translation: rawTrans || rawWord,
         is_core: true
       };
+      if (item.pattern_type) sObj.pattern_type = item.pattern_type;
       if (item.page !== undefined && item.page !== null) {
         sObj.page = parseInt(item.page, 10);
       }
@@ -708,6 +773,9 @@ function cleanVocabList(rawList) {
     // 单复数去重：如果单数形式已存在，不重复添加复数
     if (key.endsWith('s') && seen.has(key.slice(0, -1))) continue;
 
+    // 复合词汇 vs 组成部分去重：pencil case 存在时不去重 pencil
+    // 但 pencil 存在时 pencil case 仍应保留（更具体的复合词优先）
+
     if (!seen.has(key)) {
       seen.add(key);
       const vObj = {
@@ -716,6 +784,9 @@ function cleanVocabList(rawList) {
         is_core: true,
         difficulty: item.difficulty || 1
       };
+      // 保留 V2 新增字段
+      if (item.word_type) vObj.word_type = item.word_type;
+      if (item.cefr_level) vObj.cefr_level = item.cefr_level;
       if (item.page !== undefined && item.page !== null) {
         vObj.page = parseInt(item.page, 10);
       }
@@ -747,26 +818,23 @@ function cleanPatternList(rawList, extraCandidates = []) {
     // 2. 剥离末尾粘连的语法注释 (如 "It's = It is", "isn't = is not", "Can't = can not")
     p = p.replace(/\s*(?:It'?s\s*=\s*It\s*is|isn'?t\s*=\s*is\s*not|What'?s\s*=\s*What\s*is|I'?m\s*=\s*I\s*am|Can'?t\s*=\s*can\s*not).*$/i, '').trim();
 
-    // 3. 过滤歌谣/Chant长串 (长度超长且同一有效单词>=3字母反复出现3次以上)
-    if (p.length > 50 && (/\b([a-zA-Z]{3,})\b.*\b\1\b.*\b\1\b/i.test(p) || p.split(/\s+/).length > 15)) {
+    // 3. 过滤歌谣/Chant长串 (长度超长且行数多或同一词反复出现)
+    if (p.length > 60 && (p.split(/\s+/).length > 18 || (p.split(/\n/).length > 3))) {
+      // 尝试从长串中抢救核心句型
       const mQa = p.match(/(What\s+is\s+it\?\s*It'?s\s+a\s+[^.]+\.)/i) || p.match(/(Is\s+it\s+a\s+[^?]+\?\s*(?:Yes,\s*it\s*is|No,\s*it\s*isn'?t)\.?)/i);
       const mEx = p.match(/(Excuse\s+me\.?\s*(?:I\s+can'?t\s+see\.?)?)/i);
       if (mQa) {
         p = mQa[1];
-        if (trans.length > 30 || /歌|chant|notebook|桌子|铅笔/i.test(trans)) {
-          trans = p.toLowerCase().includes('what is it') ? '它是什么？它是一本书。' : '它是一只...吗？是的/不是。';
-        }
+        // 保留模型原始翻译，不硬编码覆盖
       } else if (mEx) {
         p = mEx[1].trim();
         if (!p.endsWith('.')) p += '.';
-        trans = '打扰一下。/ 对不起，我看不见。';
       } else {
         const mNeg = p.match(/(It\s+isn'?t\s+a\s+[^.]+\.)/i);
         if (mNeg) {
           p = mNeg[1];
-          if (trans.length > 30) trans = '它不是一个...。';
         } else {
-          continue; // 丢弃长歌词
+          continue; // 丢弃无法抢救的长歌词
         }
       }
     }
@@ -829,6 +897,7 @@ function cleanPatternList(rawList, extraCandidates = []) {
         translation: trans || p,
         is_core: true
       };
+      if (item.pattern_type) pObj.pattern_type = item.pattern_type;
       if (item.page !== undefined && item.page !== null) {
         pObj.page = parseInt(item.page, 10);
       }
@@ -846,6 +915,8 @@ function cleanGrammarList(rawList) {
   for (const g of list) {
     let pt = (g.point || g.topic || g.title || '').trim();
     let ex = (g.example || g.explanation || g.desc || '').trim();
+    let formula = (g.formula || '').trim();
+    let category = (g.grammar_category || '').trim();
     if (!pt || isCommandInstruction(pt)) continue;
 
     // 剥离歌词误入语法
@@ -854,13 +925,33 @@ function cleanGrammarList(rawList) {
     // 规整纯问答句为标准语法点描述
     if (/^what\s+is\s+it/i.test(pt)) {
       pt = '特殊疑问句：What is it? / It is a...';
-      if (!ex || ex === pt) ex = "What is it? - It's a pen.";
+      if (!formula) formula = 'What + is + it? → It\'s a + [noun].';
+      if (!category) category = 'question_form';
+      if (!ex || ex === pt) ex = "What is it? — It's a pen.";
     } else if (/^how\s+are\s+you/i.test(pt)) {
       pt = '日常交际问候：How are you? / I am...';
-      if (!ex || ex === pt) ex = "How are you? - I'm fine. Thank you.";
+      if (!formula) formula = 'How + are + you? → I\'m + [adjective].';
+      if (!category) category = 'question_form';
+      if (!ex || ex === pt) ex = "How are you? — I'm fine. Thank you.";
     } else if (/it'?s\s*=\s*it\s*is/i.test(pt)) {
       pt = "缩写形式：It's = It is, isn't = is not";
+      if (!formula) formula = "It's = It is / isn't = is not / can't = cannot";
+      if (!category) category = 'contraction';
       if (!ex || ex === pt) ex = "It's a book. It isn't a notebook.";
+    }
+
+    // 自动推断 grammar_category（如果模型没返回）
+    if (!category) {
+      const ptLower = pt.toLowerCase();
+      if (/缩写|contraction|'s\s*=|n't\s*=/i.test(ptLower)) category = 'contraction';
+      else if (/疑问句|question|wh-|what|where|who|how|when|why/i.test(ptLower)) category = 'question_form';
+      else if (/时态|tense|现在|过去|将来|进行|完成|present|past|future|continuous|perfect/i.test(ptLower)) category = 'tense';
+      else if (/冠词|article|a\/an|the/i.test(ptLower)) category = 'article';
+      else if (/介词|preposition|in|on|at|under|behind|next to/i.test(ptLower)) category = 'preposition';
+      else if (/情态|modal|can|could|may|might|should|must/i.test(ptLower)) category = 'modal';
+      else if (/比较|comparison|more|most|-er|-est/i.test(ptLower)) category = 'comparison';
+      else if (/语序|word.?order|倒装/i.test(ptLower)) category = 'word_order';
+      else category = 'other';
     }
 
     const gFp = pt.toLowerCase().replace(/[^\w\u4e00-\u9fa5]/g, '');
@@ -870,6 +961,8 @@ function cleanGrammarList(rawList) {
         example: ex || pt,
         is_core: true
       };
+      if (formula) gObj.formula = formula;
+      if (category) gObj.grammar_category = category;
       if (g.page !== undefined && g.page !== null && !isNaN(parseInt(g.page, 10))) {
         gObj.page = parseInt(g.page, 10);
       }
@@ -1378,10 +1471,10 @@ async function callLLMWithImages(c, imageFiles, opts = {}) {
   async function refineToJSON(m, rawText, schema = null) {
     const type = schema?.type || 'general_english';
     const instructions = type === 'phonics'
-      ? '提取为包含 "unit_title", "letters", "sounds", "blending_words", "sight_words", "vocab", "patterns", "grammar" 的严格 JSON。所有条目必须保留 "page" (数字页码，如未标明则设为 null)；所有单词与短语必须带有准确的简体中文 "translation"。'
+      ? 'Extract into strict JSON with "unit_title", "letters", "sounds", "blending_words", "sight_words", "vocab", "patterns", "grammar". Every item MUST have "page" (integer or null). Every word/phrase MUST have accurate Simplified Chinese "translation". Vocab items should include "word_type" (noun/verb/adjective/phrase/compound).'
       : (type === 'graded_reader'
-        ? '提取为包含 "unit_title", "key_words", "key_phrases", "comprehension_questions", "story_summary", "vocab", "patterns" 的严格 JSON。所有条目必须保留 "page" (数字页码)。'
-        : '提取为严格的 JSON 对象，必须包含 "unit_title", "vocab" (包含 "word", "translation", is_core: true, difficulty: 1, "page": 整数页码), "patterns" (包含 "pattern", "translation", is_core: true, "page": 整数页码), "grammar" (包含 "point", "example", is_core: true, "page": 整数页码)。所有 item 必须包含准确地道的简体中文 "translation"。');
+        ? 'Extract into strict JSON with "unit_title", "key_words", "key_phrases", "comprehension_questions", "story_summary", "vocab", "patterns". Every item MUST have "page" (integer). Key_words should include "word_type".'
+        : 'Extract into strict JSON with "unit_title", "vocab" (with "word", "translation", "word_type": noun/verb/adjective/phrase/compound, is_core: true, difficulty: 1, "page": integer), "patterns" (with "pattern", "translation", "pattern_type": question/answer/qa_pair/greeting/command/description, is_core: true, "page": integer), "grammar" (with "point", "formula", "example", "grammar_category": tense/question_form/contraction/word_order/article/preposition/modal/comparison/other, is_core: true, "page": integer). ALL translation fields MUST be accurate Simplified Chinese.');
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000);
@@ -1394,7 +1487,7 @@ async function callLLMWithImages(c, imageFiles, opts = {}) {
           messages: [
             {
               role: 'user',
-              content: `请将以下教材分析内容整理为严格的 JSON 对象。\n${instructions}\n\n所有 translation 字段必须翻译为准确地道的【简体中文】，不可留空。\n\n原始内容:\n${rawText}\n\n只返回纯 JSON，严禁任何多余文字。`
+              content: `Convert the following textbook analysis into strict JSON.\n${instructions}\n\nAll "translation" fields MUST be in accurate Simplified Chinese (简体中文). Do not leave any translation empty.\n\nRaw content:\n${rawText}\n\nReturn ONLY pure JSON, no extra text.`
             }
           ],
           temperature: 0.1,
