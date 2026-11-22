@@ -92,19 +92,11 @@ export default function Textbooks() {
     try {
       const saved = localStorage.getItem('sb_llm_config');
       if (saved) {
-        const parsed = JSON.parse(saved);
-        // 若之前保存的是已超时/失效的 llama-3.2 或 nemotron-omni 模型，平滑迁移到稳定极速的 MiniMax M3.1 Flash
-        if (parsed.model?.includes('llama-3.2') || parsed.model?.includes('llama-3.1') || parsed.model?.includes('nemotron-3-nano-omni')) {
-          parsed.provider = 'minimax_m3';
-          parsed.baseUrl = 'https://integrate.api.nvidia.com/v1';
-          parsed.model = 'minimaxai/minimax-m3.1-flash';
-          localStorage.setItem('sb_llm_config', JSON.stringify(parsed));
-        }
-        return parsed;
+        return JSON.parse(saved);
       }
     } catch {}
     return {
-      provider: 'minimax_m3',
+      provider: 'nvidia',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
       apiKey: '',
       model: 'minimaxai/minimax-m3.1-flash'
@@ -4156,22 +4148,22 @@ function BooksManageModal({ books, onClose }) {
 }
 
 // ============================================================
-// ⚙️ AI 视觉大模型设置 Modal (支持常用预设与连通性测试)
+// ⚙️ AI 视觉大模型设置 Modal (支持自由手动修改、实时拉取模型列表与连通性测试)
 // ============================================================
 const LLM_PRESETS = [
   {
-    id: 'minimax_m3',
-    name: 'MiniMax M3.1 Flash (系统内置 · ~1.5s 极速免配 Key)',
+    id: 'nvidia',
+    name: 'NVIDIA NIM (推荐 · 多模型自由切换)',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     model: 'minimaxai/minimax-m3.1-flash',
-    desc: '极速解析课本文本层与目录结构，系统服务端内置免费额度，无需配置 Key 即可直接使用'
+    desc: 'NVIDIA 开发者平台，支持自由填入/切换任何官方开源或商用模型，响应极速'
   },
   {
     id: 'gemini',
     name: 'Google Gemini 2.0 Flash (推荐视觉OCR · 免费极速)',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     model: 'gemini-2.0-flash',
-    desc: '谷歌最新多模态视觉模型，支持扫描版高分辨率图片直接识别，速度极快，在 Google AI Studio 免费获取 Key'
+    desc: '谷歌最新多模态视觉模型，支持扫描版高分辨率图片直接识别，速度极快'
   },
   {
     id: 'zhipu',
@@ -4203,10 +4195,23 @@ const LLM_PRESETS = [
   }
 ];
 
+const NVIDIA_RECOMMENDED_MODELS = [
+  { id: 'minimaxai/minimax-m3.1-flash', label: 'MiniMax M3.1 Flash (文本/极速)', badge: '文本极速' },
+  { id: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super-VL (视觉大模型)', badge: '视觉多模态' },
+  { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash (中文/推理)', badge: '中文推理' },
+  { id: 'google/gemma-3-12b-it', label: 'Gemma 3 12B (轻量多模态)', badge: '轻量多模态' },
+  { id: 'meta/llama-3.2-11b-vision-instruct', label: 'Llama 3.2 11B Vision (经典视觉)', badge: '经典视觉' },
+  { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (超长文本)', badge: '长文本' }
+];
+
 function LlmSettingsModal({ config, onSave, onClose }) {
   const [form, setForm] = useState({ ...config });
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null); // { success: bool, msg: string }
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [availableModels, setAvailableModels] = useState([]);
+  const [modelFilter, setModelFilter] = useState('');
+  const [showModelPicker, setShowModelPicker] = useState(false);
 
   // 切换预设
   const handleSelectPreset = (preset) => {
@@ -4217,10 +4222,37 @@ function LlmSettingsModal({ config, onSave, onClose }) {
         ...prev,
         provider: preset.id,
         baseUrl: preset.baseUrl,
-        model: preset.model
+        model: preset.model || prev.model
       }));
     }
     setTestResult(null);
+  };
+
+  // 实时从当前提供商 API 拉取可用模型列表
+  const handleFetchModels = async () => {
+    setFetchingModels(true);
+    setTestResult(null);
+    try {
+      const q = new URLSearchParams();
+      if (form.baseUrl) q.set('base_url', form.baseUrl);
+      if (form.apiKey) q.set('api_key', form.apiKey);
+      const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models?${q.toString()}`, {
+        headers: { 'X-API-Key': API_KEY }
+      });
+      const json = await resp.json();
+      if (json.data) {
+        const list = Array.isArray(json.data) ? json.data : (json.data.data || []);
+        const modelIds = list.map(m => typeof m === 'string' ? m : (m.id || m.name)).filter(Boolean);
+        setAvailableModels(modelIds);
+        setShowModelPicker(true);
+      } else {
+        alert('获取模型列表失败: ' + (json.error?.message || '未知错误'));
+      }
+    } catch (e) {
+      alert('获取模型列表失败: ' + e.message);
+    } finally {
+      setFetchingModels(false);
+    }
   };
 
   // 测试连接性 (未填 Key 时自动使用服务端预置配置)
@@ -4266,10 +4298,16 @@ function LlmSettingsModal({ config, onSave, onClose }) {
 
   const handleSave = (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    if (!form.model || !form.model.trim()) {
+      alert('请填写有效的模型名称 (Model Name)');
+      return;
+    }
     onSave(form);
-    alert('✅ AI 视觉模型配置已保存并生效！');
+    alert(`✅ AI 模型配置已成功更新并生效！\n当前模型: ${form.model}`);
     onClose();
   };
+
+  const filteredModels = availableModels.filter(m => !modelFilter || m.toLowerCase().includes(modelFilter.toLowerCase()));
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
@@ -4281,8 +4319,8 @@ function LlmSettingsModal({ config, onSave, onClose }) {
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-gray-900">AI 视觉大模型配置中心</h2>
-              <p className="text-xs text-gray-500 font-medium">自由切换 OpenAI、智谱、千问、NVIDIA NIM 或自定义接口</p>
+              <h2 className="text-base font-bold text-gray-900">AI 大模型配置中心</h2>
+              <p className="text-xs text-gray-500 font-medium">支持自由手动修改模型名称、实时拉取最新模型、切换 NVIDIA NIM 或自定义接口</p>
             </div>
           </div>
           <Button variant="ghost" size="sm" onClick={onClose} className="w-8 h-8 p-0 rounded-full bg-white hover:bg-gray-100">
@@ -4291,7 +4329,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
         </CardHeader>
 
         {/* Body */}
-        <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-6 flex-1 bg-white">
+        <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-white">
           {/* 预设平台快速切换 */}
           <div className="space-y-3">
             <label className="block text-sm font-bold text-gray-900">1. 选择模型服务商</label>
@@ -4323,7 +4361,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
 
           {/* 详细参数配置 */}
           <div className="space-y-4 p-5 bg-gray-50 rounded-xl border border-gray-200 shadow-inner">
-            <label className="block text-sm font-bold text-gray-900 mb-2">2. 配置模型接口参数</label>
+            <label className="block text-sm font-bold text-gray-900 mb-2">2. 配置模型接口参数 (支持手动任意修改)</label>
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1.5">
                 API Base URL (接口地址)
@@ -4339,17 +4377,107 @@ function LlmSettingsModal({ config, onSave, onClose }) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Model Name (模型名称)
-              </label>
-              <input
-                type="text"
-                value={form.model || ''}
-                onChange={e => setForm({ ...form, model: e.target.value })}
-                placeholder="如 google/gemma-3n-e4b-it / glm-4v-flash / gpt-4o-mini"
-                className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
-                required
-              />
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-gray-700">
+                  Model Name (模型名称 · 允许自由手动更改)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleFetchModels}
+                  disabled={fetchingModels}
+                  className="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="实时从当前 API 接口查询有哪些最新可用模型"
+                >
+                  <RefreshCw className={`w-3 h-3 ${fetchingModels ? 'animate-spin' : ''}`} />
+                  <span>{fetchingModels ? '正在拉取...' : '🔍 实时获取 API 可用模型'}</span>
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={form.model || ''}
+                  onChange={e => setForm({ ...form, model: e.target.value })}
+                  placeholder="可在此自由输入任何模型名称，如 meta/llama-3.2-11b-vision-instruct"
+                  className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
+                  required
+                />
+              </div>
+
+              {/* 实时获取到的模型列表抽屉/折叠区 */}
+              {showModelPicker && availableModels.length > 0 && (
+                <div className="mt-3 p-3 bg-white border border-indigo-200 rounded-xl shadow-xs space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-indigo-900">
+                      📋 接口返回的实时可用模型 (共 {availableModels.length} 个，点击一键填入):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowModelPicker(false)}
+                      className="text-gray-400 hover:text-gray-600 text-xs"
+                    >
+                      收起 ✕
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={modelFilter}
+                    onChange={e => setModelFilter(e.target.value)}
+                    placeholder="按名称关键词快速过滤模型 (如 vision, flash, llama)..."
+                    className="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 pr-1 pt-1">
+                    {filteredModels.slice(0, 40).map(mId => (
+                      <button
+                        key={mId}
+                        type="button"
+                        onClick={() => {
+                          setForm(prev => ({ ...prev, model: mId }));
+                          setTestResult(null);
+                        }}
+                        className={`text-[11px] px-2 py-1 rounded-md border font-mono transition-colors text-left ${
+                          form.model === mId
+                            ? 'bg-indigo-600 text-white border-indigo-700 font-bold'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-indigo-50 hover:border-indigo-300'
+                        }`}
+                      >
+                        {mId}
+                      </button>
+                    ))}
+                    {filteredModels.length === 0 && (
+                      <span className="text-xs text-gray-400 py-1">未找到匹配的模型</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 常用 NVIDIA 推荐模型快捷填入标签 */}
+              <div className="mt-2.5">
+                <div className="text-[11px] text-gray-500 font-medium mb-1.5 flex items-center gap-1">
+                  <span>⚡ 常用推荐模型（点击一键填入，也可手动自由编辑修改）：</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {NVIDIA_RECOMMENDED_MODELS.map(rm => (
+                    <button
+                      key={rm.id}
+                      type="button"
+                      onClick={() => {
+                        setForm(prev => ({ ...prev, model: rm.id }));
+                        setTestResult(null);
+                      }}
+                      className={`text-[11px] px-2.5 py-1 rounded-lg border font-mono transition-all ${
+                        form.model === rm.id
+                          ? 'bg-indigo-50 border-indigo-500 text-indigo-700 font-bold shadow-2xs'
+                          : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:bg-gray-50'
+                      }`}
+                      title={rm.label}
+                    >
+                      <span>{rm.id}</span>
+                      <span className="ml-1 text-[10px] text-gray-400 font-sans">({rm.badge})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div>
@@ -4361,7 +4489,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
                 type="password"
                 value={form.apiKey || ''}
                 onChange={e => setForm({ ...form, apiKey: e.target.value })}
-                placeholder="留空则自动使用服务端配置的 NVIDIA NIM Key (如需覆盖可输入 nvapi-...)"
+                placeholder="留空则自动使用服务端配置的 NVIDIA NIM Key (如需使用个人 Key 可输入 nvapi-...)"
                 className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
               />
             </div>
@@ -4375,7 +4503,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
               {testResult.msg}
             </div>
           )}
-        </form>
+        </div>
         
         {/* Footer Buttons */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 bg-gray-50 shrink-0">
@@ -4394,7 +4522,11 @@ function LlmSettingsModal({ config, onSave, onClose }) {
             <Button variant="ghost" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md">
+            <Button
+              type="button"
+              onClick={handleSave}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md cursor-pointer"
+            >
               <Save className="w-4 h-4 mr-2" />
               保存配置并生效
             </Button>

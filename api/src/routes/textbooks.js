@@ -883,10 +883,10 @@ function cleanGrammarList(rawList) {
 // ============================================================
 // 调 LLM 做结构化提取
 // ============================================================
-async function callLLM(c, textContent) {
-  const baseUrl = c.env.LLM_BASE_URL || 'https://api.openai.com/v1';
-  const apiKey = c.env.LLM_API_KEY;
-  const model = c.env.LLM_MODEL || 'gpt-4o';
+async function callLLM(c, textContent, opts = {}) {
+  const baseUrl = opts.baseUrl || c.req.header('x-llm-base-url') || c.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
+  const apiKey = opts.apiKey || c.req.header('x-llm-api-key') || c.env.LLM_API_KEY;
+  const model = opts.model || c.req.header('x-llm-model') || c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash';
 
   if (!apiKey) {
     throw new Error('LLM_API_KEY not configured. Run: wrangler secret put LLM_API_KEY');
@@ -928,10 +928,10 @@ async function callLLM(c, textContent) {
 
 // 从 PDF ArrayBuffer 提取文字 (用 unpdf,Workers 兼容)
 // 然后把文字喂给 LLM 做结构化提取
-async function callLLMWithPDF(c, pdfBuffer, filename) {
-  const baseUrl = c.env.LLM_BASE_URL || 'https://api.openai.com/v1';
-  const apiKey = c.env.LLM_API_KEY;
-  const model = c.env.LLM_MODEL || 'gpt-4o';
+async function callLLMWithPDF(c, pdfBuffer, filename, opts = {}) {
+  const baseUrl = opts.baseUrl || c.req.header('x-llm-base-url') || c.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
+  const apiKey = opts.apiKey || c.req.header('x-llm-api-key') || c.env.LLM_API_KEY;
+  const model = opts.model || c.req.header('x-llm-model') || c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash';
 
   if (!apiKey) {
     throw new Error('LLM_API_KEY not configured. Run: wrangler secret put LLM_API_KEY');
@@ -1215,9 +1215,6 @@ textbooks.post('/test-llm', async (c) => {
   const baseUrl = body.base_url || c.req.header('x-llm-base-url') || c.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
   const apiKey = body.api_key || c.req.header('x-llm-api-key') || c.env.LLM_API_KEY;
   let model = body.model || c.req.header('x-llm-model') || c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash';
-  if (model.includes('llama-3.2') || model.includes('llama-3.1')) {
-    model = 'minimaxai/minimax-m3.1-flash';
-  }
 
   if (!apiKey) {
     return c.json({ error: { code: 'NO_API_KEY', message: '未提供 API Key' } }, 400);
@@ -1285,13 +1282,19 @@ async function callLLMWithImages(c, imageFiles, opts = {}) {
   const baseUrl = opts.baseUrl || c.req.header('x-llm-base-url') || c.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
   const apiKey = opts.apiKey || c.req.header('x-llm-api-key') || c.env.LLM_API_KEY;
   let model = opts.model || c.req.header('x-llm-model') || c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash';
-  if (model.includes('llama-3.2') || model.includes('llama-3.1') || model.includes('nemotron-3-nano-omni')) {
-    model = 'minimaxai/minimax-m3.1-flash';
-  }
   const fallbackModels = [
     model,
-    'minimaxai/minimax-m3.1-flash'
-  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx && !v.includes('llama-3.2') && !v.includes('llama-3.1') && !v.includes('nemotron-3-nano-omni'));
+    c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash'
+  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+  // 智能识别纯文本模型：若无文本层且附加图片，给出清晰指引
+  const isTextOnlyModel = (mName) => {
+    if (!mName) return false;
+    const lower = mName.toLowerCase();
+    if (/vision|vl|omni|pixtral|4v|gemini|gpt-4o/i.test(lower)) return false;
+    if (/minimax|deepseek|instruct$|chat$|text|gemma-3-[14]b-it/i.test(lower)) return true;
+    return false;
+  };
 
   if (!apiKey) {
     throw new Error('LLM_API_KEY not configured. Please set API Key in Model Settings.');
@@ -1324,8 +1327,8 @@ async function callLLMWithImages(c, imageFiles, opts = {}) {
   }
 
   const hasUnitText = opts.unitText && opts.unitText.trim().length >= 15;
-  if (!hasUnitText && model.includes('minimax') && imageContents.length > 0) {
-    throw new Error('当前切片未提取到文本层（可能是纯图片扫描版），MiniMax 为纯文本模型无法直接读图。请在【AI 模型设置】中选择支持视觉的模型（如免费的 Google Gemini 2.0 Flash 或 智谱 GLM-4V）。');
+  if (!hasUnitText && isTextOnlyModel(model) && imageContents.length > 0) {
+    throw new Error(`当前切片未提取到文本层（可能是纯图片扫描版），所选模型 [${model}] 为纯文本模型无法直接读图。请在【AI 模型设置】中手动输入支持视觉的多模态模型（如 meta/llama-3.2-11b-vision-instruct 或 nvidia/nemotron-3.5-super-vl-120b-a12b 等）。`);
   }
 
   // 单元模式 vs 整本书模式
@@ -1344,8 +1347,8 @@ async function callLLMWithImages(c, imageFiles, opts = {}) {
   async function tryCall(m) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 35000);
-    // 若当前尝试的模型是纯文本模型 (如 minimax)，则不附加 imageContents 避免报错
-    const isMultimodal = !m.includes('minimax') && imageContents.length > 0;
+    // 若当前尝试的模型是已知纯文本模型，则不附加 imageContents 避免报错
+    const isMultimodal = !isTextOnlyModel(m) && imageContents.length > 0;
     const contentForModel = [
       { type: 'text', text: `${promptText}\n\n请立即输出纯 JSON 数据：` },
       ...(isMultimodal ? imageContents : [])
@@ -2725,13 +2728,10 @@ textbooks.post('/detect-toc/:code', async (c) => {
   const baseUrl = userBaseUrl || c.env.LLM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
   const apiKey = userApiKey || c.env.LLM_API_KEY;
   let preferredModel = userModel || c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash';
-  if (preferredModel.includes('llama-3.2') || preferredModel.includes('llama-3.1') || preferredModel.includes('nemotron-3-nano-omni')) {
-    preferredModel = 'minimaxai/minimax-m3.1-flash';
-  }
   const fallbackModels = [
     preferredModel,
-    'minimaxai/minimax-m3.1-flash'
-  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx && !v.includes('llama-3.2') && !v.includes('llama-3.1') && !v.includes('nemotron-3-nano-omni'));
+    c.env.LLM_MODEL || 'minimaxai/minimax-m3.1-flash'
+  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
 
   if (!apiKey) {
     return c.json({ error: { code: 'CONFIG_ERROR', message: 'LLM API key is not configured' } }, 400);
@@ -2776,12 +2776,13 @@ Instructions:
 }`;
 
   const hasTextLayer = tocText && tocText.trim().length >= 10;
-  // 若未提取到文字层，且当前模型为纯文本模型 (如 minimax)，给出友好的明确提示
-  if (!hasTextLayer && preferredModel.includes('minimax') && tocImages.length > 0) {
+  // 识别已知纯文本模型
+  const isPreferredTextOnly = /minimax|deepseek|instruct$|chat$|text|gemma-3-[14]b-it/i.test(preferredModel) && !/vision|vl|omni|pixtral|4v|gemini|gpt-4o/i.test(preferredModel);
+  if (!hasTextLayer && isPreferredTextOnly && tocImages.length > 0) {
     return c.json({
       error: {
         code: 'NO_TEXT_IN_TOC',
-        message: '所选目录页码未提取到可读文本层（可能是纯图片扫描版），当前默认模型 MiniMax 为纯文本模型。\n\n建议操作：\n1. 请检查目录页码范围是否设置正确（如第 4-6 页），以获取文字层；\n2. 若左侧已自动生成好课时大纲，可直接关闭此窗口并执行切片，无需重复扫描目录；\n3. 若确需识别纯图片目录，请在【AI 模型设置】中配置支持视觉的模型（推荐免费获取的 Google Gemini 2.0 Flash 或 智谱 GLM-4V）。'
+        message: `所选目录页码未提取到可读文本层（可能是纯图片扫描版），当前模型 [${preferredModel}] 为纯文本模型无法直接读图。\n\n建议操作：\n1. 请检查目录页码范围是否设置正确（如第 4-6 页），以获取文字层；\n2. 若左侧已自动生成好课时大纲，可直接关闭此窗口并执行切片，无需重复扫描目录；\n3. 若确需识别纯图片目录，请在【AI 模型设置】中手动输入支持视觉的多模态模型（如 meta/llama-3.2-11b-vision-instruct 或 nvidia/nemotron-3.5-super-vl-120b-a12b 等）。`
       }
     }, 400);
   }
@@ -2790,8 +2791,8 @@ Instructions:
   if (hasTextLayer) {
     userContent.push({ type: 'text', text: `Extracted TOC Text from PDF:\n\n${tocText}` });
   }
-  // 若未提取到文字层且当前是多模态模型，才提供切片图
-  if (!hasTextLayer && !preferredModel.includes('minimax')) {
+  // 若未提取到文字层且当前不是纯文本模型，才提供切片图
+  if (!hasTextLayer && !isPreferredTextOnly) {
     for (const imgUrl of tocImages.slice(0, 1)) {
       userContent.push({ type: 'image_url', image_url: { url: imgUrl } });
     }
