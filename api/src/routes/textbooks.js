@@ -667,7 +667,8 @@ function isCommandInstruction(s) {
   if (!trimmed) return false;
   // 单个词绝不当作指令（例如 sing, read, write, color, circle, talk, clap 均为常见教材核心词汇）
   if (!/\s/.test(trimmed)) return false;
-  return /^(listen|point|say|sing|ask|answer|look|read|circle|write|number|trace|color|match|talk|chant|clap|stomp|tap|show\s+and\s+tell|make\s+a)\b/i.test(trimmed);
+  // 课堂操作/练习指令 (通常是: 动作+and+动作, 或 听/指/圈/连线/填空+目标物操作)
+  return /^(listen\s*(and|,)|look\s*(and|,|\s+at\s+the\s+picture)|ask\s+and\s+answer|point\s*(and|,|\s+to\s+the)|trace\s*(and|,|\s+the|\s+and\s+write)|color\s*(and|,|\s+the|\s+and\s+match)|circle\s*(and|,|\s+the|\s+and\s+say)|match\s*(and|,|\s+the|\s+and\s+say)|stick\s*(and|,|\s+and\s+say)|connect\s*(and|,|\s+and\s+say)|number\s+the\b|find\s+and\s+circle|choose\s+the\s+correct|fill\s+in\s+the\b|show\s+and\s+tell|talk\s+with\s+(your|a)\s+partner|role-?play\b)/i.test(trimmed);
 }
 
 // 常见多词词汇/短语白名单 (不应被误判为句子)
@@ -1724,7 +1725,7 @@ textbooks.post('/preview-unit/:code/:num', async (c) => {
     let storySummary = '';
     let finalUnitTitle = dbUnitTitle || '';
 
-    const isCommand = (s) => /^(listen|point|say|sing|ask|answer|look|read|circle|write|number|trace|color|match)\b/i.test((s || '').trim());
+    const isCommand = (s) => isCommandInstruction(s);
 
     for (const itemResult of groupResults) {
       if (!itemResult) continue;
@@ -1960,24 +1961,7 @@ textbooks.post('/preview-unit/:code/:num', async (c) => {
     let cleanPatterns = cleanPatternList(Array.from(patternMap.values()), extraSentences);
     let cleanGrammar = cleanGrammarList(Array.from(grammarMap.values()).filter(g => !isCommandInstruction(g.point)));
 
-    // 仅综合英语模式在句型为空时生成标准交际句型，绝不污染 Phonics / 阅读教材
-    if (schema.type === 'general_english') {
-      if (cleanPatterns.length === 0 && cleanedVocab.length > 0) {
-        const firstWord = cleanedVocab[0].word;
-        const firstTrans = cleanedVocab[0].translation;
-        cleanPatterns = [
-          { pattern: `I have ${firstWord}.`, translation: `我有一张/个${firstTrans}。`, is_core: true },
-          { pattern: `What do you have? - I have ${firstWord}.`, translation: `你有什么？- 我有${firstTrans}。`, is_core: true }
-        ];
-      }
-      if (cleanGrammar.length === 0) {
-        cleanGrammar = [{
-          point: '重点句型与词汇综合应用',
-          example: '掌握本单元核心词汇的陈述与问答表达',
-          is_core: true
-        }];
-      }
-    }
+    // 保留模型实际提取结果，不强制无中生有合成生硬假句型或空泛语法点
 
     // 组织扩展维度 extra_content
     const extraContent = {};
