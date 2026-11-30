@@ -8,6 +8,7 @@ import {
 import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, API_BASE_URL } from '../store';
 import { request, textbookOps } from '../store/api';
 import AdjustHoursModal from '../components/AdjustHoursModal';
+import AppBindCard from '../components/AppBindCard';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -424,6 +425,9 @@ export default function StudentDetail() {
           </div>
         </div>
       </Card>
+
+      {/* App 绑定（学伴） */}
+      <AppBindCard studentId={student.id} />
 
       {/* 标签页 */}
       <div className="flex gap-1 border-b border-gray-200 overflow-x-auto no-scrollbar">

@@ -78,7 +78,7 @@ export async function request(endpoint, options = {}) {
   const data = await response.json();
   if (!response.ok) {
     const details = data.error?.details ? `: ${data.error.details.map(d => `${d.field}: ${d.message}`).join(', ')}` : '';
-    throw new Error((data.error?.message || `HTTP ${response.status}`) + details);
+    throw new Error((data.error?.message || data.message || `HTTP ${response.status}`) + details);
   }
   return data;
 }
@@ -765,5 +765,18 @@ export const commsOps = {
       body: { conversation_id, content },
     });
     return result.data?.data || result.data;
+  },
+};
+
+// ============================================
+// App 绑定（学伴）相关操作
+// ============================================
+export const appBindOps = {
+  createBindCode: async (studentId) => {
+    const result = await request('/bridge/bind-codes', {
+      method: 'POST',
+      body: { student_id: studentId },
+    });
+    return result?.data ?? result;
   },
 };
