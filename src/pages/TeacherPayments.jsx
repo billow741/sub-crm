@@ -1195,14 +1195,14 @@ export default function TeacherPayments() {
          ════════════════════════════════════════════════════════════════ */}
       {showModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in">
-          <Card className="w-full max-w-md shadow-2xl border-0">
-            <CardHeader className="border-b border-gray-100 pb-4">
+          <Card className="w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl border-0">
+            <CardHeader className="shrink-0 border-b border-gray-100 pb-4">
               <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-primary-600" />
                 新建薪资结算单
               </h2>
             </CardHeader>
-            <CardContent className="p-6">
+            <CardContent className="p-6 flex-1 overflow-y-auto">
               <form onSubmit={handleCreateSettlement} className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">选择教师</label>
