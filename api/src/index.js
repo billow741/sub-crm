@@ -34,6 +34,7 @@ import notifications from './routes/notifications.js';
 import content from './routes/content.js';
 import reports from './routes/reports.js';
 import communication from './routes/communication.js';
+import bridge from './routes/bridge.js';
 
 const app = new Hono();
 
@@ -104,6 +105,7 @@ app.route('/api/v1/notifications', notifications);
 app.route('/api/v1/content', content);
 app.route('/api/v1/reports', reports);
 app.route('/api/v1/communication', communication);
+app.route('/api/v1/bridge', bridge);
 
 // 404 处理
 app.notFound(notFound);
