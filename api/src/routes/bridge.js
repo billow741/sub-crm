@@ -280,7 +280,7 @@ function buildLessonContent({ fbVocab, fbPatterns, unitContent, pageFrom, pageTo
     source = hasFeedbackMeta ? 'feedback' : 'unit_content';
   }
 
-  return { vocab, patterns, source };
+  return { vocab, patterns, source, vocab_source: vocabSource, patterns_source: patternsSource };
 }
 
 /**
@@ -581,7 +581,7 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
       (Array.isArray(pronErrors) ? pronErrors.length > 0 : !!pronErrors)
     );
 
-    const { vocab, patterns, source } = buildLessonContent({
+    const { vocab, patterns, source, vocab_source, patterns_source } = buildLessonContent({
       fbVocab: lastCompletedClass.fb_vocab,
       fbPatterns: lastCompletedClass.fb_patterns,
       unitContent,
@@ -601,7 +601,9 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
       patterns,
       pronunciation_errors: pronErrors,
       homework: lastCompletedClass.fb_homework ?? null,
-      source
+      source,
+      vocab_source,
+      patterns_source
     };
   }
 
@@ -628,7 +630,7 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
       (Array.isArray(pronErrors) ? pronErrors.length > 0 : !!pronErrors)
     );
 
-    const { vocab, patterns, source } = buildLessonContent({
+    const { vocab, patterns, source, vocab_source, patterns_source } = buildLessonContent({
       fbVocab: nextScheduledClass.fb_vocab,
       fbPatterns: nextScheduledClass.fb_patterns,
       unitContent,
@@ -650,7 +652,9 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
       pronunciation_errors: pronErrors,
       homework: nextScheduledClass.fb_homework ?? null,
       preview_note: nextScheduledClass.fb_next_preview ?? lastCompletedClass?.fb_next_preview ?? null,
-      source
+      source,
+      vocab_source,
+      patterns_source
     };
   } else if (
     lastCompletedClass &&
@@ -673,7 +677,7 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
     const pageTo = lastCompletedClass.next_page_to ?? null;
     const unitContent = await fetchUnitContent(DB, tbCode, unitNum);
 
-    const { vocab, patterns, source } = buildLessonContent({
+    const { vocab, patterns, source, vocab_source, patterns_source } = buildLessonContent({
       fbVocab: null,
       fbPatterns: null,
       unitContent,
@@ -695,7 +699,9 @@ bridge.get('/students/:studentId/study-pack', async (c) => {
       pronunciation_errors: [],
       homework: null,
       preview_note: lastCompletedClass.fb_next_preview ?? null,
-      source
+      source,
+      vocab_source,
+      patterns_source
     };
   }
 
