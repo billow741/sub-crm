@@ -980,6 +980,10 @@ var window_progressReportsByClassId = {};
 var window_progressReportsByStudentAndType = {};
 var window_pendingMilestones = [];
 var window_studentStatusMap = {};
+var window_practiceSummaries = {}; // 学伴二期：课后练习回流汇总（student_id -> summary）
+var window_practiceLoaded = false;
+var window_assignmentsByStudent = {}; // 学伴二期④：作业列表（student_id -> assignments[]）
+var window_assignmentsLoaded = false;
 var window_currentMilestoneReportId = null;
 var pendingPromptClass = null, pendingPromptMilestone = null, pendingPromptReportType = null;
 var currentTeacherTab = 'today';
@@ -1549,6 +1553,8 @@ async function loadTeacherData() {
     if (mbEl) mbEl.classList.add('hidden');
 
     renderTodayClasses(todayClasses);
+    loadPracticeSummaries(todayClasses); // 学伴二期：异步补课后练习状态，不阻塞课表渲染
+    loadAssignments(todayClasses); // 学伴二期④：异步补作业列表，不阻塞课表渲染
     renderUpcoming(upcoming.slice(0, 10));
 
     // Save all past data
@@ -2237,6 +2243,181 @@ function refreshNextLessonPreviewOptions() {
 }
 
 // ===== Render Today's Classes =====
+// ===== 学伴二期：课后练习回流（只读） =====
+async function loadPracticeSummaries(classes) {
+  var ids = [];
+  (classes || []).forEach(function(c) {
+    if (c.student_id && ids.indexOf(c.student_id) === -1) ids.push(c.student_id);
+  });
+  if (!ids.length) return;
+  try {
+    var res = await apiGet('/bridge/practice-summaries?student_ids=' + ids.join(','));
+    var data = (res && res.data) || {};
+    window_practiceSummaries = data.summaries || {};
+    window_practiceLoaded = true;
+    renderTodayClasses(window_todayClasses || classes);
+  } catch (e) {
+    console.warn('Failed to fetch practice summaries:', e);
+  }
+}
+
+function practiceLineHtml(studentId) {
+  if (!window_practiceLoaded) return '';
+  var sum = window_practiceSummaries[studentId] || window_practiceSummaries[String(studentId)];
+  var latest = sum && sum.latest;
+  var html = '<div class="flex items-start gap-2 mt-1">';
+  html += '<i data-lucide="book-open" class="w-4 h-4 text-gray-400 mt-0.5"></i>';
+  if (!latest) {
+    html += '<span class="text-gray-400">After-class practice: none yet</span>';
+  } else {
+    var pass = (latest.pass_rate === null || latest.pass_rate === undefined)
+      ? '' : ' · Pass ' + Math.round(latest.pass_rate * 100) + '%';
+    var days = sum.last7 ? sum.last7.days : 0;
+    html += '<span>After-class practice: ' + escapeHtml(latest.practice_date || '')
+      + ' · Vocab ' + (latest.vocab_done || 0) + '/' + (latest.vocab_total || 0)
+      + ' · Patterns ' + (latest.pattern_done || 0) + '/' + (latest.pattern_total || 0)
+      + pass + ' · ' + days + 'd/7d</span>';
+  }
+  html += '</div>';
+  // 学伴二期⑤纠音待复查 + ⑥最近阅读
+  var corr = sum && sum.correction;
+  if (corr && corr.total > 0) {
+    html += '<div class="flex items-start gap-2 mt-1">';
+    html += '<i data-lucide="mic" class="w-4 h-4 text-gray-400 mt-0.5"></i>';
+    html += '<span>Pronunciation words: ' + corr.passed_count + '/' + corr.total + ' passed';
+    if (corr.pending_review && corr.pending_review.length) {
+      html += ' · Review: ' + corr.pending_review.map(function(w) { return escapeHtml(w.word); }).join(', ');
+    }
+    html += '</span></div>';
+  }
+  var reading = sum && sum.reading && sum.reading.latest;
+  if (reading) {
+    html += '<div class="flex items-start gap-2 mt-1">';
+    html += '<i data-lucide="book" class="w-4 h-4 text-gray-400 mt-0.5"></i>';
+    html += '<span>Recent reading: ' + escapeHtml(reading.book_title || reading.book_id || '')
+      + ' (' + escapeHtml(reading.practice_date || '') + (reading.completed ? ', finished' : ', in progress') + ')</span>';
+    html += '</div>';
+  }
+  return html;
+}
+
+// ===== 学伴二期④：老师作业布置/列表 =====
+async function loadAssignments(classes) {
+  var ids = [];
+  (classes || []).forEach(function(c) {
+    if (c.student_id && ids.indexOf(c.student_id) === -1) ids.push(c.student_id);
+  });
+  if (!ids.length) return;
+  try {
+    for (var i = 0; i < ids.length; i++) {
+      var res = await apiGet('/bridge/assignments?student_id=' + ids[i] + '&limit=10');
+      var data = (res && res.data) || {};
+      window_assignmentsByStudent[ids[i]] = data.assignments || [];
+    }
+    window_assignmentsLoaded = true;
+    renderTodayClasses(window_todayClasses || classes);
+  } catch (e) {
+    console.warn('Failed to fetch assignments:', e);
+  }
+}
+
+function assignmentBlockHtml(c, idx) {
+  if (!window_assignmentsLoaded) return '';
+  var list = window_assignmentsByStudent[c.student_id] || window_assignmentsByStudent[String(c.student_id)] || [];
+  var html = '<div class="mt-3 pt-3 border-t border-gray-100">';
+  html += '<div class="flex items-center justify-between">';
+  html += '<label class="block text-xs text-gray-500">App Homework</label>';
+  html += '<button onclick="toggleAssignmentForm(' + idx + ')" class="text-purple-600 hover:text-purple-700 text-xs font-medium">+ Assign</button>';
+  html += '</div>';
+  if (!list.length) {
+    html += '<div class="text-sm text-gray-400 mt-1">No homework assigned yet</div>';
+  }
+  list.forEach(function(a) {
+    var items = a.items || {};
+    var parts = [];
+    if (items.vocab && items.vocab.length) parts.push('Vocab: ' + items.vocab.map(escapeHtml).join(', '));
+    if (items.patterns && items.patterns.length) parts.push('Patterns: ' + items.patterns.map(escapeHtml).join(' / '));
+    if (items.reading_title) parts.push('Reading: ' + escapeHtml(items.reading_title));
+    var statusLabel = a.status === 'completed' ? 'Completed' : (a.status === 'cancelled' ? 'Withdrawn' : 'Pending');
+    html += '<div class="mt-2 bg-gray-50 rounded p-2 text-sm">';
+    html += '<div class="flex items-center justify-between gap-2">';
+    html += '<span class="font-medium">' + escapeHtml(a.title || 'Homework') + '</span>';
+    html += '<span class="text-xs px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 shrink-0">' + statusLabel
+      + (a.due_date ? ' · Due ' + escapeHtml(a.due_date) : '') + '</span>';
+    html += '</div>';
+    if (parts.length) html += '<div class="text-gray-500 mt-1">' + parts.join(' · ') + '</div>';
+    if (a.status === 'pending') {
+      html += '<button onclick="cancelAssignment(' + a.id + ', ' + c.student_id + ')" class="text-xs text-gray-400 hover:text-red-500 mt-1">Withdraw</button>';
+    }
+    html += '</div>';
+  });
+  html += '<div id="assignment-form-' + idx + '" class="hidden mt-2 space-y-2">';
+  html += '<input id="assignment-title-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Title (optional)">';
+  html += '<input id="assignment-vocab-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Vocab words, comma separated">';
+  html += '<textarea id="assignment-patterns-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" rows="2" placeholder="Patterns, one per line"></textarea>';
+  html += '<input id="assignment-reading-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Reading book title (optional)">';
+  html += '<input id="assignment-due-' + idx + '" type="date" class="w-full px-2 py-1 text-sm border rounded">';
+  html += '<div id="assignment-error-' + idx + '" class="hidden text-sm text-red-500"></div>';
+  html += '<div class="flex justify-end gap-2">';
+  html += '<button onclick="submitAssignment(' + idx + ', ' + c.student_id + ')" class="px-3 py-1 bg-purple-600 text-white text-sm rounded hover:bg-purple-700">Assign to App</button>';
+  html += '</div></div>';
+  html += '</div>';
+  return html;
+}
+
+function toggleAssignmentForm(idx) {
+  var el = document.getElementById('assignment-form-' + idx);
+  if (el) el.classList.toggle('hidden');
+}
+
+async function refreshAssignmentsFor(studentId) {
+  try {
+    var res = await apiGet('/bridge/assignments?student_id=' + studentId + '&limit=10');
+    var data = (res && res.data) || {};
+    window_assignmentsByStudent[studentId] = data.assignments || [];
+    window_assignmentsLoaded = true;
+    renderTodayClasses(window_todayClasses || []);
+  } catch (e) {
+    console.warn('Failed to refresh assignments:', e);
+  }
+}
+
+async function submitAssignment(idx, studentId) {
+  var val = function(id) {
+    var el = document.getElementById(id);
+    return el ? el.value.trim() : '';
+  };
+  var vocab = val('assignment-vocab-' + idx).split(/[\s,，、;；]+/).filter(Boolean);
+  var patterns = val('assignment-patterns-' + idx).split(/[\r\n]+/).map(function(x) { return x.trim(); }).filter(Boolean);
+  var readingTitle = val('assignment-reading-' + idx);
+  var errEl = document.getElementById('assignment-error-' + idx);
+  if (!vocab.length && !patterns.length && !readingTitle) {
+    if (errEl) { errEl.textContent = 'Add vocab, patterns, or a reading title first.'; errEl.classList.remove('hidden'); }
+    return;
+  }
+  try {
+    await apiPost('/bridge/assignments', {
+      student_id: studentId,
+      teacher_id: currentTeacherId ? parseInt(currentTeacherId, 10) : null,
+      title: val('assignment-title-' + idx) || undefined,
+      items: { vocab: vocab, patterns: patterns, reading_title: readingTitle || null },
+      due_date: val('assignment-due-' + idx) || null
+    });
+    await refreshAssignmentsFor(studentId);
+  } catch (e) {
+    if (errEl) { errEl.textContent = e.message || 'Failed to assign homework.'; errEl.classList.remove('hidden'); }
+  }
+}
+
+async function cancelAssignment(assignmentId, studentId) {
+  try {
+    await apiPost('/bridge/assignments/' + assignmentId + '/cancel', {});
+    await refreshAssignmentsFor(studentId);
+  } catch (e) {
+    console.warn('Failed to withdraw assignment:', e);
+  }
+}
+
 function renderTodayClasses(classes) {
   window_todayClasses = classes;
   document.getElementById('today-count').textContent = classes.length;
@@ -2276,6 +2457,8 @@ html += '<div class="flex items-center gap-2">';
 html += '<i data-lucide="book-open" class="w-4 h-4 text-gray-400"></i>';
 html += '<span>' + (c.subject || 'English') + '</span>';
 html += '</div>';
+html += practiceLineHtml(c.student_id);
+html += assignmentBlockHtml(c, i);
 // Meeting Link / Conference Info
 html += '<div class="mt-3 pt-3 border-t border-gray-100">';
 html += '<label class="block text-xs text-gray-500 mb-1">Meeting Link / Conference Info</label>';

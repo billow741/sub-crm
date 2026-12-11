@@ -779,4 +779,42 @@ export const appBindOps = {
     });
     return result?.data ?? result;
   },
+  // 学伴二期③多孩：一次为多名学员各生成一枚绑定码
+  createBindCodes: async (studentIds) => {
+    const result = await request('/bridge/bind-codes', {
+      method: 'POST',
+      body: { student_ids: studentIds },
+    });
+    return result?.data ?? result;
+  },
+};
+
+// 学伴二期④：老师作业布置/列表/撤下（管理端与教师端共用接口）
+export const companionAssignmentOps = {
+  list: async (studentId, status = 'all') => {
+    const result = await request(`/bridge/assignments?student_id=${studentId}&status=${status}`);
+    return result?.data ?? result;
+  },
+  create: async (payload) => {
+    const result = await request('/bridge/assignments', {
+      method: 'POST',
+      body: payload,
+    });
+    return result?.data ?? result;
+  },
+  cancel: async (assignmentId) => {
+    const result = await request(`/bridge/assignments/${assignmentId}/cancel`, {
+      method: 'POST',
+      body: {},
+    });
+    return result?.data ?? result;
+  },
+};
+
+// 学伴二期阶段1：课后练习回流只读汇总（最近一次 + 近 7 天）
+export const companionPracticeOps = {
+  getSummary: async (studentId) => {
+    const result = await request(`/bridge/students/${studentId}/practice-summary`);
+    return result?.data ?? result;
+  },
 };

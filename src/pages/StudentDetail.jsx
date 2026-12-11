@@ -9,6 +9,8 @@ import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, API_BASE_U
 import { request, textbookOps } from '../store/api';
 import AdjustHoursModal from '../components/AdjustHoursModal';
 import AppBindCard from '../components/AppBindCard';
+import CompanionPracticeCard from '../components/CompanionPracticeCard';
+import CompanionAssignmentsCard from '../components/CompanionAssignmentsCard';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -428,6 +430,12 @@ export default function StudentDetail() {
 
       {/* App 绑定（学伴） */}
       <AppBindCard studentId={student.id} />
+
+      {/* 课后练习（学伴回流，只读） */}
+      <CompanionPracticeCard studentId={student.id} />
+
+      {/* 老师作业（学伴二期④：布置进 App，完成回流） */}
+      <CompanionAssignmentsCard studentId={student.id} />
 
       {/* 标签页 */}
       <div className="flex gap-1 border-b border-gray-200 overflow-x-auto no-scrollbar">
