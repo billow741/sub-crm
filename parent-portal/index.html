@@ -2927,8 +2927,8 @@ function showViewFeedback(idx) {
   }
 
   // 7. 📖 课程教材与配套练习册原件切片 (收拢在底部的专属资料专区)
-  var hasModalTb = cls.textbook_code && (cls.unit_number || cls.fb_unit || cls.fb_lesson) && cls.page_from && cls.page_to;
-  var hasModalWb = cls.textbook_code && (cls.unit_number || cls.fb_unit) && !cls.textbook_code.endsWith('-WB');
+  var hasModalTb = cls.textbook_code && cls.page_from && cls.page_to; // 热修九
+  var hasModalWb = cls.textbook_code && ((cls.unit_number || cls.fb_unit) || (cls.page_from && cls.page_to)) && !cls.textbook_code.endsWith('-WB'); // 热修九：无 unit 按页码对齐练习册
   if (hasModalTb || hasModalWb) {
     html += '<div class="modal-feedback__group" style="margin-top:16px;padding-top:14px;border-top:1.5px dashed #E2E8F0;">';
     html += '<label style="font-size:13.5px;color:#1E293B;font-weight:800;display:flex;align-items:center;gap:6px;"><span>📖</span> 课程教材与配套练习册资料原件</label>';
@@ -3024,7 +3024,7 @@ function showViewFeedback(idx) {
     var tbCode = cls.textbook_code || '';
     var uVal = cls.unit_number || cls.fb_unit || '';
     // 如果教材本身带有 -WB，或找不到教材代码，则隐藏
-    if (!tbCode || !uVal || tbCode.endsWith('-WB')) {
+    if (!tbCode || tbCode.endsWith('-WB') || (!uVal && isWorkbookUnitAligned(tbCode))) {
       wbContainer.style.display = 'none';
     } else {
       var wbCode = tbCode + '-WB';
@@ -3481,7 +3481,7 @@ function renderHomeworkTab(pastClasses) {
   if (!hwContainer) return;
 
   var hwClasses = (pastClasses || []).filter(function(c) {
-    return c.fb_homework || c.homework || (c.textbook_code && (c.unit_number || c.fb_unit));
+    return c.fb_homework || c.homework || (c.textbook_code && (c.unit_number || c.fb_unit || (c.page_from && c.page_to))); // 热修九
   });
 
   if (hwClasses.length === 0) {
@@ -4258,7 +4258,7 @@ function renderStudyProfile(student, allClasses) {
         }
         var tbPFrom = c.page_from ? parseInt(c.page_from, 10) : null;
         var tbPTo = c.page_to ? parseInt(c.page_to, 10) : null;
-        var hasTbPages = !!(c.textbook_code && (c.unit_number || c.fb_unit || c.fb_lesson) && tbPFrom && tbPTo && tbPFrom <= tbPTo);
+        var hasTbPages = !!(c.textbook_code && tbPFrom && tbPTo && tbPFrom <= tbPTo); // 热修九：unit 为空也显示主教材页图
         var tbPageCount = hasTbPages ? (tbPTo - tbPFrom + 1) : 0;
 
         // Workbook 切片

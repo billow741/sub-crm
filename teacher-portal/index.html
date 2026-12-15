@@ -2029,14 +2029,15 @@ async function refreshTextbookSuggestions(overrideUnit) {
   var toggleBtn = document.getElementById('fb-suggest-toggle-btn');
   var titleEl = document.getElementById('fb-suggest-unit-title');
 
-  if (!code || !unit) {
+  // 热修九：课程常只有教材+页码、无 unit_number，此时按页码查知识点（后端回推 unit）
+  if (!code || (!unit && !pFrom && !pTo)) {
     if (box) box.classList.add('hidden');
     if (toggleBtn) toggleBtn.classList.add('hidden');
     currentUnitContent = null;
     return;
   }
 
-  var url = '/textbooks/suggest?textbook_code=' + encodeURIComponent(code) + '&unit_number=' + encodeURIComponent(unit);
+  var url = '/textbooks/suggest?textbook_code=' + encodeURIComponent(code) + '&unit_number=' + encodeURIComponent(unit || '0');
   if (pFrom) url += '&page_from=' + encodeURIComponent(pFrom);
   if (pTo) url += '&page_to=' + encodeURIComponent(pTo);
 
@@ -2052,6 +2053,15 @@ async function refreshTextbookSuggestions(overrideUnit) {
     }
 
     currentUnitContent = data;
+
+    // 后端按页码回推的 unit 回填下拉与隐藏字段，提交反馈时一并落库
+    if (!unit && data.unit_number) {
+      var unitNumEl = document.getElementById('fb-unit-num');
+      if (unitNumEl) unitNumEl.value = data.unit_number;
+      var unitSelEl2 = document.getElementById('fb-unit-select');
+      if (unitSelEl2) unitSelEl2.value = String(data.unit_number);
+      unit = String(data.unit_number);
+    }
 
     if (toggleBtn) toggleBtn.classList.remove('hidden');
 
