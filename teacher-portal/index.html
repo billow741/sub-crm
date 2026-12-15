@@ -1108,7 +1108,7 @@ async function apiGet(endpoint) {
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
-    : [API_BASE + endpoint, 'http://localhost:8787/api/v1' + endpoint];
+    : [API_BASE + endpoint]; // 生产只打正式域名，不回退 localhost（热修七）
 
   var lastErr = null;
   for (var i = 0; i < urls.length; i++) {
@@ -1138,7 +1138,7 @@ async function apiPatch(endpoint, data) {
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
-    : [API_BASE + endpoint, 'http://localhost:8787/api/v1' + endpoint];
+    : [API_BASE + endpoint]; // 生产只打正式域名，不回退 localhost（热修七）
 
   var lastErr = null;
   for (var i = 0; i < urls.length; i++) {
@@ -1172,7 +1172,7 @@ async function apiPost(endpoint, data) {
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
-    : [API_BASE + endpoint, 'http://localhost:8787/api/v1' + endpoint];
+    : [API_BASE + endpoint]; // 生产只打正式域名，不回退 localhost（热修七）
 
   var lastErr = null;
   for (var i = 0; i < urls.length; i++) {
