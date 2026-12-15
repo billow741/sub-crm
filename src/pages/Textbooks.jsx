@@ -8,6 +8,7 @@ import { request, API_BASE_URL, authHeaders } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Textbooks() {
   // 核心数据状态
@@ -4485,8 +4486,8 @@ function LlmSettingsModal({ config, onSave, onClose }) {
                 <span className="text-xs font-bold text-gray-700">API Key (密钥)</span>
                 <Badge variant="secondary" className="text-[10px] bg-gray-200 text-gray-600 border-0">保存在本地浏览器中，调用时直接传输</Badge>
               </label>
-              <input
-                type="password"
+              <PasswordInput
+                
                 value={form.apiKey || ''}
                 onChange={e => setForm({ ...form, apiKey: e.target.value })}
                 placeholder="留空则自动使用服务端配置的 NVIDIA NIM Key (如需使用个人 Key 可输入 nvapi-...)"

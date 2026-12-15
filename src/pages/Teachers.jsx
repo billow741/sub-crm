@@ -9,6 +9,7 @@ import TeacherPayments from './TeacherPayments';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState([]);
@@ -334,8 +335,8 @@ export default function Teachers() {
             </div>
 
             <div className="p-6 pt-3 space-y-3">
-              <input
-                type="password"
+              <PasswordInput
+                
                 value={password}
                 onChange={(e) => { setPassword(e.target.value); setPasswordError(''); }}
                 onKeyDown={(e) => e.key === 'Enter' && verifyPassword()}

@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import PasswordInput from '../components/PasswordInput';
 
 const STATUS_LABELS = {
   scheduled: '已预约',
@@ -386,8 +387,8 @@ export default function TeacherShare() {
 
               <form onSubmit={handleVerifyPassword} className="space-y-5">
                 <div>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="输入访问密码..."

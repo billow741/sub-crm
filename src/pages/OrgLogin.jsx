@@ -4,6 +4,7 @@ import { Lock, Building2, ArrowLeft, Loader2 } from 'lucide-react';
 import { setOrgSession, isOrgLoggedIn, API_BASE_URL } from '../store/api';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import PasswordInput from '../components/PasswordInput';
 
 export default function OrgLogin() {
   const navigate = useNavigate();
@@ -73,8 +74,8 @@ export default function OrgLogin() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">密码</label>
-              <input
-                type="password"
+              <PasswordInput
+                
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

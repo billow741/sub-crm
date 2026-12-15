@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { login, me, getSessionToken, setUserRole, mustChangePassword } from '../store/api';
 import ChangePasswordModal from './ChangePasswordModal';
+import PasswordInput from './PasswordInput';
 
 // A方案：服务端账号密码登录（替代前端写死密码门 PasswordProtect）
 export default function SessionGate({ children }) {
@@ -58,7 +59,7 @@ export default function SessionGate({ children }) {
           <input type="text" value={username} onChange={(e) => setUsername(e.target.value)}
             placeholder="账号" autoComplete="username" autoFocus
             className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <PasswordInput  value={password} onChange={(e) => setPassword(e.target.value)}
             placeholder="密码" autoComplete="current-password"
             className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
           {error && <p className="text-red-500 text-sm text-center">{error}</p>}

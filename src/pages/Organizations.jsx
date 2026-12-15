@@ -4,6 +4,7 @@ import { organizationOps } from '../store/api';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Organizations() {
   const [organizations, setOrganizations] = useState([]);
@@ -359,8 +360,8 @@ export default function Organizations() {
                         <span>登录密码</span>
                         {editingOrg && <span className="text-xs text-gray-400 font-normal">留空表示不修改</span>}
                       </label>
-                      <input
-                        type="password"
+                      <PasswordInput
+                        
                         value={formData.password}
                         onChange={e => setFormData({...formData, password: e.target.value})}
                         className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, X } from 'lucide-react';
 import { changePassword } from '../store/api';
+import PasswordInput from './PasswordInput';
 
 // A方案改密弹窗（管理端/机构端共用）：POST /auth/change-password
 // forcedPrompt=true 为首次登录强提示：可「稍后再说」关闭，下次登录仍会提醒（不强制拦截，避免改密端点异常时锁死账号）。
@@ -74,11 +75,11 @@ export default function ChangePasswordModal({ open, onClose, forcedPrompt = fals
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <input type="password" value={oldPassword} onChange={(e) => setOldPassword(e.target.value)}
+            <PasswordInput  value={oldPassword} onChange={(e) => setOldPassword(e.target.value)}
               placeholder="旧密码" autoComplete="current-password" autoFocus className={inputCls} />
-            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+            <PasswordInput  value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
               placeholder="新密码（至少 10 位，含字母和数字）" autoComplete="new-password" className={inputCls} />
-            <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+            <PasswordInput  value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="确认新密码" autoComplete="new-password" className={inputCls} />
             {error && <p className="text-red-500 text-sm text-center bg-red-50 rounded-lg py-2 px-3">{error}</p>}
             <button type="submit" disabled={submitting}
