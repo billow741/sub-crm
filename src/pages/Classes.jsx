@@ -100,7 +100,7 @@ function Classes() {
   // orgId → orgName 映射
   const getOrgName = (orgId) => {
     if (!orgId) return '总部';
-    const org = orgs.find(o => o.id === parseInt(orgId));
+    const org = orgs.find(o => String(o.id) === String(orgId));
     return org ? org.name : '总部';
   };
 
@@ -232,7 +232,7 @@ function Classes() {
   }, [searchTerm]);
 
   const getStudentPackages = (studentId) => {
-    return packages.filter(p => p.studentId === studentId);
+    return packages.filter(p => (p.student_id ?? p.studentId) === studentId);
   };
 
   const STATUS_LABELS = {

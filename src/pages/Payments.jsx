@@ -102,7 +102,7 @@ export default function Payments() {
 
   const getOrgName = (orgId) => {
     if (!orgId) return '总部';
-    const org = orgs.find(o => o.id === parseInt(orgId));
+    const org = orgs.find(o => String(o.id) === String(orgId));
     return org ? org.name : '总部';
   };
 

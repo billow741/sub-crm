@@ -66,30 +66,19 @@ export default function TeacherShare() {
       }
 
       setTeacher(data.data);
-      await loadClassData(data.data.id);
+      await loadClassData(data.data.id ?? data.data.teacher_id, data.data.classes);
     } catch (err) {
       setError('加载失败，请检查链接是否正确');
     }
     setLoading(false);
   };
 
-  const loadClassData = async (teacherId) => {
+  const loadClassData = async (teacherId, embeddedClasses) => {
     try {
-      const classesRes = await fetch(`${API_BASE}/classes`);
-      const classesData = await classesRes.json();
-      const allClasses = classesData.data?.data || [];
-
-      const teacherClasses = allClasses.filter(c => c.teacher_id === teacherId);
-
-      const studentsRes = await fetch(`${API_BASE}/students?page_size=1000`);
-      const studentsData = await studentsRes.json();
-      const students = studentsData.data?.data || [];
-      const studentMap = {};
-      students.forEach(s => { studentMap[s.id] = s.name; });
-
-      const classesWithNames = teacherClasses.map(c => ({
+      // 分享接口内嵌课程（含学生名），公开页不调需登录的通用列表
+      const classesWithNames = (embeddedClasses || []).map(c => ({
         ...c,
-        student_name: c.student_name || studentMap[c.student_id] || '未知学生'
+        student_name: c.student_name || '未知学生'
       }));
 
       const today = new Date().toISOString().split('T')[0];

@@ -516,7 +516,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs }) {
   const getOrgNames = () => {
     const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : [1]);
     return ids.map(id => {
-      const org = orgs?.find(o => o.id === id || o.id === parseInt(id));
+      const org = orgs?.find(o => String(o.id) === String(id));
       return org ? org.name : '总部';
     });
   };
