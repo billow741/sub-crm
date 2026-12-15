@@ -4842,10 +4842,10 @@ async function sendTeacherReply(convId) {
   }
 
   var params = new URLSearchParams(window.location.search);
-  var token = params.get('token');
+  var token = params.get('token') || (window.__crmToken ? window.__crmToken() : '');
   if (!token) {
     if (errEl) {
-      errEl.textContent = 'Teacher authentication token missing from URL (?token=...).';
+      errEl.textContent = 'Teacher authentication token missing, please log in again.';
       errEl.classList.remove('hidden');
     }
     return;
@@ -4914,9 +4914,9 @@ async function sendTeacherReply(convId) {
 async function loadFeedbackInbox(silent) {
   var teacherId = currentTeacherId || (typeof getTeacherId === 'function' ? getTeacherId() : null);
   var params = new URLSearchParams(window.location.search);
-  var token = params.get('token');
+  var token = params.get('token') || (window.__crmToken ? window.__crmToken() : '');
 
-  if (!teacherId || !token) {
+  if (!teacherId) { // A方案账号登录：鉴权走 Bearer 头，不再要求 URL token 参数
     console.warn('Teacher id or token missing for feedback inbox');
     return;
   }
