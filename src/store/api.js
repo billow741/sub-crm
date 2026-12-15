@@ -10,6 +10,23 @@ export async function login(username,password){const r=await request('/auth/logi
 export async function bindWithCode(code){const r=await request('/auth/bind',{method:'POST',body:{code}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
 export async function logout(){try{await request('/auth/logout',{method:'POST'});}finally{_sessionToken='';localStorage.removeItem('crm_token');}}
 export async function me(){const r=await request('/auth/me');return r.data||r;}
+// must_change_password 可能在 data 顶层或 data.account 内，布尔或 0/1
+export function mustChangePassword(d){const v=d?.must_change_password??d?.account?.must_change_password;return v===true||v===1||v==='1';}
+// 改密：显式带目标账号 token（管理端会话/机构端会话），不走 request() 的机构 token 覆盖，避免改错账号
+export async function changePassword(oldPassword,newPassword,token=''){
+  const t=token||_sessionToken;
+  const response=await fetch(`${API_BASE_URL}/auth/change-password`,{
+    method:'POST',credentials:'include',
+    headers:{'Content-Type':'application/json',...(t?{Authorization:`Bearer ${t}`}:{})},
+    body:JSON.stringify({old_password:oldPassword,new_password:newPassword}),
+  });
+  let data=null;try{data=await response.json();}catch{/* 空响应 */}
+  if(!response.ok){
+    const details=data?.error?.details?`: ${data.error.details.map(d=>`${d.field}: ${d.message}`).join(', ')}`:'';
+    throw new Error((data?.error?.message||data?.message||`HTTP ${response.status}`)+details);
+  }
+  return data?.data||data;
+}
 
 // 当前选中的机构 ID（用于多机构数据隔离）
 let _selectedOrgId = '';

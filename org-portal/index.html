@@ -93,6 +93,9 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
         </a>
       </nav>
       <div class="p-4 border-t border-gray-200">
+        <button onclick="openChangePassword(false)" class="w-full flex items-center justify-center gap-2 px-4 py-2 mb-2 text-sm text-gray-500 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors">
+          <i class="ri-key-line"></i> <span>修改密码</span>
+        </button>
         <button onclick="logout()" class="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
           <i class="ri-logout-box-line"></i> <span>退出登录</span>
         </button>
@@ -103,6 +106,38 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
     <div class="flex-1 overflow-auto" id="main-content">
       <!-- page content injected here -->
     </div>
+  </div>
+</div>
+
+<!-- Change Password Modal (A方案改密：POST /auth/change-password) -->
+<div id="change-password-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-800/50 p-4">
+  <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 relative">
+    <button type="button" onclick="closeChangePassword()" aria-label="关闭"
+      class="absolute top-4 right-4 px-2 py-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg">✕</button>
+    <div class="text-center mb-6">
+      <div class="w-14 h-14 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-3">
+        <i class="ri-key-line text-2xl text-orange-600"></i>
+      </div>
+      <h2 class="text-xl font-bold text-gray-800">修改密码</h2>
+      <p id="cp-forced-hint" class="hidden text-sm text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mt-3">
+        首次登录请立即把初始密码改成自己的密码，下次登录仍会提醒。
+      </p>
+    </div>
+    <div id="cp-done" class="hidden space-y-4">
+      <p class="text-green-600 text-sm text-center bg-green-50 border border-green-100 rounded-lg py-3">✓ 密码已修改，下次登录请使用新密码。</p>
+      <button type="button" onclick="closeChangePassword()" class="w-full bg-orange-500 text-white py-3 rounded-lg font-medium hover:bg-orange-600 transition-colors">完成</button>
+    </div>
+    <form id="cp-form" class="space-y-4" onsubmit="return submitChangePassword(event)">
+      <input type="password" id="cp-old" placeholder="旧密码" autocomplete="current-password"
+        class="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500">
+      <input type="password" id="cp-new" placeholder="新密码（至少 10 位，含字母和数字）" autocomplete="new-password"
+        class="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500">
+      <input type="password" id="cp-confirm" placeholder="确认新密码" autocomplete="new-password"
+        class="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500">
+      <p id="cp-error" class="hidden text-red-500 text-sm text-center bg-red-50 rounded-lg py-2 px-3"></p>
+      <button type="submit" id="cp-submit" class="w-full bg-orange-500 text-white py-3 rounded-lg font-medium hover:bg-orange-600 transition-colors">确认修改</button>
+      <button type="button" id="cp-later" onclick="closeChangePassword()" class="hidden w-full py-2 text-sm text-gray-500 hover:text-gray-700">稍后再说</button>
+    </form>
   </div>
 </div>
 
@@ -137,13 +172,73 @@ async function handleLogin(e) {
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app-screen').classList.remove('hidden');
     showPage('dashboard');
+    // 首次登录强提示改密：登录响应或 /auth/me 的 must_change_password 为真时弹出，可关闭、每次登录再提醒
+    checkMustChangePassword(d.data);
   } catch { err.textContent = '网络错误，请重试'; err.classList.remove('hidden'); btn.innerHTML='<i class="ri-lock-line"></i> 进入管理'; btn.disabled=false; }
 }
 
 function logout() {
   token=''; orgId=''; orgName='';
+  closeChangePassword();
   document.getElementById('login-screen').classList.remove('hidden');
   document.getElementById('app-screen').classList.add('hidden');
+}
+
+// ── 修改密码（POST /auth/change-password）──
+function isMustChangePassword(d) {
+  if (!d) return false;
+  var v = d.must_change_password;
+  if (v === undefined && d.account) v = d.account.must_change_password;
+  return v === true || v === 1 || v === '1';
+}
+async function checkMustChangePassword(loginData) {
+  if (isMustChangePassword(loginData)) { openChangePassword(true); return; }
+  try {
+    var d = await api('/auth/me');
+    if (isMustChangePassword(d && d.data ? d.data : d)) openChangePassword(true);
+  } catch (_) { /* me 失败不阻断机构端使用 */ }
+}
+function openChangePassword(forced) {
+  document.getElementById('cp-forced-hint').classList.toggle('hidden', !forced);
+  document.getElementById('cp-later').classList.toggle('hidden', !forced);
+  document.getElementById('cp-error').classList.add('hidden');
+  document.getElementById('cp-done').classList.add('hidden');
+  document.getElementById('cp-form').classList.remove('hidden');
+  document.getElementById('change-password-modal').classList.remove('hidden');
+  document.getElementById('cp-old').focus();
+}
+function closeChangePassword() {
+  document.getElementById('change-password-modal').classList.add('hidden');
+  ['cp-old','cp-new','cp-confirm'].forEach(function(id){ document.getElementById(id).value=''; });
+}
+async function submitChangePassword(e) {
+  e.preventDefault();
+  var oldPw = document.getElementById('cp-old').value;
+  var newPw = document.getElementById('cp-new').value;
+  var confirmPw = document.getElementById('cp-confirm').value;
+  var err = document.getElementById('cp-error');
+  var btn = document.getElementById('cp-submit');
+  function fail(msg) { err.textContent = msg; err.classList.remove('hidden'); }
+  err.classList.add('hidden');
+  if (!oldPw) { fail('请输入旧密码'); return false; }
+  if (newPw.length < 10 || !/[A-Za-z]/.test(newPw) || !/\d/.test(newPw)) { fail('新密码至少 10 位，且须同时包含字母和数字'); return false; }
+  if (newPw === oldPw) { fail('新密码不能与旧密码相同'); return false; }
+  if (newPw !== confirmPw) { fail('两次输入的新密码不一致'); return false; }
+  btn.disabled = true; btn.textContent = '提交中...';
+  try {
+    // api() 失败时抛后端错误信息，原样展示
+    await api('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({old_password: oldPw, new_password: newPw})
+    });
+    document.getElementById('cp-form').classList.add('hidden');
+    document.getElementById('cp-done').classList.remove('hidden');
+  } catch (ex) {
+    fail(ex.message || '修改失败，请重试');
+  } finally {
+    btn.disabled = false; btn.textContent = '确认修改';
+  }
+  return false;
 }
 
 // ── API helper ──

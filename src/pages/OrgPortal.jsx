@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Routes, Route, NavLink, Navigate } from 'react-router-dom';
-import { Building2, Users, Calendar, Clock, LogOut, ExternalLink, ShieldAlert } from 'lucide-react';
-import { getOrgSession, clearOrgSession, setSelectedOrg } from '../store/api';
+import { Building2, Users, Calendar, Clock, LogOut, ExternalLink, ShieldAlert, KeyRound } from 'lucide-react';
+import { getOrgSession, clearOrgSession, setSelectedOrg, me, mustChangePassword } from '../store/api';
+import ChangePasswordModal from '../components/ChangePasswordModal';
 import Students from './Students';
 import Schedule from './Schedule';
 import Classes from './Classes';
@@ -28,6 +29,8 @@ export default function OrgPortal() {
   const { orgId } = useParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(getOrgSession());
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [forcedPrompt, setForcedPrompt] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -38,8 +41,12 @@ export default function OrgPortal() {
       setSession(s);
       // 锁定本机构数据
       setSelectedOrg(String(orgId));
+      // 首次登录强提示改密：/auth/me must_change_password 为真时弹出，可关闭、每次登录再提醒
+      me().then((acc) => {
+        if (mustChangePassword(acc)) { setForcedPrompt(true); setShowChangePassword(true); }
+      }).catch(() => { /* me 失败不阻断机构端使用 */ });
     }
-  }, [orgId]);
+  }, [orgId, navigate]);
 
   const handleLogout = () => {
     clearOrgSession();
@@ -135,6 +142,14 @@ export default function OrgPortal() {
         <div className="p-4 border-t border-gray-100 bg-gray-50/50">
           <Button
             variant="ghost"
+            onClick={() => { setForcedPrompt(false); setShowChangePassword(true); }}
+            className="w-full text-gray-500 hover:text-primary-600 hover:bg-primary-50 h-10"
+          >
+            <KeyRound size={16} className="mr-2" />
+            修改密码
+          </Button>
+          <Button
+            variant="ghost"
             onClick={handleLogout}
             className="w-full text-gray-500 hover:text-danger-600 hover:bg-danger-50 h-10"
           >
@@ -157,6 +172,8 @@ export default function OrgPortal() {
           </Card>
         </div>
       </div>
+      <ChangePasswordModal open={showChangePassword} forcedPrompt={forcedPrompt}
+        token={session.token} onClose={() => setShowChangePassword(false)} />
     </div>
   );
 }

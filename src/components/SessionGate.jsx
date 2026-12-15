@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { login, me, getSessionToken, setUserRole } from '../store/api';
+import { login, me, getSessionToken, setUserRole, mustChangePassword } from '../store/api';
+import ChangePasswordModal from './ChangePasswordModal';
 
 // A方案：服务端账号密码登录（替代前端写死密码门 PasswordProtect）
 export default function SessionGate({ children }) {
@@ -8,27 +9,39 @@ export default function SessionGate({ children }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  // 首次登录强提示改密：must_change_password 为真时登录/恢复会话后弹出，可关闭、每次登录再提醒
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   useEffect(() => {
     if (state !== 'checking') return;
-    me().then((acc) => { setUserRole(acc.role || ''); setState('in'); })
-      .catch(() => setState('login'));
+    me().then((acc) => {
+      setUserRole(acc.role || '');
+      if (mustChangePassword(acc)) setShowChangePassword(true);
+      setState('in');
+    }).catch(() => setState('login'));
   }, [state]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     try {
-      await login(username.trim(), password);
+      const loginResult = await login(username.trim(), password);
       const acc = await me();
       setUserRole(acc.role || '');
+      if (mustChangePassword(loginResult) || mustChangePassword(acc)) setShowChangePassword(true);
       setState('in');
     } catch {
       setError('账号或密码错误，请重试');
     }
   };
 
-  if (state === 'in') return children;
+  if (state === 'in') return (
+    <>
+      {children}
+      <ChangePasswordModal open={showChangePassword} forcedPrompt
+        onClose={() => setShowChangePassword(false)} />
+    </>
+  );
   if (state === 'checking') return null;
 
   return (

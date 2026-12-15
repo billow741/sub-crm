@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import SessionGate from './components/SessionGate';
-import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare } from 'lucide-react';
+import ChangePasswordModal from './components/ChangePasswordModal';
+import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
@@ -26,6 +27,7 @@ import Reports from './pages/Reports';
 import { getUserRole } from './store';
 
 function Sidebar({ isOpen, setIsOpen }) {
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const location = useLocation();
   const userRole = getUserRole() || '';
   const canViewReports = userRole === 'super_admin' || userRole === 'org_admin';
@@ -116,6 +118,10 @@ function Sidebar({ isOpen, setIsOpen }) {
         </nav>
 
         <div className="p-4 border-t border-gray-200">
+          <button type="button" onClick={() => setShowChangePassword(true)} className="w-full flex items-center justify-center gap-2 px-4 py-2 mb-2 text-sm text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none">
+            <KeyRound size={16} aria-hidden="true" />
+            <span>修改密码</span>
+          </button>
           <NavLink to="/org-login" className="flex items-center justify-center gap-2 px-4 py-2 mb-2 text-sm text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none">
             <Building2 size={16} aria-hidden="true" />
             <span>机构端入口</span>
@@ -125,6 +131,7 @@ function Sidebar({ isOpen, setIsOpen }) {
           </div>
         </div>
       </div>
+      <ChangePasswordModal open={showChangePassword} onClose={() => setShowChangePassword(false)} />
     </>
   );
 }
