@@ -1,4 +1,4 @@
-/* global API_BASE, API_KEY, getStudentId, escapeHtml, spEsc, apiGet, spSwitchTab */
+/* global API_BASE, getStudentId, escapeHtml, spEsc, apiGet, spSwitchTab */
 // --- Notification System ---
 const PUBLIC_VAPID_KEY = "BOA2LGHT-fbTvPMpNOahcwDtsDJRMebMSXGf99sGONyOO7sE3_CkPPvl4sQxsP_dQK3rxt8feaJ4Ryfjt_e1hyo";
 
@@ -11,11 +11,6 @@ function getPortalApiBase() {
   return 'https://api.sunnybridge.qzz.io/api/v1';
 }
 
-function getPortalApiKey() {
-  if (typeof API_KEY !== 'undefined') return API_KEY;
-  if (window.API_KEY) return window.API_KEY;
-  return '***';
-}
 
 function setupNotifications() {
   const bellBtn = document.getElementById('notify-bell-btn');
@@ -71,7 +66,7 @@ function setupNotifications() {
           
           await fetch(`${getPortalApiBase()}/notifications/subscribe`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-API-Key': getPortalApiKey() },
+            headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}) },
             body: JSON.stringify({
               user_type: 'parent',
               user_id: parseInt(studentId, 10),
@@ -222,7 +217,7 @@ window.markNotifyRead = async function(id, actionType) {
   try {
     await fetch(`${getPortalApiBase()}/notifications/${id}/read`, {
       method: 'PATCH',
-      headers: { 'X-API-Key': getPortalApiKey() }
+      headers: { ...(localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}) }
     });
     loadNotifications(); // Reload list
     if (actionType === 'milestone_report') {

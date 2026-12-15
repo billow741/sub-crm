@@ -8,11 +8,6 @@ function getPortalApiBase() {
   return 'https://api.sunnybridge.qzz.io/api/v1';
 }
 
-function getPortalApiKey() {
-  if (typeof API_KEY !== 'undefined') return API_KEY;
-  if (window.API_KEY) return window.API_KEY;
-  return '***';
-}
 
 function setupNotifications() {
   const bellBtn = document.getElementById('notify-bell-btn');
@@ -69,7 +64,7 @@ function setupNotifications() {
           
           await fetch(`${getPortalApiBase()}/notifications/subscribe`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-API-Key': getPortalApiKey() },
+            headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}) },
             body: JSON.stringify({
               user_type: 'teacher',
               user_id: parseInt(teacherId, 10),
@@ -206,7 +201,7 @@ window.markNotifyRead = async function(id) {
   try {
     await fetch(`${getPortalApiBase()}/notifications/${id}/read`, {
       method: 'PATCH',
-      headers: { 'X-API-Key': getPortalApiKey() }
+      headers: { ...(localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}) }
     });
     loadNotifications(); // Reload list
   } catch (e) {

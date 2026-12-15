@@ -415,6 +415,15 @@
       .mode-btn { width: 100%; }
     }
   </style>
+<script>
+/* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
+window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
+window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
+window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
+.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+</script>
 </head>
 <body>
 
@@ -425,13 +434,13 @@
       <img src="sunblogo.webp" alt="SunnyBridge" style="width:100%;height:100%;object-fit:contain;">
     </div>
     <h1 class="logo-title">SunnyBridge 家长端</h1>
-    <p class="logo-subtitle">请输入访问密码</p>
+    <p class="logo-subtitle">请输入绑定码（或点开老师发的绑定链接自动进入）</p>
   </div>
 
   <div class="form-group">
-    <input type="password" id="password-input" class="form-input" placeholder="请输入密码" onkeydown="if(event.key==='Enter')checkPassword()">
+    <input type="password" id="password-input" class="form-input" placeholder="请输入绑定码" onkeydown="if(event.key==='Enter')checkPassword()">
   </div>
-  <div id="password-error" class="password-error">密码错误，请重试</div>
+  <div id="password-error" class="password-error">绑定码无效或已使用，请联系老师重新生成</div>
   <button onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
 </div>
 
@@ -487,27 +496,9 @@
 
 <script>
     var API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';
-    var API_KEY = 'sunnyb...2024';
-    var currentMode = 'name';
+        var currentMode = 'name';
 
     
-// Token encryption for parent link
-const SALT = 'sunnybridge2024';
-const KEY = 'sb_parent_key_v1';
-
-function xorEncode(str, key) {
-  let result = '';
-  for (let i = 0; i < str.length; i++) {
-    result += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-  }
-  return btoa(result);
-}
-
-function encodeStudentToken(studentId) {
-  const data = SALT + ':' + studentId;
-  return xorEncode(data, KEY);
-}
-
 function switchMode(mode) {
       currentMode = mode;
       var btnName = document.getElementById('btn-name');
@@ -545,148 +536,34 @@ function switchMode(mode) {
     }
 
     async function apiGet(endpoint) {
-      var res = await fetch(API_BASE + endpoint, { headers: { 'X-API-Key': API_KEY } });
+      var res = await fetch(API_BASE + endpoint, { headers: { ...window.__authHeaders() } });
       return res.json();
     }
 
-    async function handleSearch(e) {
-      e.preventDefault();
-      var value = document.getElementById('search-input').value.trim();
-      hideError();
-      hideResults();
-
-      if (!value) {
-        showError('请输入查询内容');
-        return;
-      }
-
-      document.getElementById('loading').style.display = 'block';
-      document.getElementById('search-btn').disabled = true;
-
-      try {
-        var searchParam = currentMode === 'name' ? 'search=' + encodeURIComponent(value) : 'search=' + encodeURIComponent(value);
-        var response = await apiGet('/students?page_size=200&' + searchParam);
-
-        var students = [];
-        if (response.data && response.data.data && Array.isArray(response.data.data)) {
-          students = response.data.data;
-        } else if (response.data && Array.isArray(response.data)) {
-          students = response.data;
-        } else if (Array.isArray(response.data)) {
-          students = response.data;
-        }
-
-        if (currentMode === 'phone') {
-          students = students.filter(function(s) { return s.phone === value; });
-        }
-
-        if (students.length === 0) {
-          showError('未找到该学生信息，请检查输入是否正确');
-        } else if (students.length === 1) {
-          var token = encodeStudentToken(students[0].id);
-          window.location.href = './index.html?token=' + token;
-        } else {
-          renderStudentList(students);
-        }
-      } catch (err) {
-        console.error('查询失败:', err);
-        showError('查询失败，请稍后重试');
-      } finally {
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('search-btn').disabled = false;
-      }
-    }
-
-    function renderStudentList(students) {
-      var list = document.getElementById('student-list');
-      list.innerHTML = '';
-
-      students.forEach(function(student) {
-        // 优先使用后端返回的已四舍五入 remaining_hours，避免前端浮点数精度问题
-        var remaining = (student.remaining_hours !== undefined && student.remaining_hours !== null)
-          ? student.remaining_hours
-          : Math.round(((student.total_hours || 0) - (student.used_hours || 0)) * 100) / 100;
-        var card = document.createElement('a');
-        var token = encodeStudentToken(student.id);
-        card.href = './index.html?token=' + token;
-        card.className = 'student-item';
-        card.innerHTML =
-          '<div class="student-avatar">' +
-            '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
-              '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>' +
-            '</svg>' +
-          '</div>' +
-          '<div class="student-info">' +
-            '<div class="student-name">' + student.name + '</div>' +
-            '<div class="student-meta">剩余 ' + remaining + ' 课时' +
-              (student.grade ? ' · ' + student.grade : '') +
-            '</div>' +
-          '</div>' +
-          '<svg class="student-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
-            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>' +
-          '</svg>';
-        list.appendChild(card);
-      });
-
-      document.getElementById('results').style.display = 'block';
-    }
   </script>
 </div>
 
-<!-- Password check script + Cookie auto-login -->
+<!-- A方案：绑定码换 token -->
 <script>
-// Cookie helpers
-function setCookie(name, value, days) {
-    var expires = "";
-    if (days) {
-        var date = new Date();
-        date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-        expires = "; expires=" + date.toUTCString();
-    }
-    document.cookie = name + "=" + (value || "") + expires + "; path=/; SameSite=Lax"
-}
-
-function getCookie(name) {
-    var nameEQ = name + "=";
-    var ca = document.cookie.split(';');
-    for(var i=0; i < ca.length; i++) {
-        var c = ca[i];
-        while (c.charAt(0) === ' ') c = c.substring(1, c.length);
-        if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
-    }
-    return null;
-}
-
-function showMainContent() {
-    document.getElementById('password-screen').style.display = 'none';
-    document.getElementById('main-content').style.display = 'block';
-}
-
-// Auto-login from cookie on page load
-(function checkAutoLogin() {
-    var cookieValue = getCookie('parent_auth');
-    if (cookieValue) {
-        try {
-            var expected = btoa(atob('U3VubnlCcmlkZ2UyMDI0'));
-            if (cookieValue === expected) {
-                showMainContent();
-            }
-        } catch(e) {}
-    }
-})();
-
-function checkPassword() {
-    var password = document.getElementById('password-input').value;
-    // Password: SunnyBridge2024
-    var expected = atob('U3VubnlCcmlkZ2UyMDI0');
-    if (password === expected) {
-        // Save password hash in cookie (7 days)
-        setCookie('parent_auth', btoa(expected), 7);
-        showMainContent();
-    } else {
+async function checkPassword() {
+    var code = document.getElementById('password-input').value.trim();
+    try {
+        var res = await fetch(API_BASE + '/auth/bind', { method:'POST', credentials:'include',
+            headers:{'Content-Type':'application/json'}, body: JSON.stringify({code: code}) });
+        var json = await res.json();
+        var token = (json.data || json).token;
+        if (!res.ok || !token) throw new Error('bind failed');
+        localStorage.setItem('crm_token', token);
+        var meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
+        var me = (await meRes.json()).data || {};
+        var sid = (me.student_ids || [])[0];
+        if (sid) localStorage.setItem('sb_student_id', String(sid));
+        window.location.href = './index.html' + (sid ? '?student_id=' + sid : '');
+    } catch (e) {
         document.getElementById('password-error').style.display = 'block';
     }
 }
+(function(){ if (window.__crmToken && window.__crmToken()) window.location.href = './index.html'; })();
 </script>
 </body>
 </html>

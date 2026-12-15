@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
-import PasswordProtect from './components/PasswordProtect';
+import SessionGate from './components/SessionGate';
 import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
@@ -27,7 +27,7 @@ import { getUserRole } from './store';
 
 function Sidebar({ isOpen, setIsOpen }) {
   const location = useLocation();
-  const userRole = getUserRole() || 'super_admin';
+  const userRole = getUserRole() || '';
   const canViewReports = userRole === 'super_admin' || userRole === 'org_admin';
 
   // Close sidebar on route change on mobile
@@ -164,7 +164,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* ─── 机构端：独立路由，不经 PasswordProtect/Sidebar ─── */}
+        {/* ─── 机构端：独立路由，不经 SessionGate/Sidebar ─── */}
         <Route path="/org-login" element={<OrgLogin />} />
         <Route path="/portal/:orgId/*" element={<OrgPortal />} />
 
@@ -172,7 +172,7 @@ function App() {
         <Route
           path="/*"
           element={
-            <PasswordProtect>
+            <SessionGate>
               <MainLayout>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
@@ -197,7 +197,7 @@ function App() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </MainLayout>
-            </PasswordProtect>
+            </SessionGate>
           }
         />
       </Routes>

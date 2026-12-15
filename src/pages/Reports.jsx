@@ -117,7 +117,7 @@ function getSmoothAreaPath(points, zeroY) {
 }
 
 export default function Reports() {
-  const userRole = getUserRole() || 'super_admin';
+  const userRole = getUserRole() || '';
   const isSuperAdmin = userRole === 'super_admin';
 
   // 顶部筛选状态

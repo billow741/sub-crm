@@ -16,6 +16,15 @@
     .absent { background: #fee2e2; color: #dc2626; }
     .status-label { font-size: 12px; padding: 1px 8px; border-radius: 9999px; }
   </style>
+<script>
+/* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
+window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
+window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
+window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
+.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+</script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 
@@ -100,7 +109,6 @@
 <script>
 // ── Config ──
 const API = 'https://api.sunnybridge.qzz.io/api/v1';
-const API_KEY = 'xxxxxxxx'; // will use Bearer token after login
 let token = '', orgId = '', orgName = '';
 
 // ── Init ──
@@ -143,7 +151,7 @@ async function api(endpoint, opts={}) {
   const headers = {'Content-Type':'application/json'};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   // 默认 headers 在前，opts.headers 可覆盖它们（但 orgId/role 不应被覆盖）
-  const mergedHeaders = {...headers, ...opts.headers, 'X-Organization-Id': orgId, 'X-User-Role': 'org_admin'};
+  const mergedHeaders = {...headers, ...opts.headers, 'X-Organization-Id': orgId};
   const r = await fetch(`${API}${endpoint}`, {...opts, headers: mergedHeaders});
   if (r.status===204) return null;
   let d = null;
@@ -409,7 +417,7 @@ async function renderDashboard(main) {
     main.innerHTML = html;
 
   } catch(e) {
-    main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`;
+    main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`;
   }
 }
 
@@ -425,7 +433,7 @@ function navTo(page) {
 // ── Students Page ──
 async function renderStudents(main) {
   try {
-    const d = await api('/students', { headers: { 'X-User-Role': 'org_admin', 'X-Organization-Id': orgId } });
+    const d = await api('/students', {});
     const students = d.data?.data || [];
     let html = `
       <div class="p-8 page-enter">
@@ -461,7 +469,7 @@ async function renderStudents(main) {
     html += `</tbody></table></div></div>`;
     main.innerHTML = html;
     document.getElementById('student-search')?.addEventListener('input', filterStudents);
-  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`; }
+  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`; }
 }
 
 function filterStudents(e) {
@@ -557,7 +565,7 @@ async function viewStudentDetail(id) {
     _detailActiveTab = 'overview';
     renderDetailPage();
   } catch(e) {
-    main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`;
+    main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`;
   }
 }
 
@@ -887,7 +895,7 @@ async function renderSchedule(main) {
     const now = new Date();
     main.innerHTML = buildScheduleHTML(now);
     bindScheduleEvents(now);
-  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`; }
+  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`; }
 }
 
 function buildScheduleHTML(date) {
@@ -1081,7 +1089,7 @@ async function renderClasses(main) {
     });
     html += `</tbody></table></div></div>`;
     main.innerHTML = html;
-  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`; }
+  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`; }
 }
 
 // ── Hours Pool Page ──
@@ -1214,7 +1222,7 @@ async function renderHoursPool(main) {
     // 存学生数据给 alloc modal 用
     window._portalStudents = students;
 
-  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`; }
+  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`; }
 }
 
 // ── Settlements Page ──
@@ -1272,7 +1280,7 @@ async function renderSettlements(main) {
     // 存数据给 toggle 用
     window._portalSettlements = settlements;
 
-  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${e.message}</div>`; }
+  } catch(e) { main.innerHTML = `<div class="p-8 text-red-500">加载失败: ${esc(e.message)}</div>`; }
 }
 
 // ── 分配课时 Modal ──
@@ -1331,7 +1339,7 @@ async function toggleSettleItems(elId) {
         <td class="py-2 text-right">¥${i.subtotal_cny}</td></tr>`).join('')}</tbody></table>`
       : '<p class="text-sm text-gray-400">无明细数据</p>';
     el.classList.remove('hidden');
-  } catch(e) { el.innerHTML = `<p class="text-sm text-red-500">加载失败: ${e.message}</p>`; el.classList.remove('hidden'); }
+  } catch(e) { el.innerHTML = `<p class="text-sm text-red-500">加载失败: ${esc(e.message)}</p>`; el.classList.remove('hidden'); }
 }
 
 // ── Video Lightbox Modal ──

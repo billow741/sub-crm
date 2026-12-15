@@ -76,7 +76,7 @@ export default function Packages() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">课时包管理</h1>
-            <p className="text-sm text-gray-500 font-medium">共 {packages.length} 个课时包</p>
+            <p className="text-sm text-gray-500 font-medium">共 {packages.length} 个课时包（个人课包已退役，只读存档；课时以学生总账+流水为准）</p>
           </div>
         </div>
         <Button

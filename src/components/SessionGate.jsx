@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { Lock } from 'lucide-react';
+import { login, me, getSessionToken, setUserRole } from '../store/api';
+
+// A方案：服务端账号密码登录（替代前端写死密码门 PasswordProtect）
+export default function SessionGate({ children }) {
+  const [state, setState] = useState(getSessionToken() ? 'checking' : 'login');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (state !== 'checking') return;
+    me().then((acc) => { setUserRole(acc.role || ''); setState('in'); })
+      .catch(() => setState('login'));
+  }, [state]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await login(username.trim(), password);
+      const acc = await me();
+      setUserRole(acc.role || '');
+      setState('in');
+    } catch {
+      setError('账号或密码错误，请重试');
+    }
+  };
+
+  if (state === 'in') return children;
+  if (state === 'checking') return null;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+      <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full mx-4">
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-8 h-8 text-primary-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-800">阳光桥 CRM</h1>
+          <p className="text-gray-500 mt-2">请登录访问系统</p>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <input type="text" value={username} onChange={(e) => setUsername(e.target.value)}
+            placeholder="账号" autoComplete="username" autoFocus
+            className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            placeholder="密码" autoComplete="current-password"
+            className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+          {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+          <button type="submit" className="w-full bg-primary-600 text-white py-3 rounded-lg font-medium hover:bg-primary-700 transition-colors">
+            进入系统
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

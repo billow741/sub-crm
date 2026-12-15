@@ -1735,6 +1735,15 @@
       }
       </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+/* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
+window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
+window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
+window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
+.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+</script>
 </head>
 <body>
 <!-- PWA Install Banner -->
@@ -2098,7 +2107,6 @@ function parseRecordingInfo(text) {
 
 // ===== 全局变量 =====
 var API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';
-var API_KEY = '***'; // 同登录页
 var STATUS_LABELS = { scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled', absent: 'Absent' };
 var STATUS_CSS = { scheduled: 'status-scheduled', completed: 'status-completed', cancelled: 'status-cancelled', absent: 'status-absent' };
 
@@ -2282,78 +2290,19 @@ document.addEventListener('keydown', function(e) {
   }, { passive: true });
 })();
 
-// ===== Simple URL Token Encryption =====
-// Token 来源可能有两套加密参数，尝试解码
-const SALT_KEY_PAIRS = [
-  { salt: 'sunnybridge2024', key: 'sb_parent_key_v1' },
-  { salt: 'sunnybridge', key: 'SBridgeParent2024!@' },
-];
-
-function tryAllDecode(token, pair) {
-  const decoded = xorDecode(token, pair.key);
-  if (!decoded) return null;
-  const parts = decoded.split(':');
-  if (parts.length !== 2 || parts[0] !== pair.salt) return null;
-  return parts[1];
-}
-
-function decodeStudentToken(token) {
-  for (var i = 0; i < SALT_KEY_PAIRS.length; i++) {
-    var id = tryAllDecode(token, SALT_KEY_PAIRS[i]);
-    if (id) return id;
-  }
-  return null;
-}
-
-function xorEncode(str, key) {
-  let result = '';
-  for (let i = 0; i < str.length; i++) {
-    result += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-  }
-  return btoa(result);
-}
-
-function xorDecode(str, key) {
-  try {
-    let decoded = atob(str);
-    let result = '';
-    for (let i = 0; i < decoded.length; i++) {
-      result += String.fromCharCode(decoded.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-    }
-    return result;
-  } catch (e) {
-    return null;
-  }
-}
-
-function encodeStudentToken(studentId) {
-  // 用第一套参数生成 token
-  const data = SALT_KEY_PAIRS[0].salt + ':' + studentId;
-  return xorEncode(data, SALT_KEY_PAIRS[0].key);
-}
-
+// ===== 家长身份（A方案：绑定码换 token，身份以服务端 /auth/me 为准）=====
 function getStudentId() {
   var params = new URLSearchParams(window.location.search);
-  var token = params.get('token') || localStorage.getItem('sb_student_token');
-  if (token) {
-    var decodedId = decodeStudentToken(token);
-    if (decodedId) {
-      localStorage.setItem('sb_student_token', token);
-      return decodedId;
-    }
-  }
-  return null;
+  return params.get('student_id') || localStorage.getItem('sb_student_id') || null;
 }
-
-function getStudentToken() {
-  var params = new URLSearchParams(window.location.search);
-  return params.get('token') || localStorage.getItem('sb_student_token') || '';
-}
-
-function generateStudentLink(studentId) {
-  var token = encodeStudentToken(studentId);
-  return window.location.origin + window.location.pathname + '?token=' + token;
-}
+function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''; }
+// 绑定后从服务端拉绑定学员 id 缓存（多孩取第一个，切换走 student_id 参数）
+(function(){ if(!window.__crmToken || !window.__crmToken()) return;
+  fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/me',{headers:window.__authHeaders()})
+  .then(function(r){return r.json();}).then(function(d){var ids=(d.data||d).student_ids||[];
+    if(ids.length && !localStorage.getItem('sb_student_id')){localStorage.setItem('sb_student_id',String(ids[0]));}
+    if(ids.length && !new URLSearchParams(location.search).get('student_id') && String(ids[0])!==localStorage.getItem('sb_student_id')){localStorage.setItem('sb_student_id',String(ids[0]));}
+  }).catch(function(){}); })();
 
 function formatTime(time) {
   return time ? time.substring(0, 5) : '';
@@ -2380,7 +2329,7 @@ async function apiGet(endpoint) {
       var controller = new AbortController();
       var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
       var res = await fetch(url, {
-        headers: { 'X-API-Key': API_KEY },
+        headers: { ...window.__authHeaders() },
         signal: controller.signal
       });
       clearTimeout(timeoutId);
@@ -2408,10 +2357,7 @@ async function apiPost(endpoint, body) {
       var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
       var res = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': API_KEY
-        },
+        headers: window.__authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body),
         signal: controller.signal
       });
@@ -3499,7 +3445,7 @@ async function markCommsNotificationsRead() {
       var n = unreadComms[i];
       await fetch(base + '/notifications/' + n.id + '/read', {
         method: 'PATCH',
-        headers: { 'X-API-Key': API_KEY }
+        headers: window.__authHeaders()
       }).catch(function() {});
     }
 

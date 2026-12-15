@@ -20,6 +20,15 @@
             box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
         }
     </style>
+<script>
+/* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
+window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
+window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
+window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
+.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+</script>
 </head>
 <body class="flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
@@ -29,7 +38,7 @@
                 <img src="sunblogo.webp" alt="SunnyBridge" class="w-20 h-20 object-contain">
             </div>
             <h1 class="text-2xl font-bold text-gray-900">SunnyBridge Teacher Portal</h1>
-            <p class="text-gray-500 mt-2">Please select your account to login</p>
+            <p class="text-gray-500 mt-2">Please login with your teacher account</p>
         </div>
 
         <!-- Loading -->
@@ -41,7 +50,9 @@
         <!-- Password Section -->
         <div id="password-section" class="hidden">
             <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-2">请输入密码</label>
+                <label class="block text-sm font-medium text-gray-700 mb-2">账号</label>
+                <input type="text" id="username-input" class="w-full px-4 py-2 mb-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Username" autocomplete="username">
+                <label class="block text-sm font-medium text-gray-700 mb-2">密码</label>
                 <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="off">
             </div>
             <button onclick="verifyPassword()" class="w-full py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">确认</button>
@@ -71,165 +82,36 @@
 
     <script>
         const API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';
-        const API_KEY = 'sunnybridge-dev-key-2024';
-        const SALT = 'sunnybridge2024';
-        const KEY = 'sb_teacher_key_v1';
-
-        function xorEncode(str, key) {
-            let result = '';
-            for (let i = 0; i < str.length; i++) {
-                result += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-            }
-            return btoa(result);
-        }
-
-        function xorDecode(str, key) {
+        // A方案：教师账号密码服务端登录，身份以 /auth/me teacher_id 为准
+        async function verifyPassword() {
+            const username = document.getElementById('username-input').value.trim();
+            const password = document.getElementById('password-input').value;
+            const errorMsg = document.getElementById('password-error');
             try {
-                let decoded = atob(str);
-                let result = '';
-                for (let i = 0; i < decoded.length; i++) {
-                    result += String.fromCharCode(decoded.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-                }
-                return result;
+                const res = await fetch(API_BASE + '/auth/login', { method:'POST', credentials:'include',
+                    headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password}) });
+                const json = await res.json();
+                const token = (json.data || json).token;
+                if (!res.ok || !token) throw new Error('login failed');
+                localStorage.setItem('crm_token', token);
+                const meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
+                const me = (await meRes.json()).data || {};
+                if (me.teacher_id) localStorage.setItem('sb_teacher_id', String(me.teacher_id));
+                window.location.href = './index.html';
             } catch (e) {
-                return null;
-            }
-        }
-
-        function encodeTeacherToken(teacherId) {
-            const data = SALT + ':' + teacherId;
-            return xorEncode(data, KEY);
-        }
-
-        function decodeTeacherToken(token) {
-            const decoded = xorDecode(token, KEY);
-            if (!decoded) return null;
-            const parts = decoded.split(':');
-            if (parts.length !== 2 || parts[0] !== SALT) return null;
-            return parts[1];
-        }
-
-        // Generate teacher link with encrypted token
-        function generateTeacherLink(teacherId) {
-            const token = encodeTeacherToken(teacherId);
-            return './index.html?token=' + token;
-        }
-
-        // Password check with cookie support
-        function getCookie(name) {
-            var value = '; ' + document.cookie;
-            var parts = value.split('; ' + name + '=');
-            if (parts.length === 2) return parts.pop().split(';').shift();
-            return null;
-        }
-
-        function setCookie(name, value, days) {
-            var expires = '';
-            if (days) {
-                var date = new Date();
-                date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-                expires = '; expires=' + date.toUTCString();
-            }
-            document.cookie = name + '=' + (value || '') + expires + '; path=/';
-        }
-
-        function deleteCookie(name) {
-            document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:01 GMT; path=/';
-        }
-
-        function isAuthenticated() {
-            return getCookie('sb_teacher_auth') === 'SunnyBridge2024';
-        }
-
-        function setAuthenticated() {
-            setCookie('sb_teacher_auth', 'SunnyBridge2024', 7);
-        }
-
-        function showPasswordForm() {
-            document.getElementById('loading').classList.add('hidden');
-            document.getElementById('password-section').classList.remove('hidden');
-            document.getElementById('password-input').focus();
-        }
-
-        function verifyPassword() {
-            const input = document.getElementById('password-input').value.trim();
-            if (input === 'SunnyBridge2024') {
-                setAuthenticated();
-                document.getElementById('password-section').classList.add('hidden');
-                document.getElementById('loading').classList.remove('hidden');
-                loadTeachers();
-            } else {
-                const errorMsg = document.getElementById('password-error');
-                errorMsg.textContent = '密码错误，请重试';
+                errorMsg.textContent = '账号或密码错误，请重试';
                 errorMsg.classList.remove('hidden');
             }
         }
-
         document.getElementById('password-input').addEventListener('keydown', function(e) {
             if (e.key === 'Enter') verifyPassword();
         });
-
-        async function loadTeachers() {
-            try {
-                const res = await fetch(`${API_BASE}/teachers`, {
-                    headers: { 'X-API-Key': API_KEY }
-                });
-                const json = await res.json();
-                const teachers = json.data?.items || json.data?.data || json.data || json;
-
-                if (!Array.isArray(teachers) || teachers.length === 0) {
-                    throw new Error('No teachers found');
-                }
-
-                // Filter active teachers
-                const activeTeachers = teachers.filter(t => t.status === 'active');
-
-                renderTeachers(activeTeachers);
-            } catch (err) {
-                console.error('Load failed:', err);
-                document.getElementById('loading').classList.add('hidden');
-                document.getElementById('error').classList.remove('hidden');
-            }
-        }
-
-        function renderTeachers(teachers) {
-            const list = document.getElementById('teacher-list');
-            list.innerHTML = '';
-
-            teachers.forEach(teacher => {
-                const card = document.createElement('a');
-                card.href = generateTeacherLink(teacher.id);
-                card.className = 'teacher-card block bg-gray-50 rounded-xl p-4 hover:bg-purple-50';
-                card.innerHTML = `
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0">
-                            <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                            </svg>
-                        </div>
-                        <div class="flex-1">
-                            <h3 class="font-semibold text-gray-900">${teacher.name}</h3>
-                            ${teacher.subjects?.length > 0 
-                                ? `<p class="text-sm text-gray-500">${teacher.subjects.join(', ')}</p>` 
-                                : ''}
-                        </div>
-                        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                        </svg>
-                    </div>
-                `;
-                list.appendChild(card);
-            });
-
-            document.getElementById('loading').classList.add('hidden');
-            list.classList.remove('hidden');
-        }
-
-        // Start: check if already authenticated via cookie
-        if (isAuthenticated()) {
-            loadTeachers();
+        if (window.__crmToken && window.__crmToken()) {
+            window.location.href = './index.html';
         } else {
-            showPasswordForm();
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('password-section').classList.remove('hidden');
+            document.getElementById('username-input').focus();
         }
     </script>
 </body>

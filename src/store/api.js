@@ -2,11 +2,18 @@
 // 本地测试: http://127.0.0.1:8787/api/v1
 // 生产环境: https://api.sunnybridge.qzz.io/api/v1
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://api.sunnybridge.qzz.io/api/v1';
-export const API_KEY = 'sunnybridge-dev-key-2024';
+// A方案：共享 API Key 已移除，身份只走服务端会话 token（Bearer+HttpOnly cookie）
+let _sessionToken = localStorage.getItem('crm_token') || '';
+export function getSessionToken(){return _sessionToken;}
+export function authHeaders(extra={}){return {...(_sessionToken?{Authorization:`Bearer ${_sessionToken}`}:{}),...extra};}
+export async function login(username,password){const r=await request('/auth/login',{method:'POST',body:{username,password}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
+export async function bindWithCode(code){const r=await request('/auth/bind',{method:'POST',body:{code}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
+export async function logout(){try{await request('/auth/logout',{method:'POST'});}finally{_sessionToken='';localStorage.removeItem('crm_token');}}
+export async function me(){const r=await request('/auth/me');return r.data||r;}
 
 // 当前选中的机构 ID（用于多机构数据隔离）
 let _selectedOrgId = '';
-let _userRole = 'super_admin'; // 默认超管，后续从登录态获取
+let _userRole = ''; // A方案：角色只从服务端 claims 取，前端不自报
 
 // 机构端登录 token（localStorage 持久化）
 let _orgToken = localStorage.getItem('org_token') || '';
@@ -38,7 +45,7 @@ export function clearOrgSession() {
   localStorage.removeItem('org_id');
   localStorage.removeItem('org_name');
   // 恢复超管
-  _userRole = 'super_admin';
+  _userRole = '';
   _selectedOrgId = '';
 }
 export function getOrgSession() {
@@ -53,8 +60,7 @@ export async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
   const headers = {
     'Content-Type': 'application/json',
-    'X-API-Key': API_KEY,
-    'X-User-Role': _userRole,
+    ...authHeaders(),
     ...(_selectedOrgId ? { 'X-Organization-Id': _selectedOrgId } : {}),
     ...options.headers,
   };
@@ -62,7 +68,7 @@ export async function request(endpoint, options = {}) {
   if (_orgToken) {
     headers['Authorization'] = `Bearer ${_orgToken}`;
   }
-  const config = { ...options, headers };
+  const config = { credentials: 'include', ...options, headers };
 
   if (config.body && typeof config.body === 'object') {
     config.body = JSON.stringify(config.body);
@@ -470,18 +476,8 @@ export const settingsOps = {
 // ============================================
 // 数据导出/导入
 // ============================================
-export async function exportData(format = 'json') {
-  const result = await request(`/export?format=${format}`);
-  return result;
-}
-
-export async function importData(data, mode = 'replace') {
-  const result = await request('/import', {
-    method: 'POST',
-    body: { data, mode },
-  });
-  return result;
-}
+export async function exportData(){throw new Error('全库导出已下线（A方案），备份走 D1 导出');}
+export async function importData(){throw new Error('全库导入已下线（A方案）');}
 
 // ============================================
 // 机构管理相关操作
@@ -554,10 +550,7 @@ export const textbookOps = {
 // 管理操作
 // ============================================
 export const adminOps = {
-  clearAll: async () => {
-    const result = await request('/admin/clear-all', { method: 'POST' });
-    return result.data;
-  },
+  clearAll: async () => { throw new Error('清库入口已下线（A方案）'); },
   getStats: async () => {
     const result = await request('/admin/stats');
     return result.data;
@@ -682,52 +675,7 @@ export const reportOps = {
     const result = await request(endpoint);
     return result.data;
   },
-  exportReportCsv: async (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const url = `${API_BASE_URL}/reports/export?${query}`;
-    const headers = {
-      'X-API-Key': API_KEY,
-      'X-User-Role': _userRole,
-      ...(_selectedOrgId ? { 'X-Organization-Id': _selectedOrgId } : {}),
-    };
-    if (_orgToken) {
-      headers['Authorization'] = `Bearer ${_orgToken}`;
-    }
-    const res = await fetch(url, { headers });
-    if (!res.ok) {
-      let errMsg = `导出失败 (HTTP ${res.status})`;
-      try {
-        const errJson = await res.json();
-        errMsg = errJson.error?.message || errMsg;
-      } catch { /* ignore non-json error */ }
-      throw new Error(errMsg);
-    }
-    const blob = await res.blob();
-    const disposition = res.headers.get('Content-Disposition') || '';
-    let filename = `reports-${params.type || 'data'}.csv`;
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    if (match && match[1]) {
-      filename = match[1];
-    }
-    const downloadUrl = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(downloadUrl);
-  }
-};
-
-// ============================================
-// 家校沟通（管理端）相关操作
-// ============================================
-export const commsOps = {
-  getQueue: async () => {
-    const result = await request('/communication/admin/queue');
-    return result.data?.data || result.data || [];
-  },
+  exportReportCsv: async () => { throw new Error('报表导出已下线（A方案：备份走 D1 导出）'); },
   getConversations: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const result = await request(`/communication/admin/conversations${query ? `?${query}` : ''}`);
@@ -816,5 +764,52 @@ export const companionPracticeOps = {
   getSummary: async (studentId) => {
     const result = await request(`/bridge/students/${studentId}/practice-summary`);
     return result?.data ?? result;
+  },
+};
+// ============================================
+// 家校沟通（管理端）相关操作
+// ============================================
+export const commsOps = {
+  getQueue: async () => {
+    const result = await request('/communication/admin/queue');
+    return result.data?.data || result.data || [];
+  },
+  getConversations: async (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const result = await request(`/communication/admin/conversations${query ? `?${query}` : ''}`);
+    return result.data?.data || result.data || [];
+  },
+  getConversation: async (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const result = await request(`/communication/admin/conversation${query ? `?${query}` : ''}`);
+    return result.data?.data || result.data || null;
+  },
+  forward: async ({ message_id, teacher_id, content_en }) => {
+    const result = await request('/communication/admin/forward', {
+      method: 'POST',
+      body: { message_id, teacher_id, content_en },
+    });
+    return result.data?.data || result.data;
+  },
+  publish: async ({ message_id, content_zh }) => {
+    const result = await request('/communication/admin/publish', {
+      method: 'POST',
+      body: { message_id, content_zh },
+    });
+    return result.data?.data || result.data;
+  },
+  directReply: async ({ conversation_id, content_zh }) => {
+    const result = await request('/communication/admin/direct-reply', {
+      method: 'POST',
+      body: { conversation_id, content_zh },
+    });
+    return result.data?.data || result.data;
+  },
+  addInternalNote: async ({ conversation_id, content }) => {
+    const result = await request('/communication/admin/internal-note', {
+      method: 'POST',
+      body: { conversation_id, content },
+    });
+    return result.data?.data || result.data;
   },
 };

@@ -4,7 +4,7 @@ import {
   Trash2, Plus, Edit3, Save, Eye, RefreshCw, AlertCircle, 
   ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, Play, CheckCheck, BookOpen, Camera
 } from 'lucide-react';
-import { request, API_BASE_URL, API_KEY } from '../store/api';
+import { request, API_BASE_URL, authHeaders } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -444,7 +444,7 @@ export default function Textbooks() {
       if (llmConfig.apiKey) fd.append('llm_api_key', llmConfig.apiKey);
       if (llmConfig.model) fd.append('llm_model', llmConfig.model);
 
-      const headers = { 'X-API-Key': API_KEY };
+      const headers = authHeaders();
       if (llmConfig.baseUrl) headers['X-LLM-Base-Url'] = llmConfig.baseUrl;
       if (llmConfig.apiKey) headers['X-LLM-Api-Key'] = llmConfig.apiKey;
       if (llmConfig.model) headers['X-LLM-Model'] = llmConfig.model;
@@ -555,7 +555,7 @@ export default function Textbooks() {
     if (!confirm(`确定删除第 ${pageNum} 页切图吗？`)) return;
     try {
       if (key) {
-        await request('/textbooks/delete-r2-key', {
+        throw new Error('任意 R2 key 删除已下线（A方案），请用教材页受限删除'); await request('/textbooks/delete-r2-key', {
           method: 'POST',
           body: JSON.stringify({ key })
         });
@@ -2410,7 +2410,7 @@ A Day at the Beach ... 10`
 
       const headers = {
         'Content-Type': 'application/json',
-        'X-API-Key': API_KEY
+        ...authHeaders()
       };
       if (llmConfig?.baseUrl) headers['X-LLM-Base-Url'] = llmConfig.baseUrl;
       if (llmConfig?.apiKey) headers['X-LLM-Api-Key'] = llmConfig.apiKey;
@@ -2671,7 +2671,7 @@ A Day at the Beach ... 10`
         try {
           await fetch(`${API_BASE_URL}/textbooks/upload-unit-slices/${bookCode}/${item.unit_number}`, {
             method: 'POST',
-            headers: { 'X-API-Key': API_KEY },
+            headers: authHeaders(),
             body: fd
           });
         } catch (ue) {
@@ -2815,7 +2815,7 @@ A Day at the Beach ... 10`
         if (llmConfig?.apiKey) fd.append('llm_api_key', llmConfig.apiKey);
         if (llmConfig?.model) fd.append('llm_model', llmConfig.model);
 
-        const reqHeaders = { 'X-API-Key': API_KEY };
+        const reqHeaders = authHeaders();
         if (llmConfig?.baseUrl) reqHeaders['X-LLM-Base-Url'] = llmConfig.baseUrl;
         if (llmConfig?.apiKey) reqHeaders['X-LLM-Api-Key'] = llmConfig.apiKey;
         if (llmConfig?.model) reqHeaders['X-LLM-Model'] = llmConfig.model;
@@ -2942,7 +2942,7 @@ A Day at the Beach ... 10`
     try {
       const resp = await fetch(`${API_BASE_URL}/textbooks/commit-units/${encodeURIComponent(bookCode)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ units: readyUnits })
       });
       const text = await resp.text();
@@ -4237,7 +4237,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
       if (form.baseUrl) q.set('base_url', form.baseUrl);
       if (form.apiKey) q.set('api_key', form.apiKey);
       const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models?${q.toString()}`, {
-        headers: { 'X-API-Key': API_KEY }
+        headers: authHeaders()
       });
       const json = await resp.json();
       if (json.data) {
@@ -4265,7 +4265,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': API_KEY
+          ...authHeaders()
         },
         body: JSON.stringify({
           base_url: form.baseUrl,

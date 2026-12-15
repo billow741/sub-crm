@@ -52,7 +52,7 @@ export default function TeacherPortal() {
 
   const loadTextbooks = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/textbooks`, { headers: { 'X-API-Key': 'DEMO_KEY' } });
+      const res = await fetch(`${API_BASE_URL}/textbooks`, { credentials:'include', headers: JSON.parse(localStorage.getItem('crm_token')||'null')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{} });
       const json = await res.json();
       if (json.data) setTextbooksList(json.data);
     } catch (e) {
@@ -72,7 +72,7 @@ export default function TeacherPortal() {
     setLoadingSuggest(true);
     try {
       const res = await fetch(`${API_BASE_URL}/textbooks/suggest?textbook_code=${encodeURIComponent(code)}&unit_number=${encodeURIComponent(unit)}`, {
-        headers: { 'X-API-Key': 'DEMO_KEY' }
+        credentials:'include', headers: localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}
       });
       const json = await res.json();
       if (json.data && json.data.has_content) {

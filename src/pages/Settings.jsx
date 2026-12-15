@@ -276,7 +276,7 @@ export default function SettingsPage() {
               <div>
                 <h3 className="text-sm font-bold text-gray-900 mb-2">备份与恢复</h3>
                 <p className="text-gray-500 text-xs mb-4">
-                  将完整数据库快照导出为 JSON。导入时将覆盖当前所有数据，请谨慎操作。
+                  全库导出/导入/清库已下线（A方案），备份走 D1 导出。
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <Button

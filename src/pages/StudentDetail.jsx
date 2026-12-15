@@ -15,24 +15,6 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 
-const SALT_KEY_PAIRS = [
-  { salt: 'sunnybridge2024', key: 'sb_parent_key_v1' },
-  { salt: 'sunnybridge', key: 'SBridgeParent2024!@' }
-];
-
-function xorEncode(str, key) {
-  let result = '';
-  for (let i = 0; i < str.length; i++) {
-    result += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-  }
-  return btoa(result);
-}
-
-function encodeStudentToken(studentId) {
-  const data = SALT_KEY_PAIRS[0].salt + ':' + studentId;
-  return xorEncode(data, SALT_KEY_PAIRS[0].key);
-}
-
 export default function StudentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -298,18 +280,16 @@ export default function StudentDetail() {
     }
   };
 
-  const handleCopyParentLink = () => {
+  const handleCopyParentLink = async () => {
     if (!student) return;
-    const token = encodeStudentToken(student.id);
-    const url = `https://parent.sunnybridge.qzz.io/?token=${token}`;
-    
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(url)
-        .then(() => alert('✅ 家长端专属链接已复制！可直接发送给家长。'))
-        .catch(() => prompt('请手动复制以下链接：', url));
-    } else {
-      prompt('请手动复制以下链接：', url);
-    }
+    try {
+      const { request } = await import('../store/api');
+      const r = await request('/auth/binding-codes', { method: 'POST', body: { student_id: student.id } });
+      const code = (r.data || r).code;
+      const url = `https://parent.sunnybridge.qzz.io/?bind=${encodeURIComponent(code)}`;
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); alert('家长绑定链接已复制（一次性，点开自动绑定）。'); }
+      else prompt('请手动复制以下链接：', url);
+    } catch (e) { alert('生成绑定链接失败：' + e.message); }
   };
 
   const classPageSize = 20;
@@ -319,12 +299,7 @@ export default function StudentDetail() {
   const endClassIdx = Math.min(startClassIdx + classPageSize, classes.length);
   const paginatedClasses = classes.slice(startClassIdx, endClassIdx);
 
-  const handleOpenParentPortal = () => {
-    if (!student) return;
-    const token = encodeStudentToken(student.id);
-    const url = `https://parent.sunnybridge.qzz.io/?token=${token}`;
-    window.open(url, '_blank');
-  };
+  const handleOpenParentPortal = async () => { await handleCopyParentLink(); };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
