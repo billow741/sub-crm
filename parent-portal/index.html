@@ -1971,13 +1971,12 @@ return {ok:false};});})();
   <!-- ===== 账号与登录：新设备绑定码 + 账号密码，合并为一张紧凑卡两行手风琴 ===== -->
   <div class="compact-card" id="account-login-card" style="margin-bottom:14px;">
   <div id="new-device-card">
-    <button type="button" class="acct-row" id="acct-row-device" aria-expanded="false" aria-controls="acct-panel-device">
+    <button type="button" class="acct-row" id="acct-row-device" aria-expanded="false" aria-controls="acct-panel-device" title="换手机、加平板时生成绑定码，在新设备登录页输入（7 天有效，只能用一次）">
       <span class="acct-row__label">📱 在新设备登录</span>
       <span class="acct-row__status">生成绑定码</span>
       <span class="acct-chev" aria-hidden="true">›</span>
     </button>
     <div class="acct-panel" id="acct-panel-device" style="display:none;">
-    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定码，在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。本设备不受影响，可多台设备同时登录。多孩家庭：新设备先输入任意一个孩子的绑定码登录，再在下方依次输入其他孩子的绑定码，即可合并到同一账号、顶部切换查看。</p>
     <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
     <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
     <div id="new-device-result" style="display:none;margin-top:10px;">
@@ -1985,14 +1984,13 @@ return {ok:false};});})();
         <input id="new-device-code" readonly style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
         <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">复制绑定码</button>
       </div>
-      <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。</p>
+      <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成（7 天有效，只能用一次）</p>
     </div>
     <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <div style="border-top:1px dashed #E2E8F0;margin-top:12px;padding-top:12px;">
-      <p style="font-size:12px;color:#64748B;line-height:1.6;margin:0 0 8px;">已有其他孩子的绑定码？输入后合并到当前账号：</p>
       <div style="display:flex;gap:8px;">
-        <input id="merge-bind-code" type="text" placeholder="输入其他孩子的绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
-        <button type="button" id="merge-bind-btn" style="padding:10px 16px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">合并绑定</button>
+        <input id="merge-bind-code" type="text" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
+        <button type="button" id="merge-bind-btn" title="把该孩子合并到当前账号" style="padding:10px 16px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">合并绑定</button>
       </div>
       <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     </div>
@@ -2000,19 +1998,17 @@ return {ok:false};});})();
   </div>
 
   <div id="credentials-card">
-    <button type="button" class="acct-row" id="acct-row-cred" aria-expanded="false" aria-controls="acct-panel-cred">
+    <button type="button" class="acct-row" id="acct-row-cred" aria-expanded="false" aria-controls="acct-panel-cred" title="设置后换手机、换浏览器可直接用账号密码登录">
       <span class="acct-row__label">🔑 账号密码登录</span>
       <span class="acct-row__status" id="cred-row-status"></span>
       <span class="acct-chev" aria-hidden="true">›</span>
     </button>
     <div class="acct-panel" id="acct-panel-cred" style="display:none;">
-    <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再输绑定码。</p>
-    <div id="credentials-status" style="display:none;font-size:13px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
     <div id="credentials-form" style="display:none;">
       <div style="display:flex;flex-direction:column;gap:8px;">
         <input id="cred-username" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
         <div id="cred-old-wrap" style="display:none;position:relative;">
-          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码（修改时必填；刚用绑定码登录可不填）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码" title="修改时必填；忘记密码时用绑定码登录，30 分钟内可不填旧密码直接设新密码" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
           <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
@@ -2025,9 +2021,8 @@ return {ok:false};});})();
         </div>
         <button type="button" id="cred-submit" style="padding:11px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">保存</button>
       </div>
-      <p style="font-size:12px;color:#64748B;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定码登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
     </div>
-    <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
+    <button type="button" id="cred-toggle" title="修改后换浏览器用新用户名和密码登录" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
     <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     </div>
@@ -2706,6 +2701,7 @@ async function apiPost(endpoint, body) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '为' + label + '生成绑定码';
+    btn.title = '在新设备登录页输入此绑定码登录（7 天有效，只能用一次，本设备不受影响）';
     btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;';
     btn.onclick = async function () {
       // 点击即清空并隐藏旧码：生成失败时绝不留旧码冒充新生成（2026-12-16 Roger 实测 429 时旧链接仍在）
@@ -2725,7 +2721,7 @@ async function apiPost(endpoint, body) {
         var timeStr = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
         document.getElementById('new-device-code').value = code;
         document.getElementById('new-device-result').style.display = 'block';
-        document.getElementById('new-device-hint').textContent = '✅ ' + timeStr + ' 生成' + label + '的绑定码：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次，本设备不受影响；新设备已绑其他孩子时输入此码会自动合并）。';
+        document.getElementById('new-device-hint').textContent = '✅ ' + timeStr + ' 已生成（7 天有效，只能用一次）';
       } catch (err) {
         document.getElementById('new-device-result').style.display = 'none';
         document.getElementById('new-device-code').value = '';
@@ -2811,18 +2807,11 @@ async function apiPost(endpoint, body) {
   }
   function render() {
     var form = document.getElementById('credentials-form');
-    var status = document.getElementById('credentials-status');
     var toggle = document.getElementById('cred-toggle');
-    var desc = document.getElementById('credentials-desc');
     if (state.hasPassword && state.usernameCustom) {
-      status.textContent = '✅ 已设置账号密码登录，用户名：' + state.username + '。换浏览器时在登录页用这个用户名和密码即可进入。';
-      status.style.display = 'block';
-      desc.style.display = 'none';
       form.style.display = 'none';
       toggle.style.display = 'inline-block';
     } else {
-      status.style.display = 'none';
-      desc.style.display = 'block';
       form.style.display = 'block';
       toggle.style.display = 'none';
     }
@@ -2871,7 +2860,7 @@ async function apiPost(endpoint, body) {
       document.getElementById('cred-old-password').value = '';
       render();
       var ok = document.getElementById('credentials-ok');
-      ok.textContent = '✅ 保存成功。以后换浏览器，用用户名「' + state.username + '」和密码在登录页即可进入。';
+      ok.textContent = '✅ 保存成功';
       ok.style.display = 'block';
     } catch (err) {
       showError('保存失败：' + (err.message || '请稍后再试'));
