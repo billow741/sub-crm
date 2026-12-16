@@ -2314,7 +2314,9 @@ function renderPatternsPills(patternsList) {
   container.innerHTML = html;
 }
 
+var __suggestSeq = 0;
 async function refreshTextbookSuggestions(overrideUnit) {
+  var __seq = ++__suggestSeq;
   var code = document.getElementById('fb-textbook-code') ? document.getElementById('fb-textbook-code').value : '';
   var unit = overrideUnit || (document.getElementById('fb-unit-num') ? document.getElementById('fb-unit-num').value : '');
   var pFrom = document.getElementById('fb-page-from') ? document.getElementById('fb-page-from').value.trim() : '';
@@ -2338,20 +2340,23 @@ async function refreshTextbookSuggestions(overrideUnit) {
 
   try {
     var res = await apiGet(url);
+    if (__seq !== __suggestSeq) return; // 过期请求不覆盖新结果/不误报错误
     var data = (res && res.data) ? res.data : null;
-
-    // 页码过滤后为空时回退整单元内容，避免入口静默消失无法快速选择
-    if ((!data || !data.has_content) && (pFrom || pTo)) {
-      var retryUrl = '/textbooks/suggest?textbook_code=' + encodeURIComponent(code) + '&unit_number=' + encodeURIComponent(unit || '0');
-      var retryRes = await apiGet(retryUrl);
-      if (retryRes && retryRes.data && retryRes.data.has_content) data = retryRes.data;
+    // 有页码范围严格按页过滤（后端 grammar 未过滤、unit为空时全书返回，前端兜底严筛）
+    if (data && (pFrom || pTo)) {
+      var lo = pFrom ? parseInt(pFrom,10) : -Infinity, hi = pTo ? parseInt(pTo,10) : Infinity;
+      var inRange = function(list){ list = list || []; var anyPage = list.some(function(x){ return x && typeof x==='object' && x.page != null; });
+        return list.filter(function(x){ if (!anyPage) return true; var pg = (x && typeof x==='object') ? x.page : null;
+          return pg != null && pg >= lo && pg <= hi; }); };
+      data.vocab = inRange(data.vocab); data.patterns = inRange(data.patterns); data.grammar = inRange(data.grammar);
+      data.has_content = !!(data.vocab.length || data.patterns.length || data.grammar.length);
     }
     if (!data || !data.has_content) {
       // 已选教材时保留入口并明示无内容，不再静默隐藏
       if (toggleBtn) toggleBtn.classList.remove('hidden');
       if (box) box.classList.remove('hidden');
       isSuggestBoxOpen = true;
-      if (titleEl) titleEl.textContent = 'No key points in textbook library for this unit yet';
+      if (titleEl) titleEl.textContent = (pFrom || pTo) ? ('No key points on pages ' + (pFrom||'') + '-' + (pTo||'') + ' in textbook library — type manually or adjust pages') : 'No key points in textbook library for this unit yet';
       renderVocabPills([]); renderPatternsPills([]); renderGrammarPills([]);
       currentUnitContent = null;
       updateSuggestBtnLabel();
@@ -2404,6 +2409,7 @@ async function refreshTextbookSuggestions(overrideUnit) {
     updateSuggestBtnLabel();
 
   } catch(e) {
+    if (__seq !== __suggestSeq) return;
     console.warn('Failed to load textbook suggestions:', e);
     if (toggleBtn) toggleBtn.classList.remove('hidden');
     if (box) box.classList.remove('hidden');
