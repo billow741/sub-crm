@@ -910,6 +910,12 @@ window.copyText=async function(text,btn){
         <div id="fb-patterns-pills" class="flex flex-wrap gap-1.5"></div>
       </div>
 
+      <!-- Grammar Pills -->
+      <div id="fb-grammar-box" class="hidden pt-1.5 border-t border-purple-100/80">
+        <div class="text-[11px] font-medium text-gray-600 mb-1.5">Click to select grammar focus:</div>
+        <div id="fb-grammar-pills" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
       <!-- Bottom Done Button -->
       <div class="pt-2 border-t border-purple-100 flex items-center justify-between">
         <span class="text-[11px] text-gray-500" id="fb-suggest-selected-count">0 words selected</span>
@@ -2128,6 +2134,7 @@ function onTextbookPageRangeChange() {
 // ===== 📚 Intelligent Textbook Suggestions (with Page Filtering) =====
 var selectedVocabSet = new Set();
 var selectedPatternsSet = new Set();
+var selectedGrammarSet = new Set();
 var isSuggestBoxOpen = false;
 var currentUnitContent = null;
 
@@ -2205,6 +2212,41 @@ function togglePatternPill(pattern, pillEl) {
   syncPatternsTextarea();
 }
 
+function syncGrammarTextarea() {
+  var el = document.getElementById('fb-grammar');
+  if (!el) return;
+  el.value = Array.from(selectedGrammarSet).join('\n');
+}
+function toggleGrammarPill(point, pillEl) {
+  if (selectedGrammarSet.has(point)) {
+    selectedGrammarSet.delete(point);
+    pillEl.className = 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-blue-50 flex items-center text-left';
+  } else {
+    selectedGrammarSet.add(point);
+    pillEl.className = 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-blue-600 text-white border-blue-600 shadow-2xs flex items-center text-left';
+  }
+  syncGrammarTextarea();
+}
+function renderGrammarPills(grammarList) {
+  var box = document.getElementById('fb-grammar-box');
+  var container = document.getElementById('fb-grammar-pills');
+  if (!box || !container) return;
+  if (!grammarList || grammarList.length === 0) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  var html = '';
+  grammarList.forEach(function(g) {
+    var point = typeof g === 'string' ? g : (g.point || g.grammar || g.title || '');
+    if (!point) return;
+    var isSelected = selectedGrammarSet.has(point);
+    var pBadge = (typeof g === 'object' && g.page) ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-200/90 text-blue-900 font-bold ml-1.5">P.' + escapeHtml(g.page) + '</span>' : '';
+    var clsName = isSelected
+      ? 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-blue-600 text-white border-blue-600 shadow-2xs flex items-center text-left'
+      : 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-blue-50 flex items-center text-left';
+    html += '<button type="button" data-grammar="' + escapeAttr(point) + '" aria-pressed="' + (!!isSelected) + '" class="js-grammar-pill ' + clsName + '"><span>' + escapeHtml(point) + '</span>' + pBadge + '</button>';
+  });
+  container.innerHTML = html;
+  if (!html) box.classList.add('hidden');
+}
 function selectAllCoreVocab() {
   if (!currentUnitContent || !currentUnitContent.vocab) return;
   currentUnitContent.vocab.forEach(function(v) {
@@ -2298,10 +2340,21 @@ async function refreshTextbookSuggestions(overrideUnit) {
     var res = await apiGet(url);
     var data = (res && res.data) ? res.data : null;
 
+    // 页码过滤后为空时回退整单元内容，避免入口静默消失无法快速选择
+    if ((!data || !data.has_content) && (pFrom || pTo)) {
+      var retryUrl = '/textbooks/suggest?textbook_code=' + encodeURIComponent(code) + '&unit_number=' + encodeURIComponent(unit || '0');
+      var retryRes = await apiGet(retryUrl);
+      if (retryRes && retryRes.data && retryRes.data.has_content) data = retryRes.data;
+    }
     if (!data || !data.has_content) {
-      if (box) box.classList.add('hidden');
-      if (toggleBtn) toggleBtn.classList.add('hidden');
+      // 已选教材时保留入口并明示无内容，不再静默隐藏
+      if (toggleBtn) toggleBtn.classList.remove('hidden');
+      if (box) box.classList.remove('hidden');
+      isSuggestBoxOpen = true;
+      if (titleEl) titleEl.textContent = 'No key points in textbook library for this unit yet';
+      renderVocabPills([]); renderPatternsPills([]); renderGrammarPills([]);
       currentUnitContent = null;
+      updateSuggestBtnLabel();
       return;
     }
 
@@ -2339,12 +2392,24 @@ async function refreshTextbookSuggestions(overrideUnit) {
       });
     }
 
+    var existingGrammar = document.getElementById('fb-grammar') ? document.getElementById('fb-grammar').value : '';
+    selectedGrammarSet.clear();
+    if (existingGrammar) existingGrammar.split(/[\n;；]+/).map(function(g){return g.trim();}).filter(Boolean).forEach(function(g){selectedGrammarSet.add(g);});
     renderVocabPills(data.vocab || []);
     renderPatternsPills(data.patterns || []);
+    renderGrammarPills(data.grammar || []);
+    // 默认展开，老师打开反馈即可快速点选，不用先找折叠按钮
+    if (box) box.classList.remove('hidden');
+    isSuggestBoxOpen = true;
     updateSuggestBtnLabel();
 
   } catch(e) {
     console.warn('Failed to load textbook suggestions:', e);
+    if (toggleBtn) toggleBtn.classList.remove('hidden');
+    if (box) box.classList.remove('hidden');
+    isSuggestBoxOpen = true;
+    if (titleEl) titleEl.textContent = 'Could not load key points — please retry or type manually';
+    updateSuggestBtnLabel();
   }
 }
 
@@ -2662,6 +2727,7 @@ document.addEventListener('click', function(e) {
   if ((t = e.target.closest('.js-series-toggle'))) { toggleSeriesAccordion(t.getAttribute('data-series'), e); return; }
   if ((t = e.target.closest('.js-book-select'))) { selectTextbookCustom(t.getAttribute('data-book-code'), t.getAttribute('data-book-name')); return; }
   if ((t = e.target.closest('.js-vocab-pill'))) { toggleVocabPill(t.getAttribute('data-word'), t); t.setAttribute('aria-pressed', String(selectedVocabSet.has(t.getAttribute('data-word')))); return; }
+  if ((t = e.target.closest('.js-grammar-pill'))) { toggleGrammarPill(t.getAttribute('data-grammar'), t); t.setAttribute('aria-pressed', String(selectedGrammarSet.has(t.getAttribute('data-grammar')))); return; }
   if ((t = e.target.closest('.js-pattern-pill'))) { togglePatternPill(t.getAttribute('data-pattern'), t); t.setAttribute('aria-pressed', String(selectedPatternsSet.has(t.getAttribute('data-pattern')))); return; }
   if ((t = e.target.closest('.js-open-video'))) { openVideoModal(API_BASE + '/classes/video/' + encodeURIComponent(t.getAttribute('data-video-class-id')), t.getAttribute('data-video-title')); return; }
   if ((t = e.target.closest('.js-copy-link'))) { var src = document.getElementById(t.getAttribute('data-copy-target')); copyText(src ? src.getAttribute('data-copy-text') : '', t); return; }
