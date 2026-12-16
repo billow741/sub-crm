@@ -162,6 +162,21 @@
     #assessment-modal { max-height: 90vh; overflow-y: auto; }
     :focus-visible { outline: 2px solid #7C3AED; outline-offset: 2px; }
     .star:focus-visible { outline: 2px solid #7C3AED; outline-offset: 1px; border-radius: 4px; }
+
+    /* ── Feedback layout v2 (design 2026-12-16) ── */
+    .fb-header{background:linear-gradient(120deg,#5BAADE,#2E7FC2 55%,#1D6FB8);color:#fff;padding:16px 20px;border-radius:12px 12px 0 0}
+    .fb-class-info{color:rgba(255,255,255,.92);margin-top:4px}
+    .fb-class-info *{color:inherit!important}
+    .fb-body{padding:16px 20px 0}
+    .fb-cols{display:grid;grid-template-columns:1fr;gap:14px}
+    .fb-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+    .fb-card{border-color:#DBEAFE;background:#fff}
+    .fb-footer{position:sticky;bottom:0;background:#fff;border-top:1px solid #E5E7EB;display:flex;gap:12px;justify-content:flex-end;padding:12px 0 16px;margin-top:14px}
+    .fb-btn-cancel{padding:10px 22px;border:1px solid #D1D5DB;border-radius:10px;background:#fff;min-height:44px}
+    .fb-btn-submit{padding:10px 26px;border-radius:10px;background:#F59E0B;color:#fff;font-weight:700;min-height:44px}
+    .fb-btn-submit:hover{background:#D97706}
+    @media(min-width:900px){.fb-cols{grid-template-columns:minmax(320px,5fr) 7fr;align-items:start}}
+    @media(max-width:640px){.fb-tb-grid{grid-template-columns:1fr 1fr!important}.fb-body{padding:12px 12px 0}.fb-header{padding:14px}}
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
 <script>
@@ -766,12 +781,15 @@ window.copyText=async function(text,btn){
 
 <!-- Feedback Modal -->
 <div id="feedback-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
- <div class="bg-white rounded-lg p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
-  <h2 class="text-xl font-bold mb-4">Submit Feedback</h2>
-  <div id="class-info" class="bg-gray-50 rounded-lg p-3 mb-4 text-sm text-gray-600"></div>
-  <form id="feedback-form" class="space-y-4">
+ <div class="bg-white rounded-xl w-full max-w-6xl mx-4 max-h-[92vh] overflow-y-auto fb-modal">
+  <div class="fb-header"><h2 class="text-xl font-bold">Lesson Feedback</h2>
+  <div id="class-info" class="text-sm fb-class-info"></div></div>
+  <div class="fb-body">
+  <form id="feedback-form">
+  <div class="fb-cols">
+   <div class="fb-col">
   <!-- 📅 Lesson Info -->
-  <div class="border rounded-lg p-3">
+  <div class="border rounded-lg p-3 fb-card">
     <h3 class="font-semibold text-gray-800 text-sm mb-3">📅 Lesson Info</h3>
     <div class="grid grid-cols-1 gap-3">
       <div><label class="block text-xs text-gray-500 mb-1">Level</label><select id="fb-level" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500"><option value="">Select level</option><option value="Pre-A1">Pre-A1</option><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option></select></div>
@@ -779,7 +797,7 @@ window.copyText=async function(text,btn){
     <!-- 📖 Textbook Page Reference (parent portal displays PDF page scans) -->
     <div class="mt-3 pt-3 border-t border-gray-100">
       <div class="text-xs text-gray-500 mb-2">📖 Textbook Pages (Optional, page scans will be shown in Parent Portal)</div>
-      <div class="grid grid-cols-4 gap-2">
+      <div class="grid grid-cols-4 gap-2 fb-tb-grid">
         <div class="relative" id="tb-dropdown-container">
           <label class="block text-xs text-gray-500 mb-1 font-medium">Textbook</label>
           <button type="button" id="tb-dropdown-trigger" onclick="toggleTextbookDropdown(event)" class="w-full px-2.5 py-2 border rounded-lg text-sm bg-white cursor-pointer flex items-center justify-between focus:ring-2 focus:ring-purple-500 hover:border-purple-300 text-left">
@@ -819,11 +837,11 @@ window.copyText=async function(text,btn){
       <div id="fb-pages-preview" class="mt-2"></div>
     </div>
   </div>
-  <!-- 📚 Today's Learning (with intelligent textbook library suggestions) -->
-  <div class="border rounded-lg p-3">
+  <!-- 📚 Key Points 知识点 (with intelligent textbook library suggestions) -->
+  <div class="border rounded-lg p-3 fb-card">
     <div class="flex items-center justify-between mb-2">
       <h3 class="font-semibold text-gray-800 text-sm flex items-center gap-1.5">
-        <span>📚</span> Today's Learning
+        <span>📚</span> Key Points 知识点
       </h3>
       <div class="flex items-center gap-2">
         <button type="button" id="fb-suggest-toggle-btn" onclick="toggleSuggestionsBox()" class="hidden text-xs px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 font-semibold rounded-md border border-purple-200 flex items-center gap-1.5 transition-colors shadow-2xs">
@@ -868,7 +886,63 @@ window.copyText=async function(text,btn){
         </button>
       </div>
     </div>
+  </div>
+  <div class="border rounded-lg p-3 fb-card">
+      <!-- 🎯 Next Lesson Preview -->
+      <div class="pt-2 border-t border-purple-200/70">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block text-xs font-semibold text-gray-700">🎯 Next Lesson Preview</label>
+          <span class="text-[11px] text-gray-600">Controls what appears in Parent Portal preview</span>
+        </div>
 
+        <div class="p-2.5 bg-white border border-purple-200 rounded-lg space-y-2 mb-2 shadow-2xs">
+          <div class="flex items-center justify-between flex-wrap gap-1.5">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-gray-500 font-medium">Target Pages:</span>
+              <span id="fb-next-badge" class="text-xs px-2 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold">Auto-calculated</span>
+            </div>
+            <div id="fb-next-quick-btns" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-0.5 font-medium">Page from</label>
+              <input type="number" id="fb-next-page-from" min="1" max="999" placeholder="e.g. 17" oninput="onNextLessonPagesChange()" onchange="onNextLessonPagesChange()" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500 bg-white">
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-0.5 font-medium">Page to</label>
+              <input type="number" id="fb-next-page-to" min="1" max="999" placeholder="e.g. 18" oninput="onNextLessonPagesChange()" onchange="onNextLessonPagesChange()" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500 bg-white">
+            </div>
+          </div>
+          <input type="hidden" id="fb-next-unit-num" value="">
+          <input type="hidden" id="fb-next-tb-code" value="">
+          <div id="fb-next-words-preview" class="hidden text-[11px] text-purple-800 bg-purple-50/80 border border-purple-100 px-2 py-1 rounded"></div>
+        </div>
+
+        <textarea id="fb-next" rows="2" placeholder="Custom preview note or instructions for student & parents..." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 bg-white"></textarea>
+      </div>
+  </div>
+  <!-- 📹 Lesson Recording -->
+  <div class="border rounded-lg p-3 bg-blue-50/50 border-blue-100">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="font-semibold text-gray-800 text-sm flex items-center gap-1.5">
+        <span>📹</span> Lesson Recording
+      </h3>
+      <div id="fb-recording-status-tag" class="text-xs"></div>
+    </div>
+    <textarea id="fb-recording" rows="3" placeholder="Paste recording link or notification text, e.g.&#10;Recording: Started by Teacher&#10;Date: 2026-09-02 10:03:03&#10;Recording file: https://voovmeeting.com/crm/8PLKaL48eb" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 bg-white"></textarea>
+    <div class="flex items-center justify-between mt-2 pt-1 border-t border-blue-100/60">
+      <p class="text-[11px] text-gray-500">💡 Paste VOOV / Tencent Meeting link for auto-archival, or upload MP4 directly</p>
+      <label class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-medium rounded shadow-sm">
+        <span>📤 Upload MP4</span>
+        <input type="file" id="fb-recording-file" accept="video/mp4,video/webm" class="hidden" onchange="handleRecordingUpload(this)">
+      </label>
+    </div>
+    <div id="fb-upload-progress" class="hidden text-xs text-blue-600 font-medium mt-1">⏳ Uploading video to cloud...</div>
+  </div>
+   </div>
+   <div class="fb-col">
+  <div class="border rounded-lg p-3 fb-card">
+    <h3 class="font-semibold text-gray-800 text-sm mb-2">📚 Lesson Content</h3>
     <div class="space-y-2">
       <div><label class="block text-xs text-gray-600 mb-1" for="fb-vocab">Vocabulary</label><textarea id="fb-vocab" rows="2" placeholder="Words learned (or click pills above)..." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500"></textarea></div>
       <div><label class="block text-xs text-gray-500 mb-1">Sentence Patterns</label><textarea id="fb-patterns" rows="2" placeholder="Key sentence patterns..." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500"></textarea></div>
@@ -876,7 +950,7 @@ window.copyText=async function(text,btn){
     </div>
   </div>
   <!-- 🗣️ Pronunciation Corrections -->
-  <div class="border rounded-lg p-3">
+  <div class="border rounded-lg p-3 fb-card">
     <div class="flex items-center justify-between mb-2">
       <h3 class="font-semibold text-gray-800 text-sm">🗣️ Pronunciation Corrections</h3>
       <div class="flex gap-2">
@@ -887,7 +961,7 @@ window.copyText=async function(text,btn){
     <div id="fb-pron-errors" class="space-y-2"></div>
   </div>
   <!-- 📝 Grammar Corrections -->
-  <div class="border rounded-lg p-3">
+  <div class="border rounded-lg p-3 fb-card">
     <div class="flex items-center justify-between mb-2">
       <h3 class="font-semibold text-gray-800 text-sm">📝 Grammar Corrections</h3>
       <div class="flex gap-2">
@@ -898,7 +972,7 @@ window.copyText=async function(text,btn){
     <div id="fb-gram-errors" class="space-y-2"></div>
   </div>
   <!-- 📊 5-Dimension Core Competency Rating (Quick 20s Rating for Milestone Radar) -->
-  <div class="border rounded-lg p-3.5 bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 border-purple-200">
+  <div class="border rounded-lg p-3.5 bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 border-purple-200 fb-card">
     <div class="flex items-center justify-between mb-1">
       <h3 class="font-bold text-gray-800 text-sm flex items-center gap-1.5">
         <span>📊</span> 5-Dimension Competency Rating
@@ -990,7 +1064,7 @@ window.copyText=async function(text,btn){
     </div>
   </div>
   <!-- Summary sections -->
-  <div class="border rounded-lg p-3 bg-purple-50">
+  <div class="border rounded-lg p-3 bg-purple-50 fb-card">
     <h3 class="font-semibold text-gray-800 text-sm mb-3">📋 Summary</h3>
     <div class="space-y-2">
       <div><label class="block text-xs text-gray-600 mb-1" for="fb-message">💌 Teacher's Feedback <span class="text-red-600 font-bold" aria-hidden="true">*</span> <span class="text-gray-500">(required to complete the class)</span></label><textarea id="fb-message" rows="4" placeholder="Line 1: Praise the student&#10;Line 2: Describe a specific highlight&#10;Line 3: Suggest practice focus" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500"></textarea></div>
@@ -1001,58 +1075,9 @@ window.copyText=async function(text,btn){
         </div>
         <textarea id="fb-homework" rows="2" placeholder="Complete the workbook exercises to reinforce today's lesson..." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500"></textarea>
       </div>
-      <!-- 🎯 Next Lesson Preview -->
-      <div class="pt-2 border-t border-purple-200/70">
-        <div class="flex items-center justify-between mb-1.5">
-          <label class="block text-xs font-semibold text-gray-700">🎯 Next Lesson Preview</label>
-          <span class="text-[11px] text-gray-600">Controls what appears in Parent Portal preview</span>
-        </div>
-
-        <div class="p-2.5 bg-white border border-purple-200 rounded-lg space-y-2 mb-2 shadow-2xs">
-          <div class="flex items-center justify-between flex-wrap gap-1.5">
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-gray-500 font-medium">Target Pages:</span>
-              <span id="fb-next-badge" class="text-xs px-2 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold">Auto-calculated</span>
-            </div>
-            <div id="fb-next-quick-btns" class="flex flex-wrap items-center gap-1.5"></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-[11px] text-gray-500 mb-0.5 font-medium">Page from</label>
-              <input type="number" id="fb-next-page-from" min="1" max="999" placeholder="e.g. 17" oninput="onNextLessonPagesChange()" onchange="onNextLessonPagesChange()" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500 bg-white">
-            </div>
-            <div>
-              <label class="block text-[11px] text-gray-500 mb-0.5 font-medium">Page to</label>
-              <input type="number" id="fb-next-page-to" min="1" max="999" placeholder="e.g. 18" oninput="onNextLessonPagesChange()" onchange="onNextLessonPagesChange()" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500 bg-white">
-            </div>
-          </div>
-          <input type="hidden" id="fb-next-unit-num" value="">
-          <input type="hidden" id="fb-next-tb-code" value="">
-          <div id="fb-next-words-preview" class="hidden text-[11px] text-purple-800 bg-purple-50/80 border border-purple-100 px-2 py-1 rounded"></div>
-        </div>
-
-        <textarea id="fb-next" rows="2" placeholder="Custom preview note or instructions for student & parents..." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 bg-white"></textarea>
-      </div>
     </div>
   </div>
-  <!-- 📹 Lesson Recording -->
-  <div class="border rounded-lg p-3 bg-blue-50/50 border-blue-100">
-    <div class="flex items-center justify-between mb-2">
-      <h3 class="font-semibold text-gray-800 text-sm flex items-center gap-1.5">
-        <span>📹</span> Lesson Recording
-      </h3>
-      <div id="fb-recording-status-tag" class="text-xs"></div>
-    </div>
-    <textarea id="fb-recording" rows="3" placeholder="Paste recording link or notification text, e.g.&#10;Recording: Started by Teacher&#10;Date: 2026-09-02 10:03:03&#10;Recording file: https://voovmeeting.com/crm/8PLKaL48eb" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 bg-white"></textarea>
-    <div class="flex items-center justify-between mt-2 pt-1 border-t border-blue-100/60">
-      <p class="text-[11px] text-gray-500">💡 Paste VOOV / Tencent Meeting link for auto-archival, or upload MP4 directly</p>
-      <label class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-medium rounded shadow-sm">
-        <span>📤 Upload MP4</span>
-        <input type="file" id="fb-recording-file" accept="video/mp4,video/webm" class="hidden" onchange="handleRecordingUpload(this)">
-      </label>
-    </div>
-    <div id="fb-upload-progress" class="hidden text-xs text-blue-600 font-medium mt-1">⏳ Uploading video to cloud...</div>
-  </div>
+  <div class="border rounded-lg p-3 fb-card">
   <div id="status-field">
   <label class="block text-sm font-medium text-gray-700 mb-1">Class Status</label>
   <select id="input-status" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500">
@@ -1061,12 +1086,16 @@ window.copyText=async function(text,btn){
   <option value="cancelled">Cancelled (no deduction)</option>
   </select>
   </div>
+  </div>
+   </div>
+  </div>
   <div id="fb-form-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert"></div>
-  <div class="flex gap-3 pt-4">
-  <button type="button" onclick="closeModal()" class="flex-1 px-4 py-2 border rounded-lg hover:bg-gray-50">Cancel</button>
-  <button type="submit" class="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">Submit</button>
+  <div class="fb-footer">
+  <button type="button" onclick="closeModal()" class="fb-btn-cancel">Cancel</button>
+  <button type="submit" class="fb-btn-submit">Submit &amp; Complete</button>
   </div>
  </form>
+  </div>
  </div>
 </div>
 
@@ -3687,7 +3716,7 @@ function openFeedback(cls) {
   if (suggestBtn) suggestBtn.classList.add('hidden');
 
   // Title: scheduled = Submit Feedback, other = Edit Feedback
-  var modalTitle = cls.status !== 'scheduled' ? 'Edit Feedback' : 'Submit Feedback';
+  var modalTitle = cls.status !== 'scheduled' ? 'Edit Feedback' : 'Lesson Feedback';
   document.querySelector('#feedback-modal h2').textContent = modalTitle;
 
   // status field: terminal states hidden; scheduled/in_progress allowed to select
