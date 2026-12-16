@@ -29,7 +29,7 @@ function Sidebar({ isOpen, setIsOpen }) {
   const [showChangePassword, setShowChangePassword] = useState(false);
   const location = useLocation();
   const userRole = getUserRole() || '';
-  const canViewReports = userRole === 'super_admin' || userRole === 'org_admin';
+  const canViewReports = userRole === 'admin' || userRole === 'super_admin' || userRole === 'org_admin';
 
   // Close sidebar on route change on mobile
   useEffect(() => {
