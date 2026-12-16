@@ -3,6 +3,7 @@ import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink 
 import { Link } from 'react-router-dom';
 import { teacherOps, classOps } from '../store';
 import { showToast } from '../components/toast';
+import { hasFeedback } from '../utils/feedback';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg, organizationOps, API_BASE_URL, request } from '../store/api';
 import { PageShell, PageHeader } from '../components/PageShell';
@@ -14,8 +15,7 @@ import AccountManager from '../components/AccountManager';
 import ListState from '../components/ListState';
 
 const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-// 已反馈口径与教师端一致：fb_teacher_message 非空
-const hasFeedback = (cls) => !!(cls.fb_teacher_message && String(cls.fb_teacher_message).trim());
+// 已反馈统一口径见 utils/feedback（历史字段/评分/报告任一有内容即已反馈）
 const classEnded = (cls) => {
   if (cls.status === 'completed') return true;
   if (!cls.date) return false;
@@ -240,7 +240,7 @@ export default function Teachers() {
           ) : overdueClasses.length > 0 && (
             <Card className="p-4 border-red-200 bg-red-50/60">
               <button type="button" onClick={() => setShowOverdue(v => !v)} className="w-full flex items-center justify-between text-sm font-semibold text-red-700">
-                <span>跨日欠反馈 {overdueClasses.length} 节（已下课未填 fb 评语）</span>
+                <span>跨日欠反馈 {overdueClasses.length} 节（已下课未填反馈）</span>
                 <span className="text-xs font-medium">{showOverdue ? '收起' : '展开'}</span>
               </button>
               {showOverdue && (

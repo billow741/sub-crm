@@ -12,6 +12,7 @@ import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { fetchAllPages } from '../store/api';
 import { showToast } from '../components/toast';
+import { hasFeedback, hasFeedbackBody } from '../utils/feedback';
 
 function Classes() {
   const [classes, setClasses] = useState([]);
@@ -180,6 +181,14 @@ function Classes() {
 
   const hasActiveFilter = searchTerm || quickFilter.teacher || quickFilter.status || quickFilter.dateRange || quickFilter.feedback;
 
+  const assessmentClassIds = useMemo(
+    () => new Set(assessments.map(a => String(a.class_id))), [assessments]);
+  // 欠反馈口径同后端待办：已完成 + 日期 < 今天（上海）+ 无任一历史反馈字段/评估报告
+  const todaySh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+  const isMissingFeedback = (cls) => cls.status === 'completed'
+    && String(cls.date) < todaySh
+    && !hasFeedback(cls, assessmentClassIds.has(String(cls.id)));
+
   const filteredClasses = classes.filter(cls => {
     const student = students.find(s => s.id === cls.studentId);
     // 文本搜索
@@ -201,16 +210,10 @@ function Classes() {
         matchesDate = cls.date >= range.start && cls.date <= range.end;
       }
     }
-    // 欠反馈口径同后端待办：已完课 + 日期 < 今天（上海）+ 无 fb_teacher_message/fb_submitted_at
-    const todaySh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-    const matchesFeedback = !quickFilter.feedback || (cls.status === 'completed'
-      && String(cls.date) < todaySh
-      && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at);
+    const matchesFeedback = !quickFilter.feedback || isMissingFeedback(cls);
     return matchesSearch && matchesTeacher && matchesStatus && matchesDate && matchesFeedback;
   });
-  const missingFeedbackCount = classes.filter((cls) => cls.status === 'completed'
-    && String(cls.date) < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
-    && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at).length;
+  const missingFeedbackCount = classes.filter(isMissingFeedback).length;
 
   // 包A：原「添加上课记录」建幽灵课（无教师/时间、不扣时）。改为补录已完课：
   // 必选真教师+开始时间，complete_now 建课即完课原子扣时；in-flight+幂等键防重复提交。
@@ -479,7 +482,7 @@ function Classes() {
                           </Badge>
                         </td>
                         <td className="px-4 md:px-6 py-4">
-                          {(cls.content || cls.homework || cls.fb_teacher_message || cls.fb_homework || cls.fb_vocab || cls.fb_patterns || cls.fb_grammar || cls.fb_pronunciation_errors || cls.fb_grammar_errors) ? (
+                          {hasFeedbackBody(cls) ? (
                             <button
                               onClick={() => setShowFeedbackModal(cls)}
                               className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
@@ -487,7 +490,7 @@ function Classes() {
                               <MessageSquare size={16} aria-hidden="true" />
                               <span className="hidden sm:inline">查看反馈</span>
                             </button>
-                          ) : (cls.is_trial === 1 && assessments.some(a => parseInt(a.class_id) === parseInt(cls.id))) ? (
+                          ) : assessmentClassIds.has(String(cls.id)) ? (
                             <button
                               onClick={() => setShowFeedbackModal(cls)}
                               className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
@@ -495,9 +498,7 @@ function Classes() {
                               <FileText size={16} aria-hidden="true" />
                               <span className="hidden sm:inline">查看报告</span>
                             </button>
-                          ) : (cls.status === 'completed'
-                              && String(cls.date) < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
-                              && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at) ? (
+                          ) : isMissingFeedback(cls) ? (
                             <span className="text-danger-600 text-sm font-medium" title="昨日及更早已完课未填反馈">欠反馈</span>
                           ) : (
                             <span className="text-gray-500 text-sm">-</span>
@@ -679,7 +680,7 @@ function Classes() {
 
       {/* 反馈详情弹窗 / 评估报告弹窗 */}
       {showFeedbackModal && (() => {
-        const isTrialReport = showFeedbackModal.is_trial === 1 && assessments.some(a => parseInt(a.class_id) === parseInt(showFeedbackModal.id));
+        const isTrialReport = assessments.some(a => parseInt(a.class_id) === parseInt(showFeedbackModal.id));
         const a = isTrialReport ? assessments.find(item => parseInt(item.class_id) === parseInt(showFeedbackModal.id)) : null;
         return (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">

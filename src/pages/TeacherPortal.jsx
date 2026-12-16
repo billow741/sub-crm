@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
+import { hasFeedback } from '../utils/feedback';
 
 const STATUS_LABELS = {
   scheduled: '已预约',
@@ -32,7 +33,7 @@ const PRACTICE_TEMPLATES = [
 const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const shiftDate = (dateStr, days) => { const [y,m,dd]=dateStr.split('-').map(Number); const d=new Date(y,m-1,dd+days); return localDateStr(d); };
 const weekdayLabel = (dateStr) => { const [y,m,dd]=dateStr.split('-').map(Number); return '周'+'日一二三四五六'[new Date(y,m-1,dd).getDay()]; };
-const hasFeedback = (cls) => !!(cls.fb_teacher_message && String(cls.fb_teacher_message).trim());
+// 已反馈统一口径见 utils/feedback
 const extractUrl = (text) => { const m=String(text||'').match(/https?:\/\/[^\s]+/); return m?m[0]:''; };
 const classEnded = (cls) => {
   if (cls.status === 'completed') return true;
