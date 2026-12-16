@@ -1740,9 +1740,18 @@
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
 window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
-fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
-.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code)return;
+var hadToken=!!window.__crmToken();
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:window.__authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({code:code})})
+.then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){var v=x.d.data||x.d;
+q.delete('bind');q.delete('code');var clean=location.pathname+(q.toString()?'?'+q:'');
+if(x.ok&&v.token){localStorage.setItem('crm_token',v.token);
+if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
+var nm=v.student_name||'学员';
+try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
+history.replaceState(null,'',clean);location.reload();}
+else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
+history.replaceState(null,'',clean);if(hadToken)location.reload();}}).catch(function(){});})();
 </script>
 </head>
 <body>
@@ -1778,6 +1787,12 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
 </header>
 
 <div class="container">
+  <div id="bind-notice" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:13px;font-weight:600;"></div>
+  <!-- ===== 多孩切换器（student_ids>1 时显示，单孩不显示） ===== -->
+  <div id="child-switcher" style="display:none;margin-bottom:12px;">
+    <div style="font-size:12px;font-weight:700;color:#64748B;margin-bottom:6px;">👨‍👩‍👧‍👦 切换孩子</div>
+    <div id="child-switcher-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+  </div>
   <!-- ===== 1. 学员核心档案卡片 (Compact Student Profile Card) ===== -->
   <div class="sp-info-card">
     <div class="sp-info-top">
@@ -1851,7 +1866,7 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
         <span style="font-size:13px;font-weight:700;color:#1E293B;">📱 在新设备登录</span>
       </div>
     </div>
-    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定链接，在新设备打开即绑定。链接 7 天有效、只能用一次，本设备不受影响，可多台设备同时登录。</p>
+    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定链接，在新设备打开即绑定。链接 7 天有效、只能用一次，本设备不受影响，可多台设备同时登录。多孩家庭：新设备先绑任意一个孩子，再依次打开其他孩子的绑定链接，即可合并到同一账号、顶部切换查看。</p>
     <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
     <div id="new-device-result" style="display:none;margin-top:10px;">
       <div style="display:flex;gap:8px;align-items:stretch;">
@@ -2315,12 +2330,37 @@ function getStudentId() {
   return params.get('student_id') || localStorage.getItem('sb_student_id') || null;
 }
 function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''; }
-// 绑定后从服务端拉绑定学员 id 缓存（多孩取第一个，切换走 student_id 参数）
+// 绑定后从服务端拉绑定学员 id 缓存；多孩记住上次所选（localStorage），所选不在绑定列表才回落第一个
 (function(){ if(!window.__crmToken || !window.__crmToken()) return;
+  try{var notice=sessionStorage.getItem('sb_bind_notice');
+    if(notice){sessionStorage.removeItem('sb_bind_notice');
+      var nb=document.getElementById('bind-notice');if(nb){nb.textContent=notice;nb.style.display='block';}}}catch(e){}
   fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/me',{headers:window.__authHeaders()})
-  .then(function(r){return r.json();}).then(function(d){var ids=(d.data||d).student_ids||[];
-    if(ids.length && !localStorage.getItem('sb_student_id')){localStorage.setItem('sb_student_id',String(ids[0]));}
-    if(ids.length && !new URLSearchParams(location.search).get('student_id') && String(ids[0])!==localStorage.getItem('sb_student_id')){localStorage.setItem('sb_student_id',String(ids[0]));}
+  .then(function(r){return r.json();}).then(async function(d){var ids=((d.data||d).student_ids||[]).map(String);
+    if(!ids.length)return;
+    var cur=new URLSearchParams(location.search).get('student_id')||localStorage.getItem('sb_student_id');
+    if(!cur||ids.indexOf(String(cur))<0){cur=ids[0];localStorage.setItem('sb_student_id',cur);}
+    if(ids.length<2)return; // 单孩不显示切换器
+    var wrap=document.getElementById('child-switcher'),btns=document.getElementById('child-switcher-buttons');
+    if(!wrap||!btns)return;
+    for(var i=0;i<ids.length;i++){(function(sid){
+      var btn=document.createElement('button');btn.type='button';
+      var active=String(sid)===String(cur);
+      btn.style.cssText='display:flex;align-items:center;gap:7px;padding:6px 14px 6px 6px;border-radius:100px;cursor:pointer;font-size:13px;font-weight:700;'
+        +(active?'border:2px solid var(--sb-blue,#4B9FE0);background:#EFF6FF;color:#1D4ED8;':'border:1.5px solid #E2E8F0;background:#fff;color:#475569;');
+      var av=document.createElement('span');
+      av.style.cssText='width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;background:'
+        +(active?'var(--sb-blue,#4B9FE0)':'#94A3B8')+';';
+      av.textContent='学';btn.appendChild(av);
+      var label=document.createElement('span');label.textContent='学员';btn.appendChild(label);
+      btn.onclick=function(){if(String(sid)===String(cur))return;
+        localStorage.setItem('sb_student_id',String(sid));
+        var u=new URL(location.href);u.searchParams.set('student_id',String(sid));location.href=u.toString();};
+      btns.appendChild(btn);
+      apiGet('/students/'+sid).then(function(r){var stu=(r&&r.data)?r.data:r;
+        if(stu&&stu.name){label.textContent=stu.name;av.textContent=stu.name.substring(0,1);}}).catch(function(){});
+    })(ids[i]);}
+    wrap.style.display='block';
   }).catch(function(){}); })();
 
 function formatTime(time) {
@@ -2427,7 +2467,7 @@ async function apiPost(endpoint, body) {
         var url = location.origin + location.pathname + '?bind=' + encodeURIComponent(code);
         document.getElementById('new-device-link').value = url;
         document.getElementById('new-device-result').style.display = 'block';
-        document.getElementById('new-device-hint').textContent = '已生成' + label + '的绑定链接：发到新设备打开即可绑定（7 天内有效，只能用一次，本设备不受影响）。';
+        document.getElementById('new-device-hint').textContent = '已生成' + label + '的绑定链接：发到新设备打开即可绑定（7 天内有效，只能用一次，本设备不受影响；新设备已绑其他孩子时会自动合并）。';
       } catch (err) {
         showError('生成失败：' + (err.message || '请稍后再试'));
       } finally {

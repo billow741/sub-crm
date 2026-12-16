@@ -420,9 +420,18 @@
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
 window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
-fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
-.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code)return;
+var hadToken=!!window.__crmToken();
+fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:window.__authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({code:code})})
+.then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){var v=x.d.data||x.d;
+q.delete('bind');q.delete('code');var clean=location.pathname+(q.toString()?'?'+q:'');
+if(x.ok&&v.token){localStorage.setItem('crm_token',v.token);
+if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
+var nm=v.student_name||'学员';
+try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
+history.replaceState(null,'',clean);location.reload();}
+else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
+history.replaceState(null,'',clean);if(hadToken)location.reload();}}).catch(function(){});})();
 </script>
 </head>
 <body>
@@ -549,14 +558,17 @@ async function checkPassword() {
     var code = document.getElementById('password-input').value.trim();
     try {
         var res = await fetch(API_BASE + '/auth/bind', { method:'POST', credentials:'include',
-            headers:{'Content-Type':'application/json'}, body: JSON.stringify({code: code}) });
+            headers: window.__authHeaders({'Content-Type':'application/json'}), body: JSON.stringify({code: code}) });
         var json = await res.json();
         var token = (json.data || json).token;
         if (!res.ok || !token) throw new Error('bind failed');
         localStorage.setItem('crm_token', token);
-        var meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
-        var me = (await meRes.json()).data || {};
-        var sid = (me.student_ids || [])[0];
+        var sid = (json.data || json).student_id;
+        if (!sid) {
+          var meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
+          var me = (await meRes.json()).data || {};
+          sid = (me.student_ids || [])[0];
+        }
         if (sid) localStorage.setItem('sb_student_id', String(sid));
         window.location.href = './index.html' + (sid ? '?student_id=' + sid : '');
     } catch (e) {
