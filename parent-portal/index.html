@@ -1844,6 +1844,25 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
     </div>
   </div>
 
+  <!-- ===== 在新设备登录：自助生成绑定链接（多设备同时在线） ===== -->
+  <div class="compact-card" id="new-device-card" style="margin-bottom:14px;">
+    <div class="compact-card__head">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="font-size:13px;font-weight:700;color:#1E293B;">📱 在新设备登录</span>
+      </div>
+    </div>
+    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定链接，在新设备打开即绑定。链接 7 天有效、只能用一次，本设备不受影响，可多台设备同时登录。</p>
+    <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    <div id="new-device-result" style="display:none;margin-top:10px;">
+      <div style="display:flex;gap:8px;align-items:stretch;">
+        <input id="new-device-link" readonly style="flex:1;min-width:0;padding:9px 10px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px;color:#334155;background:#F8FAFC;" />
+        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">复制链接</button>
+      </div>
+      <p id="new-device-hint" style="font-size:11.5px;color:#16A34A;margin:6px 0 0;">已生成：把链接发到新设备打开即可绑定（7 天内有效，只能用一次）。</p>
+    </div>
+    <p id="new-device-error" style="display:none;font-size:12px;color:#DC2626;margin:8px 0 0;"></p>
+  </div>
+
   <!-- ===== 2. 近期排课 & 课前预习并排双栏 (Schedule & Preview Dashboard Grid) ===== -->
   <div class="portal-grid" id="portal-grid">
     <!-- 左栏：📅 近期课表 (今日课程 + 待上课程) -->
@@ -2384,6 +2403,61 @@ async function apiPost(endpoint, body) {
   }
   throw new Error(lastErrorMessage || '网络请求超时，请检查网络连接或稍后重试');
 }
+
+// ===== 在新设备登录：自助生成绑定链接（多孩按学员分别生成）=====
+(function initNewDeviceCard() {
+  var wrap = document.getElementById('new-device-buttons');
+  if (!wrap || !window.__crmToken || !window.__crmToken()) return;
+  function showError(msg) {
+    var e = document.getElementById('new-device-error');
+    e.textContent = msg; e.style.display = 'block';
+  }
+  function makeButton(sid, label) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '为' + label + '生成绑定链接';
+    btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;';
+    btn.onclick = async function () {
+      btn.disabled = true; btn.textContent = '生成中…';
+      document.getElementById('new-device-error').style.display = 'none';
+      try {
+        var r = await apiPost('/auth/binding-codes', { student_id: sid });
+        var code = (r.data || r).code;
+        if (!code) throw new Error('生成失败，请稍后再试');
+        var url = location.origin + location.pathname + '?bind=' + encodeURIComponent(code);
+        document.getElementById('new-device-link').value = url;
+        document.getElementById('new-device-result').style.display = 'block';
+        document.getElementById('new-device-hint').textContent = '已生成' + label + '的绑定链接：发到新设备打开即可绑定（7 天内有效，只能用一次，本设备不受影响）。';
+      } catch (err) {
+        showError('生成失败：' + (err.message || '请稍后再试'));
+      } finally {
+        btn.disabled = false; btn.textContent = '为' + label + '生成绑定链接';
+      }
+    };
+    wrap.appendChild(btn);
+  }
+  document.getElementById('new-device-copy').onclick = async function () {
+    var input = document.getElementById('new-device-link');
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(input.value); this.textContent = '已复制 ✓'; }
+      else { input.select(); document.execCommand('copy'); this.textContent = '已复制 ✓'; }
+      var self = this; setTimeout(function () { self.textContent = '复制链接'; }, 2000);
+    } catch (e) { input.select(); showError('自动复制失败，请长按链接手动复制。'); }
+  };
+  apiGet('/auth/me').then(async function (d) {
+    var ids = (d.data || d).student_ids || [];
+    if (!ids.length) { document.getElementById('new-device-card').style.display = 'none'; return; }
+    for (var i = 0; i < ids.length; i++) {
+      var label = '学员';
+      try {
+        var s = await apiGet('/students/' + ids[i]);
+        var stu = (s && s.data) ? s.data : s;
+        if (stu && stu.name) label = stu.name;
+      } catch (e) { /* 名字拉不到用通用标签，生成仍按 id */ }
+      makeButton(ids[i], label);
+    }
+  }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; });
+})();
 
 // ===== 主流程 =====
 async function loadStudentData() {
