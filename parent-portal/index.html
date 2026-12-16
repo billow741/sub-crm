@@ -1855,6 +1855,53 @@ div.compact-card{box-shadow:none;}
 /* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
+window.__pageImgMsg=function(s){return s===401?'⚠ 登录已过期，请重新登录':s===404?'⚠ 未找到该页图片':'⚠ 图片加载失败';};
+/* Page images: fetch with Bearer -> blob (bare <img> relied on cookie, 401 silently hid pages) */
+window.__pageImgErr=function(s){return s===401?'ERR401':s===404?'ERR404':'ERRNET';};
+window.__loadPageImg=function(img){
+  var url=img.getAttribute('data-page-img'); if(!url||img.__piLoading)return; img.__piLoading=1;
+  fetch(url,{headers:window.__authHeaders(),credentials:'include'}).then(function(r){
+    if(!r.ok){var e=new Error('http');e.status=r.status;throw e;} return r.blob();
+  }).then(function(b){
+    img.src=URL.createObjectURL(b); img.style.display='';
+    var card=img.closest('.tb-thumb-card')||img.parentElement;
+    if(card){var old=card.querySelector('.page-img-err'); if(old)old.remove();}
+  }).catch(function(e){
+    var s=e&&e.status; img.setAttribute('data-page-img-error',s||'network');
+    var msg=window.__pageImgMsg(s);
+    var card=img.closest('.tb-thumb-card')||img.parentElement;
+    img.style.display='none';
+    if(card&&!card.querySelector('.page-img-err')){
+      var d=document.createElement('div'); d.className='page-img-err';
+      d.setAttribute('role','alert');
+      d.style.cssText='font-size:11px;line-height:1.4;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;padding:6px 4px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;';
+      d.textContent=msg; card.appendChild(d);
+    }
+  }).then(function(){img.__piLoading=0;});
+};
+window.__scanPageImgs=function(root){
+  (root||document).querySelectorAll('img[data-page-img]').forEach(function(img){
+    if(!img.getAttribute('src'))window.__loadPageImg(img);
+  });
+};
+(function(){
+  var start=function(){
+    window.__scanPageImgs(document);
+    new MutationObserver(function(){window.__scanPageImgs(document);})
+      .observe(document.body,{childList:true,subtree:true});
+    document.addEventListener('click',function(ev){
+      var a=ev.target.closest&&ev.target.closest('a[data-page-open]');
+      if(!a)return; ev.preventDefault();
+      var url=a.getAttribute('data-page-open');
+      fetch(url,{headers:window.__authHeaders(),credentials:'include'}).then(function(r){
+        if(!r.ok){var e=new Error('http');e.status=r.status;throw e;} return r.blob();
+      }).then(function(b){window.open(URL.createObjectURL(b),'_blank','noopener');})
+      .catch(function(e){ if(window.toast)window.toast(window.__pageImgMsg(e&&e.status),'error'); else alert(window.__pageImgMsg(e&&e.status)); });
+    });
+  };
+  if(document.body)start(); else document.addEventListener('DOMContentLoaded',start);
+})();
+
 window.__escHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 /* 绑定链接竞态修复：兑换完成前主流程必须等待（window.__bindPending），
    不得抢跑跳 login.html 丢掉 ?bind= 参数；兑换期间显示占位，失败明确提示不静默跳转。 */
@@ -2403,7 +2450,7 @@ function updateTbLightboxUI() {
   var btnPrev = document.getElementById('tb-lightbox-prev');
   var btnNext = document.getElementById('tb-lightbox-next');
 
-  if (img && item) img.src = item.url;
+  if (img && item) { img.removeAttribute('src'); img.setAttribute('data-page-img', item.url); img.style.display=''; window.__loadPageImg(img); }
   if (tt && item) {
     var countSuffix = (tbGalleryList.length > 1) ? ' (' + (tbGalleryIndex + 1) + ' / ' + tbGalleryList.length + ')' : '';
     tt.textContent = (item.title || '教材原页切图') + countSuffix;
@@ -2447,7 +2494,7 @@ function openTbLightbox(url, title, targetEl) {
           if (!cTitle) cTitle = m[2];
         }
       }
-      if (!cUrl && cImg) cUrl = cImg.src;
+      if (!cUrl && cImg) cUrl = cImg.getAttribute('data-page-img') || cImg.src;
       if (!cTitle) cTitle = c.getAttribute('title') || '教材原页切图';
 
       if (cUrl) {
@@ -3628,7 +3675,7 @@ function showViewFeedback(idx) {
         var pTitle = esc(bName || cls.textbook_code) + (displayUnit ? ' · ' + esc(displayUnit) : '') + ' (第 ' + p + ' 页)';
         html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + p + ' 页">';
         html += '<div class="tb-thumb-img-wrap">';
-        html += '<img src="' + url + '" alt="P' + p + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+        html += '<img data-page-img="' + url + '" alt="P' + p + '" class="tb-thumb-img" loading="lazy">';
         html += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
         html += '</div>';
         html += '<div class="tb-thumb-tag">P' + p + '</div>';
@@ -3756,7 +3803,7 @@ function showViewFeedback(idx) {
             var pTitle = wbName + (displayUnit ? ' · ' + displayUnit : '') + ' (第 ' + wp + ' 页练习)';
             wHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看练习册第 ' + wp + ' 页">';
             wHtml += '<div class="tb-thumb-img-wrap">';
-            wHtml += '<img src="' + url + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+            wHtml += '<img data-page-img="' + url + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy">';
             wHtml += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
             wHtml += '</div>';
             wHtml += '<div class="tb-thumb-tag" style="background:#4F46E5;color:#fff;">WB P' + wp + '</div>';
@@ -4276,7 +4323,7 @@ function renderHomeworkTab(pastClasses) {
       var wTitle = escapeHtml(wbName) + ' (第 ' + wp + ' 页练习)';
       h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + wUrl + '\', \'' + wTitle + '\', this)" title="点击放大第 ' + wp + ' 页练习题">';
       h += '<div class="tb-thumb-img-wrap">';
-      h += '<img src="' + wUrl + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+      h += '<img data-page-img="' + wUrl + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy">';
       h += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
       h += '</div>';
       h += '<div class="tb-thumb-tag" style="background:#4F46E5;color:#fff;">WB P' + wp + '</div>';
@@ -4300,7 +4347,7 @@ function renderHomeworkTab(pastClasses) {
       var pTitle = escapeHtml(bFullName || latest.textbook_code) + ' (第 ' + pidx + ' 页)';
       h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大第 ' + pidx + ' 页">';
       h += '<div class="tb-thumb-img-wrap">';
-      h += '<img src="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+      h += '<img data-page-img="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy">';
       h += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
       h += '</div>';
       h += '<div class="tb-thumb-tag">P' + pidx + '</div>';
@@ -4378,7 +4425,7 @@ function renderHomeworkTab(pastClasses) {
           var pwUrl = API_TXT + '/textbooks/page-img/' + encodeURIComponent(pWbCode) + '/' + encodeURIComponent(pWbUnit) + '/' + pwp;
           var pwTitle = escapeHtml(getBookName(pWbCode) || pWbCode) + ' (第 ' + pwp + ' 页练习)';
           h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + pwUrl + '\', \'' + pwTitle + '\', this)" title="点击放大第 ' + pwp + ' 页">';
-          h += '<div class="tb-thumb-img-wrap"><img src="' + pwUrl + '" alt="WB P' + pwp + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'"><div class="tb-thumb-overlay"><span>🔍 放大</span></div></div>';
+          h += '<div class="tb-thumb-img-wrap"><img data-page-img="' + pwUrl + '" alt="WB P' + pwp + '" class="tb-thumb-img" loading="lazy"><div class="tb-thumb-overlay"><span>🔍 放大</span></div></div>';
           h += '<div class="tb-thumb-tag" style="background:#4F46E5;color:#fff;">WB P' + pwp + '</div>';
           h += '</div>';
         }
@@ -4395,7 +4442,7 @@ function renderHomeworkTab(pastClasses) {
           var ppurl = API_TXT + '/textbooks/page-img/' + encodeURIComponent(pastHw.textbook_code) + '/' + encodeURIComponent(pastHw.unit_number || '0') + '/' + ppidx;
           var ppTitle = escapeHtml(pastBName || pastHw.textbook_code) + ' (第 ' + ppidx + ' 页)';
           h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + ppurl + '\', \'' + escapeAttr(ppTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大第 ' + ppidx + ' 页">';
-          h += '<div class="tb-thumb-img-wrap"><img src="' + ppurl + '" alt="P' + ppidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'"><div class="tb-thumb-overlay"><span>🔍 放大</span></div></div>';
+          h += '<div class="tb-thumb-img-wrap"><img data-page-img="' + ppurl + '" alt="P' + ppidx + '" class="tb-thumb-img" loading="lazy"><div class="tb-thumb-overlay"><span>🔍 放大</span></div></div>';
           h += '<div class="tb-thumb-tag">P' + ppidx + '</div>';
           h += '</div>';
         }
@@ -4494,7 +4541,7 @@ function renderWbPageThumbsHtml(wbCode, wbUnit, pages, wbName, displayUnit) {
     var pTitle = escapeHtml(wbName || wbCode) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + pNum + ' 页练习)';
     html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + pNum + ' 页练习题">';
     html += '<div class="tb-thumb-img-wrap">';
-    html += '<img src="' + url + '" alt="WB P' + pNum + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+    html += '<img data-page-img="' + url + '" alt="WB P' + pNum + '" class="tb-thumb-img" loading="lazy">';
     html += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
     html += '</div>';
     html += '<div class="tb-thumb-tag" style="background:#4F46E5;color:#fff;">WB P' + pNum + '</div>';
@@ -5136,7 +5183,7 @@ function renderStudyProfile(student, allClasses) {
               var pTitle = escapeHtml(bFullName || c.textbook_code) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + pidx + ' 页)';
               histHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + pidx + ' 页">';
               histHtml += '<div class="tb-thumb-img-wrap">';
-              histHtml += '<img src="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+              histHtml += '<img data-page-img="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy">';
               histHtml += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
               histHtml += '</div>';
               histHtml += '<div class="tb-thumb-tag">P' + pidx + '</div>';
@@ -5185,7 +5232,7 @@ function renderStudyProfile(student, allClasses) {
                 var wTitle = escapeHtml(wbBookName) + ' (第 ' + wp + ' 页练习)';
                 histHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + wUrl + '\', \'' + wTitle + '\', this)" title="点击放大查看第 ' + wp + ' 页练习题">';
                 histHtml += '<div class="tb-thumb-img-wrap">';
-                histHtml += '<img src="' + wUrl + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
+                histHtml += '<img data-page-img="' + wUrl + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy">';
                 histHtml += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
                 histHtml += '</div>';
                 histHtml += '<div class="tb-thumb-tag" style="background:#4F46E5;color:#fff;">WB P' + wp + '</div>';
