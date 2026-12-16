@@ -888,6 +888,15 @@
       .portal-col { display: flex; flex-direction: column; }
       .compact-card { background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 14px; padding: 12px 14px; border: 1px solid rgba(75,159,224,0.16); box-shadow: 0 2px 10px rgba(28,36,75,0.04); height: 100%; box-sizing: border-box; }
       .compact-card__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      /* 账号与登录合并卡：两行入口手风琴（2026-12-16 简化，原两张折叠大卡） */
+      #account-login-card { padding: 4px 14px; }
+      .acct-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 2px; background: none; border: none; cursor: pointer; text-align: left; font: inherit; box-sizing: border-box; }
+      .acct-row__label { font-size: 13px; font-weight: 700; color: #1E293B; white-space: nowrap; }
+      .acct-row__status { margin-left: auto; font-size: 12px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .acct-chev { flex: none; font-size: 16px; line-height: 1; color: #94A3B8; transition: transform 0.2s ease; }
+      .acct-row[aria-expanded="true"] .acct-chev { transform: rotate(90deg); }
+      .acct-panel { padding: 2px 2px 12px; }
+      #credentials-card { border-top: 1px dashed #E2E8F0; }
       .compact-badge { display: inline-flex; align-items: center; font-size:12px; font-weight: 700; padding: 1px 7px; border-radius: 100px; background: rgba(28,36,75,0.06); color: var(--sb-muted); }
       .compact-badge--accent { background: rgba(245,166,35,0.12); color: var(--sb-accent-dark); }
       .compact-badge--blue { background: #EFF6FF; color: #2563EB; }
@@ -1959,13 +1968,15 @@ return {ok:false};});})();
     </div>
   </div>
 
-  <!-- ===== 在新设备登录：自助生成绑定码（多设备同时在线） ===== -->
-  <div class="compact-card" id="new-device-card" style="margin-bottom:14px;">
-    <div class="compact-card__head">
-      <div style="display:flex;align-items:center;gap:6px;">
-        <span style="font-size:13px;font-weight:700;color:#1E293B;">📱 在新设备登录</span>
-      </div>
-    </div>
+  <!-- ===== 账号与登录：新设备绑定码 + 账号密码，合并为一张紧凑卡两行手风琴 ===== -->
+  <div class="compact-card" id="account-login-card" style="margin-bottom:14px;">
+  <div id="new-device-card">
+    <button type="button" class="acct-row" id="acct-row-device" aria-expanded="false" aria-controls="acct-panel-device">
+      <span class="acct-row__label">📱 在新设备登录</span>
+      <span class="acct-row__status">生成绑定码</span>
+      <span class="acct-chev" aria-hidden="true">›</span>
+    </button>
+    <div class="acct-panel" id="acct-panel-device" style="display:none;">
     <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定码，在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。本设备不受影响，可多台设备同时登录。多孩家庭：新设备先输入任意一个孩子的绑定码登录，再在下方依次输入其他孩子的绑定码，即可合并到同一账号、顶部切换查看。</p>
     <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
     <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
@@ -1985,15 +1996,16 @@ return {ok:false};});})();
       </div>
       <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     </div>
+    </div>
   </div>
 
-  <!-- ===== 账号密码登录：绑定后自设用户名+密码，换浏览器直接登录 ===== -->
-  <div class="compact-card" id="credentials-card" style="margin-bottom:14px;">
-    <div class="compact-card__head">
-      <div style="display:flex;align-items:center;gap:6px;">
-        <span style="font-size:13px;font-weight:700;color:#1E293B;">🔑 账号密码登录</span>
-      </div>
-    </div>
+  <div id="credentials-card">
+    <button type="button" class="acct-row" id="acct-row-cred" aria-expanded="false" aria-controls="acct-panel-cred">
+      <span class="acct-row__label">🔑 账号密码登录</span>
+      <span class="acct-row__status" id="cred-row-status"></span>
+      <span class="acct-chev" aria-hidden="true">›</span>
+    </button>
+    <div class="acct-panel" id="acct-panel-cred" style="display:none;">
     <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再输绑定码。</p>
     <div id="credentials-status" style="display:none;font-size:13px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
     <div id="credentials-form" style="display:none;">
@@ -2018,6 +2030,8 @@ return {ok:false};});})();
     <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
     <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    </div>
+  </div>
   </div>
 
   <!-- ===== 2. 近期排课 & 课前预习并排双栏 (Schedule & Preview Dashboard Grid) ===== -->
@@ -2734,7 +2748,7 @@ async function apiPost(endpoint, body) {
   };
   window.__getMe().then(async function (d) {
     var ids = (d.data || d).student_ids || [];
-    if (!ids.length) { document.getElementById('new-device-card').style.display = 'none'; return; }
+    if (!ids.length) { document.getElementById('new-device-card').style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); return; }
     for (var i = 0; i < ids.length; i++) {
       var label = '学员';
       try {
@@ -2744,7 +2758,7 @@ async function apiPost(endpoint, body) {
       } catch (e) { /* 名字拉不到用通用标签，生成仍按 id */ }
       makeButton(ids[i], label);
     }
-  }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; });
+  }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); });
 })();
 
 // ===== 输入绑定码绑定/合并（多孩合并、无学员重新绑定；带当前会话兑换并入同一账号）=====
@@ -2812,6 +2826,8 @@ async function apiPost(endpoint, body) {
       form.style.display = 'block';
       toggle.style.display = 'none';
     }
+    var rowStatus = document.getElementById('cred-row-status');
+    if (rowStatus) rowStatus.textContent = (state.hasPassword && state.usernameCustom) ? ('已设置（' + state.username + '）') : '未设置 · 点击设置';
     document.getElementById('cred-old-wrap').style.display = state.hasPassword ? 'block' : 'none';
     if (state.usernameCustom) document.getElementById('cred-username').value = state.username;
   }
@@ -2865,66 +2881,54 @@ async function apiPost(endpoint, body) {
   };
   window.__getMe().then(function (d) {
     var me = d.data || d;
-    if (me.role !== 'parent') { card.style.display = 'none'; return; }
+    if (me.role !== 'parent') { card.style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); return; }
     state.hasPassword = !!me.has_password;
     state.usernameCustom = !!me.username_custom;
     state.username = me.username || '';
     render();
-  }).catch(function () { card.style.display = 'none'; });
+  }).catch(function () { card.style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); });
 })();
 
-// ===== 信息架构（P1）：课表上移首屏；新设备/账号卡默认折叠为一行入口 =====
+// ===== 信息架构：课表上移首屏；账号与登录合并卡两行手风琴（一次只展开一个）=====
 (function () {
   var grid = document.getElementById('portal-grid');
-  var nd = document.getElementById('new-device-card');
-  if (grid && nd && nd.parentNode) nd.parentNode.insertBefore(grid, nd); // 近期课表紧跟档案卡
-  function collapse(cardId, label) {
-    var card = document.getElementById(cardId);
-    if (!card) return null;
-    var head = card.querySelector('.compact-card__head');
-    if (!head) return null;
-    var body = document.createElement('div');
-    body.className = 'sb-collapse-body';
-    body.style.display = 'none';
-    while (head.nextSibling) body.appendChild(head.nextSibling);
-    card.appendChild(body);
-    var status = document.createElement('span');
-    status.className = 'sb-collapse-status';
-    status.style.cssText = 'font-size:12px;color:#64748B;margin-left:8px;';
-    head.appendChild(status);
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.setAttribute('aria-expanded', 'false');
-    btn.style.cssText = 'margin-left:auto;padding:6px 12px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;';
-    btn.textContent = '展开 ▼';
-    head.style.display = 'flex'; head.style.alignItems = 'center';
-    head.appendChild(btn);
-    function setOpen(open) {
-      body.style.display = open ? 'block' : 'none';
-      btn.textContent = open ? '收起 ▲' : '展开 ▼';
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-    btn.onclick = function () { setOpen(body.style.display === 'none'); };
-    return { card: card, body: body, status: status, setOpen: setOpen };
+  var acct = document.getElementById('account-login-card');
+  if (grid && acct && acct.parentNode) acct.parentNode.insertBefore(grid, acct); // 近期课表紧跟档案卡
+  var rows = [
+    { row: document.getElementById('acct-row-device'), panel: document.getElementById('acct-panel-device') },
+    { row: document.getElementById('acct-row-cred'), panel: document.getElementById('acct-panel-cred') }
+  ].filter(function (x) { return x.row && x.panel; });
+  function setOpen(item, open) {
+    item.panel.style.display = open ? 'block' : 'none';
+    item.row.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
-  var ndC = collapse('new-device-card');
-  var credC = collapse('credentials-card');
+  rows.forEach(function (item) {
+    item.row.onclick = function () {
+      var willOpen = item.panel.style.display === 'none';
+      rows.forEach(function (x) { setOpen(x, false); });
+      if (willOpen) setOpen(item, true);
+    };
+  });
+  // 两行都隐藏（如无学员+非家长）时整卡不留空壳；只剩账号行时去掉分隔线
+  window.__acctSyncVisibility = function () {
+    var nd = document.getElementById('new-device-card');
+    var cred = document.getElementById('credentials-card');
+    var ndVisible = nd && nd.style.display !== 'none';
+    var credVisible = cred && cred.style.display !== 'none';
+    if (acct) acct.style.display = (ndVisible || credVisible) ? '' : 'none';
+    if (cred) cred.style.borderTop = ndVisible ? '' : 'none';
+  };
   if (window.__getMe) window.__getMe().then(function (d) {
     var me = (d && d.data) ? d.data : d;
     if (!me || me.role !== 'parent') return;
-    if (credC) {
-      if (me.has_password && me.username_custom) {
-        credC.status.textContent = '已设置（' + (me.username || '') + '）'; // 已设收起为状态行
-      } else {
-        credC.status.textContent = '未设置';
-        // 首次未设账号：引导展开一次，之后默认折叠
-        try {
-          if (!localStorage.getItem('sb_cred_guide_shown')) {
-            localStorage.setItem('sb_cred_guide_shown', '1');
-            credC.setOpen(true);
-          }
-        } catch (e) { credC.setOpen(true); }
-      }
+    if (!(me.has_password && me.username_custom)) {
+      // 首次未设账号：引导展开账号行一次，之后默认收起
+      try {
+        if (!localStorage.getItem('sb_cred_guide_shown')) {
+          localStorage.setItem('sb_cred_guide_shown', '1');
+          if (rows[1]) setOpen(rows[1], true);
+        }
+      } catch (e) { if (rows[1]) setOpen(rows[1], true); }
     }
   }).catch(function () {});
 })();
