@@ -2142,13 +2142,13 @@ export default function Reports() {
                                       <span className="text-[10px] text-slate-400">汇率: {hoveredItem.rate || '未设'}</span>
                                     </div>
                                     <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 pt-0.5">
-                                      <span className="text-emerald-400">充值: ¥{hoveredItem.recharge_cny?.toLocaleString()}</span>
-                                      <span className="text-blue-400">消课: ¥{hoveredItem.consumption_revenue_cny?.toLocaleString()}</span>
+                                      <span className="text-emerald-400">充值: ¥{(hoveredItem.recharge_cny || 0).toLocaleString()}</span>
+                                      <span className="text-blue-400">消课: ¥{(hoveredItem.consumption_revenue_cny || 0).toLocaleString()}</span>
                                       <span className="text-indigo-300">
                                         成本: {hoveredItem.fx_missing ? '未折算' : `¥${hoveredItem.teacher_cost_cny?.toLocaleString()}`}
                                       </span>
                                       <span className="text-amber-400 font-bold">
-                                        毛利: {hoveredItem.fx_missing ? '未核算' : `¥${hoveredItem.gross_profit_cny?.toLocaleString()}`}
+                                        毛利: {hoveredItem.fx_missing ? '未核算' : `¥${(hoveredItem.gross_profit_cny || 0).toLocaleString()}`}
                                       </span>
                                     </div>
                                   </div>
@@ -2188,11 +2188,11 @@ export default function Reports() {
                                 <div className="space-y-1 text-xs pt-1">
                                   <div className="flex justify-between text-emerald-700">
                                     <span>充值:</span>
-                                    <span className="font-medium">¥{t.recharge_cny?.toLocaleString()}</span>
+                                    <span className="font-medium">¥{(t.recharge_cny || 0).toLocaleString()}</span>
                                   </div>
                                   <div className="flex justify-between text-blue-700">
                                     <span>消课估算:</span>
-                                    <span className="font-medium">¥{t.consumption_revenue_cny?.toLocaleString()}</span>
+                                    <span className="font-medium">¥{(t.consumption_revenue_cny || 0).toLocaleString()}</span>
                                   </div>
                                   <div className="flex justify-between text-indigo-700">
                                     <span>教师成本:</span>
@@ -2203,7 +2203,7 @@ export default function Reports() {
                                   <div className="flex justify-between text-amber-800 pt-1 border-t border-gray-200 font-bold">
                                     <span>毛利:</span>
                                     <span>
-                                      {t.fx_missing ? '未核算' : `¥${t.gross_profit_cny?.toLocaleString()}`}
+                                      {t.fx_missing ? '未核算' : `¥${(t.gross_profit_cny || 0).toLocaleString()}`}
                                     </span>
                                   </div>
                                 </div>
