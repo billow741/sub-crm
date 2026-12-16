@@ -54,6 +54,15 @@ export default function OrgPortal() {
     navigate('/org-login');
   };
 
+  // 401 统一处理（包C）：机构会话失效时 api.js 广播，此处回机构登录页
+  useEffect(() => {
+    const onUnauthorized = (e) => {
+      if (e.detail?.scope === 'org') navigate('/org-login');
+    };
+    window.addEventListener('crm:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('crm:unauthorized', onUnauthorized);
+  }, [navigate]);
+
   if (!session.token) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">

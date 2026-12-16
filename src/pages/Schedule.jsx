@@ -8,7 +8,9 @@ import { setSelectedOrg, organizationOps } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
 import { newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
+import ListState from '../components/ListState';
 import { Button } from '../components/ui/Button';
+import { showToast } from '../components/toast';
 
 // 时长(分钟) → 后端根据系数自动计算课时，前端只传 duration
 // 此函数仅用于前端显示和课时充足检查的预估
@@ -67,6 +69,7 @@ export default function Schedule() {
   const [students, setStudents] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [scheduleKey, setScheduleKey] = useState('');
@@ -96,6 +99,7 @@ export default function Schedule() {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const params = selectedOrg ? { org_id: selectedOrg } : {};
       const [teachersData, studentsData] = await Promise.all([
@@ -111,6 +115,7 @@ export default function Schedule() {
       setSchedules(allClasses);
     } catch (err) {
       console.error('Load error:', err);
+      setLoadError(err.message || '加载排课失败');
     }
     setLoading(false);
   };
@@ -274,7 +279,7 @@ export default function Schedule() {
       await classOps.delete(scheduleId);
       loadData();
     } catch (err) {
-      alert('删除失败：' + err.message);
+      showToast('删除失败：' + err.message, 'error');
     }
   };
 
@@ -299,7 +304,7 @@ export default function Schedule() {
 
     try {
       const params = selectedOrg ? { org_id: selectedOrg } : {};
-      // 后端不直接支持 date_from/date_to,前端用 page_size=1000 拉所有,然后本地过滤
+      // 后端不直接支持 date_from/date_to,前端分页拉全后本地过滤
       const allSchedules = await classOps.getAll({ ...params });
       const inRange = (date) => date >= fmt(sourceWeekStart) && date <= fmt(sourceWeekEnd);
       const inTargetRange = (date) => date >= fmt(targetWeekStart) && date <= fmt(targetWeekEnd);
@@ -315,7 +320,7 @@ export default function Schedule() {
       });
       setShowCopyModal(true);
     } catch (err) {
-      alert('加载排课失败: ' + err.message);
+      showToast('加载排课失败: ' + err.message, 'error');
     }
   };
 
@@ -383,9 +388,9 @@ export default function Schedule() {
     }
 
     if (errors.length > 0) {
-      alert(`复制完成,${done} 条成功,${errors.length} 条失败:\n\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? `\n...还有 ${errors.length - 5} 条` : ''}`);
+      showToast(`复制完成,${done} 条成功,${errors.length} 条失败:\n\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? `\n...还有 ${errors.length - 5} 条` : ''}`, 'error');
     } else {
-      alert(`✅ 成功复制 ${done} 条排课`);
+      showToast(`✅ 成功复制 ${done} 条排课`, 'success');
     }
     loadData();
     } finally {
@@ -402,7 +407,7 @@ export default function Schedule() {
       // 计算结束时间
       const [hours, minutes] = formData.time.split(':').map(Number);
       if (hours < 8 || hours > 21) {
-        alert('排课时间必须在 08:00 ~ 21:00 (8:00 AM - 9:00 PM) 之间');
+        showToast('排课时间必须在 08:00 ~ 21:00 (8:00 AM - 9:00 PM) 之间', 'error');
         setSubmitting(false);
         return;
       }
@@ -425,7 +430,7 @@ export default function Schedule() {
         });
         if (conflicts.length > 0) {
           const conflictNames = conflicts.map(c => getStudentName(c.student_id)).join('、');
-          alert(`⚠️ 教师时间冲突！\n\n该教师 ${formData.date} ${formData.time}-${endTime} 已有课程：\n${conflictNames}\n\n请选择其他时间或教师。`);
+          showToast(`⚠️ 教师时间冲突！\n\n该教师 ${formData.date} ${formData.time}-${endTime} 已有课程：\n${conflictNames}\n\n请选择其他时间或教师。`, 'error');
           return;
         }
       }
@@ -450,7 +455,7 @@ export default function Schedule() {
         await classOps.update(editingSchedule.id, scheduleData);
       } else {
         if (!scheduleData.student_id) {
-          alert('请选择学生');
+          showToast('请选择学生', 'error');
           setSubmitting(false);
           return;
         }
@@ -466,9 +471,9 @@ export default function Schedule() {
       // 后端冲突拦截（409）
       const msg = err?.message || '';
       if (msg.includes('TEACHER_CONFLICT') || msg.includes('教师时间冲突')) {
-        alert(msg.replace('TEACHER_CONFLICT: ', '').replace('TEACHER_CONFLICT', ''));
+        showToast(msg.replace('TEACHER_CONFLICT: ', '').replace('TEACHER_CONFLICT', ''), 'error');
       } else {
-        alert('保存失败：' + msg);
+        showToast('保存失败：' + msg, 'error');
       }
     } finally {
       setSubmitting(false);
@@ -514,6 +519,17 @@ export default function Schedule() {
   };
 
   const weeks = getTwoWeeks();
+
+  if (loadError && !loading) {
+    return (
+      <div className="space-y-4 p-4 md:p-6 max-w-full mx-auto">
+        <h1 className="text-xl font-bold text-gray-900 tracking-tight">排课管理</h1>
+        <Card className="overflow-hidden">
+          <ListState error={loadError} onRetry={loadData} />
+        </Card>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

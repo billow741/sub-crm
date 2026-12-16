@@ -6,6 +6,7 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import PasswordInput from '../components/PasswordInput';
+import { showToast } from '../components/toast';
 
 export default function Organizations() {
   const [organizations, setOrganizations] = useState([]);
@@ -71,7 +72,7 @@ export default function Organizations() {
           await request(`/accounts/${encodeURIComponent(existing.id)}/reset-password`, { method: 'POST', body: { password: accountPassword } });
         }
       } catch (accErr) {
-        alert('机构档案已保存，但登录账号操作失败：' + accErr.message + '\n可在机构卡片上点「开通账号/改用户名/重置密码」处理。');
+        showToast('机构档案已保存，但登录账号操作失败：' + accErr.message + '\n可在机构卡片上点「开通账号/改用户名/重置密码」处理。', 'error');
       }
       loadAccounts();
       setShowModal(false);
@@ -80,7 +81,7 @@ export default function Organizations() {
       fetchOrgs();
     } catch (e) {
       console.error('保存机构失败:', e);
-      alert('保存失败: ' + e.message);
+      showToast('保存失败: ' + e.message, 'error');
     } finally {
       setSaving(false);
     }
@@ -105,7 +106,7 @@ export default function Organizations() {
       await organizationOps.delete(org.id);
       fetchOrgs();
     } catch (e) {
-      alert('删除失败: ' + e.message);
+      showToast('删除失败: ' + e.message, 'error');
     }
   };
 

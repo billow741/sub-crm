@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Copy, X, Check, AlertTriangle } from 'lucide-react';
+import { showToast } from './toast';
 
 /**
  * 一键复制上周排课到本周 Modal
@@ -117,7 +118,7 @@ export default function CopyWeekModal({
   const handleConfirm = async () => {
     if (preview.length === 0) return;
     if (toCreate === 0) {
-      alert('没有可创建的课(全部冲突或被过滤)');
+      showToast('没有可创建的课(全部冲突或被过滤)', 'error');
       return;
     }
     if (!confirm(`将创建 ${toCreate} 条新排课${toSkip > 0 ? `,跳过 ${toSkip} 条冲突` : ''}。继续?`)) return;
@@ -132,7 +133,7 @@ export default function CopyWeekModal({
       );
       onClose();
     } catch (err) {
-      alert(`复制失败: ${err.message}`);
+      showToast(`复制失败: ${err.message}`, 'error');
     } finally {
       setSubmitting(false);
     }

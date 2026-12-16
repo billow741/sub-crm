@@ -1,0 +1,12 @@
+# CRM 主站安全头（包C）。CSP 口径核对（2026-12-16 抽源码）：
+# - API 仅 api.sunnybridge.qzz.io（LLM 已服务端托管，前端不再直连模型厂商）
+# - 图片：本站 + blob:/data:（教材切图预览、二维码）+ API（教材页图）
+# - 媒体：API 录播视频；worker：pdf.js 本站 worker + blob:
+# - 打印窗 document.write 内联样式 + Google Fonts（评估报告字体）
+# - React 内联 style 属性需 style-src 'unsafe-inline'；脚本无内联、无 eval
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' blob: data: https://api.sunnybridge.qzz.io; media-src 'self' blob: data: https://api.sunnybridge.qzz.io; connect-src 'self' blob: https://api.sunnybridge.qzz.io; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

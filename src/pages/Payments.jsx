@@ -8,6 +8,8 @@ import { setSelectedOrg, organizationOps } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import ListState from '../components/ListState';
+import { showToast } from '../components/toast';
 
 export default function Payments() {
   const [payments, setPayments] = useState([]);
@@ -18,6 +20,7 @@ export default function Payments() {
   const [submitting, setSubmitting] = useState(false);
   const [paymentKey, setPaymentKey] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [orgs, setOrgs] = useState([]);
   const [formData, setFormData] = useState({
     studentId: '',
@@ -40,6 +43,7 @@ export default function Payments() {
   const loadPayments = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const payParams = { page_size: 1000 };
       if (selectedOrg) payParams.org_id = selectedOrg;
       const [pays, studs] = await Promise.all([
@@ -52,6 +56,7 @@ export default function Payments() {
       console.error('Load error:', err);
       setPayments([]);
       setStudents([]);
+      setLoadError(err.message || '加载收款记录失败');
     } finally {
       setLoading(false);
     }
@@ -84,7 +89,7 @@ export default function Payments() {
       });
       loadPayments();
     } catch (err) {
-      alert('保存失败：' + err.message);
+      showToast('保存失败：' + err.message, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -244,7 +249,9 @@ export default function Payments() {
 
       {/* 列表表格 */}
       <Card className="overflow-hidden">
-        {loading ? (
+        <ListState loading={loading} error={loadError} empty={currentPayments.length === 0}
+          emptyText={searchTerm ? '未找到匹配的记录' : '暂无收款记录'} onRetry={loadPayments}
+          skeleton={(
           <div className="p-6 space-y-4 animate-pulse">
             <div className="h-6 bg-gray-200 rounded w-1/4"></div>
             <div className="space-y-3">
@@ -253,7 +260,7 @@ export default function Payments() {
               ))}
             </div>
           </div>
-        ) : (
+          )}>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50/80 border-b border-gray-200">
@@ -269,8 +276,7 @@ export default function Payments() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {currentPayments.length > 0 ? (
-                  currentPayments.map((payment) => (
+                {currentPayments.map((payment) => (
                     <tr key={payment.id} className="hover:bg-gray-50/70 transition-colors">
                       <td className="px-6 py-4 text-sm whitespace-nowrap">
                         <div className="flex items-center gap-1.5 text-gray-600 font-medium">
@@ -324,21 +330,11 @@ export default function Payments() {
                         </button>
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-gray-400">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <Receipt className="w-8 h-8 text-gray-300" />
-                        <span>{searchTerm ? '未找到匹配的记录' : '暂无收款记录'}</span>
-                      </div>
-                    </td>
-                  </tr>
-                )}
+                  ))}
               </tbody>
             </table>
           </div>
-        )}
+        </ListState>
 
         {totalPages > 1 && (
           <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-white/50 backdrop-blur-sm flex-wrap gap-4">

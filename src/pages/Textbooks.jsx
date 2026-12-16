@@ -4,11 +4,12 @@ import {
   Trash2, Plus, Edit3, Save, Eye, RefreshCw, AlertCircle, 
   ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, Play, CheckCheck, BookOpen, Camera
 } from 'lucide-react';
-import { request, API_BASE_URL, authHeaders } from '../store/api';
+import { request, API_BASE_URL, authHeaders, notifyUnauthorized } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import PasswordInput from '../components/PasswordInput';
+import { showToast } from '../components/toast';
 
 export default function Textbooks() {
   // 核心数据状态
@@ -163,7 +164,7 @@ export default function Textbooks() {
       await request(`/textbooks/init-units/${code}`, { method: 'POST', body: { structure_type: structType } });
       await selectBook(code);
     } catch (e) {
-      alert('初始化大纲失败: ' + e.message);
+      showToast('初始化大纲失败: ' + e.message, 'error');
       setLoadingUnits(false);
     }
   };
@@ -182,7 +183,7 @@ export default function Textbooks() {
       setBookUnits(prev => prev.map(u => u.unit_number === num ? { ...u, unit_title: newTitle.trim() } : u));
       setEditingUnitNum(null);
     } catch (e) {
-      alert('修改失败: ' + e.message);
+      showToast('修改失败: ' + e.message, 'error');
     }
   };
 
@@ -201,7 +202,7 @@ export default function Textbooks() {
       });
       await selectBook(code);
     } catch (e) {
-      alert('添加失败: ' + e.message);
+      showToast('添加失败: ' + e.message, 'error');
     }
   };
 
@@ -222,7 +223,7 @@ export default function Textbooks() {
       }
       await selectBook(code);
     } catch (e) {
-      alert('删除失败: ' + e.message);
+      showToast('删除失败: ' + e.message, 'error');
     }
   };
 
@@ -245,7 +246,7 @@ export default function Textbooks() {
       await selectBook(code);
       setShowDeleteModal(false);
     } catch (e) {
-      alert('批量删除失败: ' + e.message);
+      showToast('批量删除失败: ' + e.message, 'error');
     }
   };
 
@@ -265,7 +266,7 @@ export default function Textbooks() {
       await selectBook(code);
       setShowDeleteModal(false);
     } catch (e) {
-      alert('清空失败: ' + e.message);
+      showToast('清空失败: ' + e.message, 'error');
     }
   };
 
@@ -365,7 +366,7 @@ export default function Textbooks() {
           return;
         }
       }
-      alert('PDF 解析失败: ' + err.message);
+      showToast('PDF 解析失败: ' + err.message, 'error');
     }
     setRendering(false);
     setRenderProgress('');
@@ -412,7 +413,7 @@ export default function Textbooks() {
   const handleAiExtract = async () => {
     if (!selectedBookCode || selectedUnitNum === null) return;
     if (renderedImages.length === 0 && r2Pages.length === 0) {
-      alert('请先上传课本 PDF 切片或等待切图载入');
+      showToast('请先上传课本 PDF 切片或等待切图载入', 'error');
       return;
     }
 
@@ -450,6 +451,7 @@ export default function Textbooks() {
         headers,
         body: fd
       });
+      if (res.status === 401) notifyUnauthorized();
       const json = await res.json();
 
       if (json.data) {
@@ -467,12 +469,12 @@ export default function Textbooks() {
         loadUnitPages(selectedBookCode, selectedUnitNum);
 
         const extraCount = Object.values(d.extra_content || {}).reduce((acc, v) => acc + (Array.isArray(v) ? v.length : 0), 0);
-        alert(`🎉 AI 识别成功！已识别 ${(d.vocab || []).length} 个核心词汇、${(d.patterns || []).length} 个句型` + (extraCount > 0 ? `及 ${extraCount} 项拼读/专项教学要素` : '') + `，请在右侧校对后点击【保存入库】！`);
+        showToast(`🎉 AI 识别成功！已识别 ${(d.vocab || []).length} 个核心词汇、${(d.patterns || []).length} 个句型` + (extraCount > 0 ? `及 ${extraCount} 项拼读/专项教学要素` : '') + `，请在右侧校对后点击【保存入库】！`, 'success');
       } else {
-        alert('AI 识别失败: ' + (json.error?.message || '未知错误'));
+        showToast('AI 识别失败: ' + (json.error?.message || '未知错误'), 'error');
       }
     } catch (err) {
-      alert('识别请求出错: ' + err.message);
+      showToast('识别请求出错: ' + err.message, 'error');
     }
     setExtracting(false);
   };
@@ -520,14 +522,14 @@ export default function Textbooks() {
           grammar: validGrammar
         }));
 
-        alert('✅ 保存成功！词汇与教学内容已同步更新至云端数据库');
+        showToast('✅ 保存成功！词汇与教学内容已同步更新至云端数据库', 'success');
         const uResp = await request(`/textbooks/units-manage/${selectedBookCode}`);
         setBookUnits(uResp.data?.units || []);
       } else {
-        alert('保存失败: ' + (resp.error?.message || '未知错误'));
+        showToast('保存失败: ' + (resp.error?.message || '未知错误'), 'error');
       }
     } catch (err) {
-      alert('保存出错: ' + err.message);
+      showToast('保存出错: ' + err.message, 'error');
     }
     setSaving(false);
   };
@@ -562,7 +564,7 @@ export default function Textbooks() {
       }
       loadUnitPages(selectedBookCode, selectedUnitNum);
     } catch (e) {
-      alert('删除失败: ' + e.message);
+      showToast('删除失败: ' + e.message, 'error');
     }
   };
 
@@ -574,9 +576,9 @@ export default function Textbooks() {
         method: 'DELETE'
       });
       loadUnitPages(selectedBookCode, selectedUnitNum);
-      alert('✅ 已成功清空该单元所有切图');
+      showToast('✅ 已成功清空该单元所有切图', 'success');
     } catch (e) {
-      alert('清空失败: ' + e.message);
+      showToast('清空失败: ' + e.message, 'error');
     }
   };
 
@@ -2105,7 +2107,7 @@ A Day at the Beach ... 10`
   // 批量粘贴标题与目录快速解析大纲
   const handleApplyBatchPaste = () => {
     if (!batchPasteText || !batchPasteText.trim()) {
-      alert('请先在输入框中粘贴目录文本或标题清单！');
+      showToast('请先在输入框中粘贴目录文本或标题清单！', 'error');
       return;
     }
 
@@ -2178,7 +2180,7 @@ A Day at the Beach ... 10`
     }
 
     if (list.length === 0) {
-      alert('未能在粘贴的文本中解析出有效课时，请检查格式');
+      showToast('未能在粘贴的文本中解析出有效课时，请检查格式', 'error');
       return;
     }
 
@@ -2419,6 +2421,7 @@ A Day at the Beach ... 10`
           book_name: bookName,
         })
       });
+      if (resp.status === 401) notifyUnauthorized();
       let json = {};
       try {
         json = await resp.json();
@@ -2478,10 +2481,10 @@ A Day at the Beach ... 10`
         setStatusMsg(`🎉 AI 视觉目录解析成功！已提取 ${detected.length} 个课时/单元，并已自动对齐页码偏移量`);
       } else {
         const msg = json.error?.message || '未在指定目录页中识别到明确课时列表';
-        alert(`AI 目录解析提示:\n\n${msg}\n\n💡 提示：若上方已自动识别出课时大纲，可直接点击【执行切片与 AI 提取】，无需重复扫描目录！`);
+        showToast(`AI 目录解析提示:\n\n${msg}\n\n💡 提示：若上方已自动识别出课时大纲，可直接点击【执行切片与 AI 提取】，无需重复扫描目录！`, 'info');
       }
     } catch (err) {
-      alert('AI 目录扫描失败: ' + err.message);
+      showToast('AI 目录扫描失败: ' + err.message, 'error');
     }
     setDetectingToc(false);
   };
@@ -2533,7 +2536,7 @@ A Day at the Beach ... 10`
           return;
         }
       }
-      alert('加载整本 PDF 失败: ' + err.message);
+      showToast('加载整本 PDF 失败: ' + err.message, 'error');
     } finally {
       setLoadingPdf(false);
       setProcessing(false);
@@ -2615,7 +2618,7 @@ A Day at the Beach ... 10`
       : outline.map((u, i) => (u.selected ? i : -1)).filter(i => i !== -1);
 
     if (indices.length === 0) {
-      alert('请至少勾选一个需要切片的单元');
+      showToast('请至少勾选一个需要切片的单元', 'error');
       setSlicingUnits(false);
       return;
     }
@@ -2659,11 +2662,12 @@ A Day at the Beach ... 10`
 
         // 上传到 R2 (不调 LLM，纯存储切图)
         try {
-          await fetch(`${API_BASE_URL}/textbooks/upload-unit-slices/${bookCode}/${item.unit_number}`, {
+          const uploadRes = await fetch(`${API_BASE_URL}/textbooks/upload-unit-slices/${bookCode}/${item.unit_number}`, {
             method: 'POST',
             headers: authHeaders(),
             body: fd
           });
+          if (uploadRes.status === 401) notifyUnauthorized();
         } catch (ue) {
           console.warn('Upload slices to R2 failed:', ue);
         }
@@ -2681,7 +2685,7 @@ A Day at the Beach ... 10`
 
       setStatusMsg('🎉 批量切片已完成！您可以直接点击【💾 保存切片大纲】存入系统，或继续点击【🤖 步骤二：批量 AI 知识点提取】');
     } catch (e) {
-      alert('切片过程出错: ' + e.message);
+      showToast('切片过程出错: ' + e.message, 'error');
     } finally {
       setSlicingUnits(false);
       setCurrentProcessingUnit(null);
@@ -2698,7 +2702,7 @@ A Day at the Beach ... 10`
       : outline.map((u, i) => (u.selected && u.status !== 'success' ? i : -1)).filter(i => i !== -1);
 
     if (indices.length === 0) {
-      alert('所有选中的课时已提取完毕，或未勾选课时');
+      showToast('所有选中的课时已提取完毕，或未勾选课时', 'info');
       setExtractingAi(false);
       return;
     }
@@ -2809,6 +2813,7 @@ A Day at the Beach ... 10`
           headers: reqHeaders,
           body: fd
         });
+        if (res.status === 401) notifyUnauthorized();
         const json = await res.json();
 
         if (json.data) {
@@ -2849,7 +2854,7 @@ A Day at the Beach ... 10`
 
       setStatusMsg('🎉 AI 提取完毕！请核对各单元数据并点击下方【全部保存入库】');
     } catch (err) {
-      alert('AI 提取出错: ' + err.message);
+      showToast('AI 提取出错: ' + err.message, 'error');
     } finally {
       setExtractingAi(false);
       setCurrentProcessingUnit(null);
@@ -2918,7 +2923,7 @@ A Day at the Beach ... 10`
       });
 
     if (readyUnits.length === 0) {
-      alert('请先勾选并完成【📸 步骤一：极速批量切片】后再保存入库');
+      showToast('请先勾选并完成【📸 步骤一：极速批量切片】后再保存入库', 'error');
       return;
     }
 
@@ -2929,12 +2934,13 @@ A Day at the Beach ... 10`
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ units: readyUnits })
       });
+      if (resp.status === 401) notifyUnauthorized();
       const text = await resp.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch (pe) {
-        alert('保存失败: 服务器响应异常 (' + text.substring(0, 100) + ')');
+        showToast('保存失败: 服务器响应异常 (' + text.substring(0, 100) + ')', 'error');
         setSavingAll(false);
         return;
       }
@@ -2943,7 +2949,7 @@ A Day at the Beach ... 10`
         const hasAi = readyUnits.some(u => (u.vocab && u.vocab.length > 0) || (u.patterns && u.patterns.length > 0));
 
         if (shouldClose) {
-          alert(`🎉 恭喜！已将 ${json.data.units_written} 个课时的大纲与切片原图全部保存入库！${hasAi ? '（含已提取的 AI 知识点）' : ''}`);
+          showToast(`🎉 恭喜！已将 ${json.data.units_written} 个课时的大纲与切片原图全部保存入库！${hasAi ? '（含已提取的 AI 知识点）' : ''}`, 'success');
           onClose();
         } else {
           setStatusMsg(`✅ 大纲与切片原图已成功保存入库 (${json.data.units_written} 个课时)！您可以继续点击【🤖 步骤二：批量 AI 知识点提取】`);
@@ -2955,14 +2961,14 @@ A Day at the Beach ... 10`
               handleStartAiExtraction(null);
             }
           } else {
-            alert(`🎉 恭喜！已成功将 ${json.data.units_written} 个课时的最新数据（含 AI 知识点）保存入库！窗口已保留，核对无误后可随时关闭。`);
+            showToast(`🎉 恭喜！已成功将 ${json.data.units_written} 个课时的最新数据（含 AI 知识点）保存入库！窗口已保留，核对无误后可随时关闭。`, 'success');
           }
         }
       } else {
-        alert('保存失败: ' + (json.error?.message || '未知错误'));
+        showToast('保存失败: ' + (json.error?.message || '未知错误'), 'error');
       }
     } catch (e) {
-      alert('保存出错: ' + e.message);
+      showToast('保存出错: ' + e.message, 'error');
     }
     setSavingAll(false);
   };
@@ -3860,7 +3866,7 @@ function BooksManageModal({ books, onClose }) {
 
   const handleSaveBook = async (e) => {
     e.preventDefault();
-    if (!form.code || !form.name) return alert('Code 和名称必填');
+    if (!form.code || !form.name) return showToast('Code 和名称必填', 'error');
 
     try {
       const schemaObj = {
@@ -3885,7 +3891,7 @@ function BooksManageModal({ books, onClose }) {
       setEditingCode(null);
       setForm({ code: '', name: '', series: '', structure_type: 'unit', workbook_align: 'page', level: 'A1', publisher: 'Oxford', total_units: 8, description: '', schema_type: 'general_english', target_age: '' });
     } catch (err) {
-      alert('保存失败: ' + err.message);
+      showToast('保存失败: ' + err.message, 'error');
     }
   };
 
@@ -3896,7 +3902,7 @@ function BooksManageModal({ books, onClose }) {
       const resp = await request('/textbooks');
       setList(resp.data || []);
     } catch (err) {
-      alert('删除失败: ' + err.message);
+      showToast('删除失败: ' + err.message, 'error');
     }
   };
 
@@ -4221,6 +4227,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
       const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models`, {
         headers: authHeaders()
       });
+      if (resp.status === 401) notifyUnauthorized();
       const json = await resp.json();
       if (json.data) {
         const list = Array.isArray(json.data) ? json.data : (json.data.data || []);
@@ -4228,10 +4235,10 @@ function LlmSettingsModal({ config, onSave, onClose }) {
         setAvailableModels(modelIds);
         setShowModelPicker(true);
       } else {
-        alert('获取模型列表失败: ' + (json.error?.message || '未知错误'));
+        showToast('获取模型列表失败: ' + (json.error?.message || '未知错误'), 'error');
       }
     } catch (e) {
-      alert('获取模型列表失败: ' + e.message);
+      showToast('获取模型列表失败: ' + e.message, 'error');
     } finally {
       setFetchingModels(false);
     }
@@ -4251,6 +4258,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
         },
         body: JSON.stringify({}) // 测试服务端托管配置，不下发任何密钥/覆盖参数
       });
+      if (resp.status === 401) notifyUnauthorized();
       const json = await resp.json();
 
       if (json.data?.success) {
@@ -4277,7 +4285,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
   const handleSave = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     onSave({ ...form, apiKey: '' });
-    alert('✅ 本地偏好已保存。密钥与生效模型由服务端托管，此处选择仅作本地记录、不下发。');
+    showToast('✅ 本地偏好已保存。密钥与生效模型由服务端托管，此处选择仅作本地记录、不下发。', 'success');
     onClose();
   };
 

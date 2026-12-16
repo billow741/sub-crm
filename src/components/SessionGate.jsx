@@ -20,6 +20,19 @@ export default function SessionGate({ children }) {
     return () => window.removeEventListener('crm:must-change-password', onMustChange);
   }, []);
 
+  // 401 统一处理（包C）：api.js 清 token 后广播，此处回登录页（机构端 scope 不归这里管）
+  useEffect(() => {
+    const onUnauthorized = (e) => {
+      if (e.detail?.scope === 'org') return;
+      setPassword('');
+      setShowChangePassword(false);
+      if (e.detail?.message) setError(e.detail.message);
+      setState('login');
+    };
+    window.addEventListener('crm:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('crm:unauthorized', onUnauthorized);
+  }, []);
+
   useEffect(() => {
     if (state !== 'checking') return;
     me().then((acc) => {

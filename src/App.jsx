@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 're
 import SessionGate from './components/SessionGate';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { ToastHost } from './components/toast';
-import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound } from 'lucide-react';
+import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
@@ -23,7 +23,7 @@ import OrgSettlements from './pages/OrgSettlements';
 import OrgPackages from './pages/OrgPackages';
 import Textbooks from './pages/Textbooks';
 import Reports from './pages/Reports';
-import { getUserRole } from './store';
+import { getUserRole, logout } from './store';
 
 function Sidebar({ isOpen, setIsOpen }) {
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -125,6 +125,10 @@ function Sidebar({ isOpen, setIsOpen }) {
             <Building2 size={16} aria-hidden="true" />
             <span>机构端入口</span>
           </NavLink>
+          <button type="button" onClick={() => { if (window.confirm('确定要退出登录吗？')) logout(); }} className="w-full flex items-center justify-center gap-2 px-4 py-2 mb-2 text-sm text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none">
+            <LogOut size={16} aria-hidden="true" />
+            <span>退出登录</span>
+          </button>
           <div className="text-xs text-gray-400 text-center">
             © 2024 阳光桥在线英语
           </div>

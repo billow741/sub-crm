@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { 
+import {
   BarChart2, 
   Calendar, 
   Building2, 
@@ -35,6 +35,7 @@ import { reportOps, organizationOps, getUserRole } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { showToast } from '../components/toast';
 
 // 格式化日期为 YYYY-MM-DD
 function formatDate(d) {
@@ -214,7 +215,7 @@ export default function Reports() {
       await reportOps.exportReportCsv(params);
     } catch (err) {
       console.error('导出报表失败:', err);
-      alert(err.message || '导出报表失败');
+      showToast(err.message || '导出报表失败', 'error');
     } finally {
       setExporting(false);
     }
@@ -396,7 +397,7 @@ export default function Reports() {
       fetchFinSummary();
       if (isSuperAdmin) fetchFinTrend(trendScope);
     } catch (err) {
-      alert('保存汇率失败: ' + err.message);
+      showToast('保存汇率失败: ' + err.message, 'error');
     } finally {
       setFxSubmitting(false);
     }

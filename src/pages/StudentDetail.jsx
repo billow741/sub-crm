@@ -6,7 +6,7 @@ import {
   X, Calculator, FileCheck, FileSignature, BookOpen, Copy, ExternalLink, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, teacherOps, API_BASE_URL } from '../store';
-import { request, textbookOps } from '../store/api';
+import { request, textbookOps, fetchAllPages } from '../store/api';
 import AdjustHoursModal from '../components/AdjustHoursModal';
 import AppBindCard from '../components/AppBindCard';
 import CompanionPracticeCard from '../components/CompanionPracticeCard';
@@ -15,6 +15,7 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { escapeHtml, newIdempotencyKey } from '../utils/escapeHtml';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { showToast } from '../components/toast';
 
 export default function StudentDetail() {
   const { id } = useParams();
@@ -118,12 +119,11 @@ export default function StudentDetail() {
             
             // 加载评估报告与阶段性成长报告
             try {
-              const [assessmentsData, progressReportsData] = await Promise.all([
-                request('/assessments?student_id=' + id + '&page_size=50').catch(() => ({ data: [] })),
-                request('/progress-reports?student_id=' + id + '&page_size=50').catch(() => ({ data: [] }))
+              // 分页拉全（原 page_size=50 单页，报告超 50 份静默截断）
+              const [{ rows: aData }, { rows: prData }] = await Promise.all([
+                fetchAllPages('/assessments', { student_id: id }).catch(() => ({ rows: [] })),
+                fetchAllPages('/progress-reports', { student_id: id }).catch(() => ({ rows: [] }))
               ]);
-              const aData = assessmentsData?.data?.data || assessmentsData?.data || [];
-              const prData = progressReportsData?.data?.data || progressReportsData?.data || [];
               setAssessments(Array.isArray(aData) ? aData : []);
               setProgressReports(Array.isArray(prData) ? prData : []);
             } catch(e) { console.error('Load reports error:', e); }
@@ -161,10 +161,10 @@ export default function StudentDetail() {
       ? student.remaining_hours
       : Math.round(((student.total_hours ?? student.package_summary?.total_hours ?? 0) - (student.used_hours ?? student.package_summary?.used_hours ?? 0)) * 100) / 100) : 0;
     if (totalRemaining < hoursToConsume) {
-      alert(`课时不足！当前剩余 ${totalRemaining} 节，需要 ${hoursToConsume} 节。请先购买课时。`);
+      showToast(`课时不足！当前剩余 ${totalRemaining} 节，需要 ${hoursToConsume} 节。请先购买课时。`, 'error');
       return;
     }
-    if (!classForm.teacherId || !classForm.startTime) { alert('补录已完课须选择教师并填写开始时间'); return; }
+    if (!classForm.teacherId || !classForm.startTime) { showToast('补录已完课须选择教师并填写开始时间', 'error'); return; }
     if (addingClass) return;
     setAddingClass(true);
     try {
@@ -187,7 +187,7 @@ export default function StudentDetail() {
       const s = await studentOps.getById(id);
       if (s) setStudent(s);
     } catch (err) {
-      alert('添加失败：' + err.message);
+      showToast('添加失败：' + err.message, 'error');
     } finally {
       setAddingClass(false);
     }
@@ -206,7 +206,7 @@ export default function StudentDetail() {
         const s = await studentOps.getById(id);
         if (s) setStudent(s);
       } catch (err) {
-        alert('删除失败：' + err.message);
+        showToast('删除失败：' + err.message, 'error');
       }
     }
   };
@@ -294,7 +294,7 @@ export default function StudentDetail() {
       if (updated) setStudent(updated);
       setShowEditModal(false);
     } catch (err) {
-      alert('保存失败: ' + err.message);
+      showToast('保存失败: ' + err.message, 'error');
     } finally {
       setSubmittingEdit(false);
     }
@@ -312,7 +312,7 @@ export default function StudentDetail() {
       const code = (r.data || r).code;
       if (!code) throw new Error('生成失败，请稍后再试');
       setParentBindCode({ code });
-    } catch (e) { alert('生成家长绑定码失败：' + e.message); }
+    } catch (e) { showToast('生成家长绑定码失败：' + e.message, 'error'); }
     finally { setGeneratingBindCode(false); }
   };
 
@@ -353,8 +353,8 @@ export default function StudentDetail() {
       const { request } = await import('../store/api');
       const r = await request('/accounts/parent-bindings/remove', { method: 'POST', body: { student_id: student.id } });
       const n = (r.data || r).removed_accounts;
-      alert(n > 0 ? `已解除 ${n} 个家长账号对该学员的绑定。` : '该学员当前没有家长绑定，无需解除。');
-    } catch (e) { alert('解除家长绑定失败：' + e.message); }
+      showToast(n > 0 ? `已解除 ${n} 个家长账号对该学员的绑定。` : '该学员当前没有家长绑定，无需解除。', 'success');
+    } catch (e) { showToast('解除家长绑定失败：' + e.message, 'error'); }
   };
 
   return (
@@ -1855,7 +1855,7 @@ export default function StudentDetail() {
   // ===== Report Window Function =====
   function openAssessmentReport(assessment) {
     const reportWindow = window.open('', '_blank', 'width=800,height=900');
-    if (!reportWindow) { alert('浏览器拦截了打印窗口，请允许本站弹窗后重试'); return; }
+    if (!reportWindow) { showToast('浏览器拦截了打印窗口，请允许本站弹窗后重试', 'error'); return; }
     reportWindow.opener = null;
     reportWindow.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>评估报告 - ${escapeHtml(assessment.student_name || '')}</title>`);
     reportWindow.document.write(`<style>${getReportPrintCSS()}</style></head><body>`);

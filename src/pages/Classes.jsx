@@ -1,13 +1,16 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, Plus, Trash2, User, Clock, Search, CheckCircle, XCircle, AlertCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, Loader2, X } from 'lucide-react';
 import { classOps, studentOps, packageOps, teacherOps } from '../store';
-import { organizationOps, request, API_BASE_URL } from '../store/api';
+import { organizationOps, API_BASE_URL } from '../store/api';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
 import { escapeHtml as esc, newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import ListState from '../components/ListState';
+import { fetchAllPages } from '../store/api';
+import { showToast } from '../components/toast';
 
 function Classes() {
   const [classes, setClasses] = useState([]);
@@ -21,6 +24,7 @@ function Classes() {
   const [videoModal, setVideoModal] = useState(null); // { url, title }
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const pageSize = 20;
   const [newClass, setNewClass] = useState({
     studentId: '',
@@ -42,6 +46,7 @@ function Classes() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const classParams = {};
       if (selectedOrg) classParams.org_id = selectedOrg;
       const [classesData, studentsData, packagesData] = await Promise.all([
@@ -52,8 +57,7 @@ function Classes() {
 
       // 加载评估报告
       try {
-        const aResp = await request('/assessments?page_size=1000');
-        const aData = aResp?.data?.data || aResp?.data || [];
+        const { rows: aData } = await fetchAllPages('/assessments', { page_size: 1000 });
         setAssessments(Array.isArray(aData) ? aData : []);
       } catch(e) { console.error('Load assessments:', e); }
 
@@ -92,6 +96,7 @@ function Classes() {
       setClasses([]);
       setStudents([]);
       setPackages([]);
+      setLoadError(err.message || '加载上课记录失败');
     } finally {
       setLoading(false);
     }
@@ -219,7 +224,7 @@ function Classes() {
         startTime: '10:00', hours: 1, teacherId: '', teacher: '', notes: ''
       });
     } catch (e) {
-      alert('补录失败：' + e.message);
+      showToast('补录失败：' + e.message, 'error');
     } finally {
       setAddingClass(false);
     }
@@ -372,7 +377,9 @@ function Classes() {
 
       {/* 记录列表 */}
       <Card className="overflow-hidden">
-        {loading ? (
+        <ListState loading={loading} error={loadError} empty={filteredClasses.length === 0}
+          emptyText={searchTerm ? '没有找到匹配的记录' : '暂无上课记录'} onRetry={loadData}
+          skeleton={(
           <div className="p-8 space-y-4">
             {[...Array(5)].map((_, i) => (
               <div key={i} className="animate-pulse flex items-center space-x-4">
@@ -384,9 +391,8 @@ function Classes() {
               </div>
             ))}
           </div>
-        ) : (
+          )}>
           <div className="overflow-x-auto">
-            {filteredClasses.length > 0 ? (
               <table className="w-full text-sm sm:text-base whitespace-nowrap">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
@@ -486,14 +492,8 @@ function Classes() {
                   })}
                 </tbody>
               </table>
-            ) : (
-              <div className="p-12 text-center text-gray-400 flex flex-col items-center">
-                <FileText size={48} className="mb-4 text-gray-300" aria-hidden="true" />
-                <p>{searchTerm ? '没有找到匹配的记录' : '暂无上课记录'}</p>
-              </div>
-            )}
           </div>
-        )}
+        </ListState>
       </Card>
 
       {/* 分页控制 */}
@@ -905,7 +905,7 @@ function Classes() {
                     ];
                     const stars = (n) => [1,2,3,4,5].map(i => `<span class="star${i<=(n||0)?' active':''}">★</span>`).join('');
                     const win = window.open('', '_blank');
-                    if (!win) { alert('浏览器拦截了打印窗口，请允许本站弹窗后重试'); return; }
+                    if (!win) { showToast('浏览器拦截了打印窗口，请允许本站弹窗后重试', 'error'); return; }
                     win.opener = null; // 打印窗与管理端隔离，防同源脚本回读 token
                     win.document.write(`<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>体验课评估报告</title>
 <style>

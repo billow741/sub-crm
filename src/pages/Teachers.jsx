@@ -12,6 +12,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import PasswordInput from '../components/PasswordInput';
 import AccountManager from '../components/AccountManager';
+import ListState from '../components/ListState';
 
 const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 // 已反馈口径与教师端一致：fb_teacher_message 非空
@@ -380,19 +381,14 @@ export default function Teachers() {
             </div>
           </Card>
 
-          {loadError && !loading ? (
-            <Card className="p-8 text-center border-rose-200 bg-rose-50/60">
-              <p className="text-rose-700 font-medium">教师列表加载失败</p>
-              <p className="text-sm text-rose-500 mt-1">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={() => loadTeachers()} className="mt-4 bg-white">重试</Button>
-            </Card>
-          ) : loading ? (
+          <ListState loading={loading} error={loadError} onRetry={() => loadTeachers()}
+            skeleton={(
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
               {[...Array(6)].map((_, i) => (
                 <div key={i} className="bg-white border border-gray-100 rounded-xl p-5 h-44"></div>
               ))}
             </div>
-          ) : (
+            )}>
             <>
               {/* 在职教师 */}
               <div className="space-y-3">
@@ -428,7 +424,7 @@ export default function Teachers() {
                 </div>
               )}
             </>
-          )}
+          </ListState>
         </>
       ) : (
         <TeacherPayments />

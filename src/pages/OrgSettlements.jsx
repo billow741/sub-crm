@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Receipt, Plus, CheckCircle, Trash2, Eye, FileText, Download, Search, Calculator, X } from 'lucide-react';
-import { request, organizationOps } from '../store/api';
+import { request, organizationOps, fetchAllPages } from '../store/api';
+import ListState from '../components/ListState';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { newIdempotencyKey } from '../utils/escapeHtml';
+import { showToast } from '../components/toast';
 
 export default function OrgSettlements() {
   const [settlements, setSettlements] = useState([]);
@@ -12,6 +14,7 @@ export default function OrgSettlements() {
   const [filterOrg, setFilterOrg] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [showGenModal, setShowGenModal] = useState(false);
   const [showPayModal, setShowPayModal] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(null);
@@ -39,14 +42,18 @@ export default function OrgSettlements() {
 
   const loadSettlements = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const params = new URLSearchParams();
-      if (filterOrg) params.set('org_id', filterOrg);
-      if (filterStatus) params.set('status', filterStatus);
-      const res = await request(`/org-settlements?${params.toString()}`);
-      setSettlements(res.data?.data || []);
+      // 分页拉全（原无 page_size，后端默认 20 条静默截断）
+      const params = {};
+      if (filterOrg) params.org_id = filterOrg;
+      if (filterStatus) params.status = filterStatus;
+      const { rows } = await fetchAllPages('/org-settlements', params);
+      setSettlements(rows);
     } catch (e) {
       console.error('加载结算单失败:', e);
+      setSettlements([]);
+      setLoadError(e.message || '加载结算单失败');
     } finally {
       setLoading(false);
     }
@@ -63,7 +70,7 @@ export default function OrgSettlements() {
       const res = await request(`/org-settlements/preview?${params.toString()}`);
       setPreviewData(res.data);
     } catch (e) {
-      alert('预览失败: ' + e.message);
+      showToast('预览失败: ' + e.message, 'error');
     }
   };
 
@@ -80,13 +87,13 @@ export default function OrgSettlements() {
           idempotency_key: genKey || newIdempotencyKey('org-settle'),
         },
       });
-      alert('✅ 结算单已生成');
+      showToast('✅ 结算单已生成', 'success');
       setShowGenModal(false);
       setPreviewData(null);
       setGenForm({ org_id: '', period_start: '', period_end: '' });
       loadSettlements();
     } catch (e) {
-      alert('生成失败: ' + e.message);
+      showToast('生成失败: ' + e.message, 'error');
       setGenKey(newIdempotencyKey('org-settle'));
     } finally {
       setGenerating(false);
@@ -101,12 +108,12 @@ export default function OrgSettlements() {
         method: 'POST',
         body: { payment_ref: payRef },
       });
-      alert('✅ 已确认收款');
+      showToast('✅ 已确认收款', 'success');
       setShowPayModal(null);
       setPayRef('');
       loadSettlements();
     } catch (e) {
-      alert('收款失败: ' + e.message);
+      showToast('收款失败: ' + e.message, 'error');
     } finally {
       setPaying(false);
     }
@@ -116,10 +123,10 @@ export default function OrgSettlements() {
     if (!confirm('确认删除此结算单？')) return;
     try {
       await request(`/org-settlements/${id}`, { method: 'DELETE' });
-      alert('已删除');
+      showToast('已删除', 'success');
       loadSettlements();
     } catch (e) {
-      alert('删除失败: ' + e.message);
+      showToast('删除失败: ' + e.message, 'error');
     }
   };
 
@@ -128,7 +135,7 @@ export default function OrgSettlements() {
       const res = await request(`/org-settlements/${id}`);
       setShowDetailModal(res.data);
     } catch (e) {
-      alert('加载详情失败: ' + e.message);
+      showToast('加载详情失败: ' + e.message, 'error');
     }
   };
 
@@ -254,6 +261,8 @@ export default function OrgSettlements() {
         </div>
 
         {/* 表格 */}
+        <ListState loading={loading} error={loadError} empty={settlements.length === 0}
+          emptyText="暂无结算单" emptyHint={'点击右上角"生成结算单"开始结算'} onRetry={loadSettlements}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-white border-b border-gray-100 text-gray-500 font-medium">
@@ -269,24 +278,7 @@ export default function OrgSettlements() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr><td colSpan="8" className="text-center py-12 text-gray-400">
-                  <div className="flex justify-center items-center">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-600 mr-2"></div>
-                    加载中...
-                  </div>
-                </td></tr>
-              ) : settlements.length === 0 ? (
-                <tr>
-                  <td colSpan="8" className="text-center py-16">
-                    <div className="flex flex-col items-center justify-center text-gray-400">
-                      <FileText className="w-12 h-12 mb-3 text-gray-300" />
-                      <p className="text-base font-medium text-gray-500">暂无结算单</p>
-                      <p className="text-sm mt-1">点击右上角"生成结算单"开始结算</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : settlements.map(s => (
+              {settlements.map(s => (
                 <tr key={s.id} className="hover:bg-gray-50/50 transition-colors">
                   <td className="px-5 py-3 font-medium text-gray-900">{s.org_name}</td>
                   <td className="px-5 py-3 text-gray-500">{s.period_start} ~ {s.period_end}</td>
@@ -319,6 +311,7 @@ export default function OrgSettlements() {
             </tbody>
           </table>
         </div>
+        </ListState>
       </Card>
 
       {/* 生成结算单 Modal */}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Clock, User, BookOpen, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2, ChevronLeft, ChevronRight, Copy, AlertTriangle, Link2 } from 'lucide-react';
-import { teacherOps, classOps, packageOps, API_BASE_URL } from '../store';
+import { teacherOps, classOps, packageOps, API_BASE_URL, notifyUnauthorized } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -96,6 +96,7 @@ export default function TeacherPortal() {
   const loadTextbooks = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/textbooks`, { credentials:'include', headers: JSON.parse(localStorage.getItem('crm_token')||'null')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{} });
+      if (res.status === 401) notifyUnauthorized();
       const json = await res.json();
       if (json.data) setTextbooksList(json.data);
     } catch (e) {
@@ -117,6 +118,7 @@ export default function TeacherPortal() {
       const res = await fetch(`${API_BASE_URL}/textbooks/suggest?textbook_code=${encodeURIComponent(code)}&unit_number=${encodeURIComponent(unit)}`, {
         credentials:'include', headers: localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}
       });
+      if (res.status === 401) notifyUnauthorized();
       const json = await res.json();
       if (json.data && json.data.has_content) {
         setSuggestData(json.data);

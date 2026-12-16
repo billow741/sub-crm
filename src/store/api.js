@@ -8,7 +8,7 @@ export function getSessionToken(){return _sessionToken;}
 export function authHeaders(extra={}){return {...(_sessionToken?{Authorization:`Bearer ${_sessionToken}`}:{}),...extra};}
 export async function login(username,password){const r=await request('/auth/login',{method:'POST',body:{username,password}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
 export async function bindWithCode(code){const r=await request('/auth/bind',{method:'POST',body:{code}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
-export async function logout(){try{await request('/auth/logout',{method:'POST'});}finally{_sessionToken='';localStorage.removeItem('crm_token');clearSalaryToken();}}
+export async function logout(){try{await request('/auth/logout',{method:'POST'});}catch{/* 会话已失效也照常本地登出 */}finally{_sessionToken='';localStorage.removeItem('crm_token');clearSalaryToken();clearOrgSession();_userRole='';window.dispatchEvent(new CustomEvent('crm:unauthorized',{detail:{scope:'admin',message:''}}));}}
 export async function me(){const r=await request('/auth/me');return r.data||r;}
 // must_change_password 可能在 data 顶层或 data.account 内，布尔或 0/1
 export function mustChangePassword(d){const v=d?.must_change_password??d?.account?.must_change_password;return v===true||v===1||v==='1';}
@@ -21,6 +21,7 @@ export async function changePassword(oldPassword,newPassword,token=''){
     body:JSON.stringify({old_password:oldPassword,new_password:newPassword}),
   });
   let data=null;try{data=await response.json();}catch{/* 空响应 */}
+  if(response.status===401) notifyUnauthorized();
   if(!response.ok){
     const details=data?.error?.details?`: ${data.error.details.map(d=>`${d.field}: ${d.message}`).join(', ')}`:'';
     throw new Error((data?.error?.message||data?.message||`HTTP ${response.status}`)+details);
@@ -97,6 +98,23 @@ export function isOrgLoggedIn() {
   return !!_orgToken;
 }
 
+// 401 统一处理（包C）：清失效 token 并广播，SessionGate/OrgPortal 监听后跳登录。
+// 登录/绑定接口本身的 401 是凭证错误，不踢人（调用方 exempt）。
+const AUTH_401_EXEMPT = ['/auth/login', '/auth/bind', '/org/login', '/auth/logout'];
+export function notifyUnauthorized() {
+  const onOrgPortal = window.location.pathname.startsWith('/portal');
+  if (onOrgPortal && _orgToken) {
+    clearOrgSession();
+    window.dispatchEvent(new CustomEvent('crm:unauthorized', { detail: { scope: 'org', message: '登录已过期，请重新登录' } }));
+    return;
+  }
+  _sessionToken = '';
+  localStorage.removeItem('crm_token');
+  clearSalaryToken();
+  _userRole = '';
+  window.dispatchEvent(new CustomEvent('crm:unauthorized', { detail: { scope: 'admin', message: '登录已过期，请重新登录' } }));
+}
+
 // 通用请求函数
 export async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
@@ -130,6 +148,15 @@ export async function request(endpoint, options = {}) {
 
   let data = null;
   try { data = await response.json(); } catch { /* 非 JSON 响应按空处理 */ }
+  if (response.status === 401 && !AUTH_401_EXEMPT.some((p) => endpoint.startsWith(p))) {
+    // 残留的机构 token 会覆盖管理员 Authorization：非机构端页面先清机构会话、用管理员 token 重试一次
+    if (_orgToken && _sessionToken && !window.location.pathname.startsWith('/portal') && !options._retriedAfterOrgClear) {
+      clearOrgSession();
+      const { headers: _drop, ...rest } = options;
+      return request(endpoint, { ...rest, _retriedAfterOrgClear: true });
+    }
+    notifyUnauthorized();
+  }
   if (!response.ok) {
     const details = data?.error?.details ? `: ${data.error.details.map(d => `${d.field}: ${d.message}`).join(', ')}` : '';
     const err = new Error(((data?.error?.message || data?.message) || `HTTP ${response.status}`) + details);
@@ -150,7 +177,7 @@ export async function request(endpoint, options = {}) {
 
 // 分页拉全：page_size 拉大 + 按 pagination 元数据循环翻页，避免后端默认 20 条静默截断
 // pick(result) 取本页数组；无分页元数据且本页未满 page_size 时单页返回
-async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?.data || r.data || []) {
+export async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?.data || r.data || []) {
   const pageSize = Number(params.page_size) || 500;
   const all = [];
   let page = 1;
@@ -180,11 +207,8 @@ async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?.data |
 // ============================================
 export const studentOps = {
   getAll: async (params = {}) => {
-    const fullParams = { page_size: 1000, ...params };
-    const query = new URLSearchParams(fullParams).toString();
-    const endpoint = `/students?${query}`;
-    const result = await request(endpoint);
-    return result.data?.data || result.data || [];
+    const { rows } = await fetchAllPages('/students', { page_size: 1000, ...params });
+    return rows;
   },
   getById: async (id) => {
     const result = await request(`/students/${id}`);
@@ -218,9 +242,8 @@ export const studentOps = {
   search: async (searchTerm, status = '') => {
     const params = { search: searchTerm };
     if (status) params.status = status;
-    const query = new URLSearchParams(params).toString();
-    const result = await request(`/students?${query}`);
-    return result.data?.data || [];
+    const { rows } = await fetchAllPages('/students', params);
+    return rows;
   },
   // 增加学生课时
   addHours: async (studentId, hours) => {
@@ -286,10 +309,8 @@ export const packageOps = {
 // ============================================
 export const classOps = {
   getByStudent: async (studentId, params = {}) => {
-    const queryParams = { page_size: 1000, ...params, student_id: studentId };
-    const query = new URLSearchParams(queryParams).toString();
-    const result = await request(`/classes?${query}`);
-    return result.data?.data || result.data || [];
+    const { rows } = await fetchAllPages('/classes', { page_size: 1000, ...params, student_id: studentId });
+    return rows;
   },
   getAll: async (params = {}) => {
     const { rows } = await fetchAllPages('/classes', { page_size: 1000, ...params });
@@ -329,9 +350,9 @@ export const classOps = {
 // ============================================
 export const paymentOps = {
   getByStudent: async (studentId) => {
-    // 使用正确的路由: /payments/student/:student_id
-    const result = await request(`/payments/student/${studentId}`);
-    return result.data?.data || result.data || [];
+    // 使用正确的路由: /payments/student/:student_id（分页拉全，防默认 20 条截断）
+    const { rows } = await fetchAllPages(`/payments/student/${studentId}`, {});
+    return rows;
   },
   getAll: async (params = {}) => {
     const { rows } = await fetchAllPages('/payments', params);
@@ -356,10 +377,8 @@ export const paymentOps = {
 // ============================================
 export const hourChangeOps = {
   getByStudent: async (studentId, params = {}) => {
-    const queryParams = { page_size: 100, ...params };
-    const query = new URLSearchParams(queryParams).toString();
-    const result = await request(`/hour-changes/student/${studentId}?${query}`);
-    return result.data?.data || result.data || [];
+    const { rows } = await fetchAllPages(`/hour-changes/student/${studentId}`, params);
+    return rows;
   },
 };
 
@@ -676,9 +695,16 @@ export function saveData(data) {
 // 潜在客户/全渠道预约线索 (Leads)
 // ============================================
 export const leadOps = {
-  async getAll(limit = 50, offset = 0) {
-    const res = await request(`/leads?limit=${limit}&offset=${offset}`);
-    return res?.data || [];
+  async getAll() {
+    const pageSize = 500;
+    const all = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const res = await request(`/leads?limit=${pageSize}&offset=${offset}`);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      all.push(...rows);
+      if (rows.length < pageSize) break;
+    }
+    return all;
   },
   async create(data) {
     return request('/leads', {

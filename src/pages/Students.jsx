@@ -7,11 +7,14 @@ import { setSelectedOrg, organizationOps, getSelectedOrg, getUserRole } from '..
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import ListState from '../components/ListState';
+import { showToast } from '../components/toast';
 
 export default function Students() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const [selectedOrg, setSelectedOrgState] = useState('');
@@ -68,14 +71,18 @@ export default function Students() {
   const loadStudents = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const params = {};
       if (searchTerm) params.search = searchTerm;
       if (statusFilter !== 'all') params.status = statusFilter;
       if (selectedOrg) params.org_id = selectedOrg;
-      const result = await studentOps.getPaginated(1, 100, params);
-      setStudents(Array.isArray(result) ? result : (result?.data || []));
+      // 分页拉全（原 getPaginated(1,100) 超 100 名静默截断）
+      const result = await studentOps.getAll(params);
+      setStudents(Array.isArray(result) ? result : []);
     } catch (error) {
       console.error('加载学生失败:', error);
+      setStudents([]);
+      setLoadError(error.message || '加载学生失败');
     } finally {
       setLoading(false);
     }
@@ -114,7 +121,7 @@ export default function Students() {
       loadStudents();
     } catch (error) {
       console.error('保存学生失败:', error);
-      alert('保存失败: ' + error.message);
+      showToast('保存失败: ' + error.message, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -141,7 +148,7 @@ export default function Students() {
   const handleDelete = async (id) => {
     const pwd = window.prompt('【高危操作】删除学生将导致所有关联记录消失！\n请输入授权密码 "DELETE" 确认删除：');
     if (pwd !== 'DELETE') {
-      if (pwd !== null) alert('密码错误，取消删除。');
+      if (pwd !== null) showToast('密码错误，取消删除。', 'error');
       return;
     }
     try {
@@ -149,7 +156,7 @@ export default function Students() {
       loadStudents();
     } catch (error) {
       console.error('删除学生失败:', error);
-      alert('删除失败: ' + error.message);
+      showToast('删除失败: ' + error.message, 'error');
     }
   };
 
@@ -219,7 +226,9 @@ export default function Students() {
       </div>
 
       <Card className="overflow-hidden">
-        {loading ? (
+        <ListState loading={loading} error={loadError} empty={filteredStudents.length === 0}
+          emptyText={searchTerm ? '未找到匹配的学生' : '暂无学生数据'} onRetry={loadStudents}
+          skeleton={(
           <div className="p-8 space-y-4">
             {[...Array(5)].map((_, i) => (
               <div key={i} className="animate-pulse flex items-center space-x-4">
@@ -231,7 +240,7 @@ export default function Students() {
               </div>
             ))}
           </div>
-        ) : (
+          )}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm sm:text-base whitespace-nowrap">
               <thead className="bg-gray-50 border-b border-gray-100">
@@ -245,8 +254,7 @@ export default function Students() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filteredStudents.length > 0 ? (
-                  filteredStudents.map((student) => {
+                {filteredStudents.map((student) => {
                     const remaining = getStudentRemaining(student);
                     return (
                       <tr key={student.id} className="hover:bg-gray-50/50 transition-colors">
@@ -321,21 +329,11 @@ export default function Students() {
                         </td>
                       </tr>
                     );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
-                      <div className="flex flex-col items-center justify-center">
-                        <User size={48} className="mb-4 text-gray-300" aria-hidden="true" />
-                        <p>{searchTerm ? '未找到匹配的学生' : '暂无学生数据'}</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
+                  })}
               </tbody>
             </table>
           </div>
-        )}
+        </ListState>
       </Card>
 
       {/* 弹窗部分可稍后进一步封装 Modal 组件，此处先优化基础样式 */}

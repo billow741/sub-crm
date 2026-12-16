@@ -5,22 +5,28 @@ import { leadOps } from '../store';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import ListState from '../components/ListState';
+import { showToast } from '../components/toast';
 
 export default function Leads() {
   const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [copiedId, setCopiedId] = useState(null);
 
   const fetchLeads = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const data = await leadOps.getAll(100);
+      const data = await leadOps.getAll();
       setLeads(data || []);
     } catch (err) {
       console.error('获取线索失败:', err);
+      setLeads([]);
+      setLoadError(err.message || '获取线索失败');
     } finally {
       setLoading(false);
     }
@@ -81,7 +87,7 @@ export default function Leads() {
       await leadOps.delete(lead.id);
       setLeads(prev => prev.filter(l => l.id !== lead.id));
     } catch {
-      alert('删除失败，请稍后重试');
+      showToast('删除失败，请稍后重试', 'error');
     }
   };
 
@@ -93,7 +99,7 @@ export default function Leads() {
       await leadOps.clear();
       fetchLeads();
     } catch {
-      alert('清除失败，请稍后重试');
+      showToast('清除失败，请稍后重试', 'error');
     }
   };
 
@@ -215,16 +221,8 @@ export default function Leads() {
       {/* 线索列表展示 */}
       <Card>
         <CardContent className="p-0">
-          {loading ? (
-            <div className="p-12 text-center text-gray-400">
-              <RefreshCw size={24} className="animate-spin mx-auto mb-2" />
-              正在加载最新线索...
-            </div>
-          ) : filteredLeads.length === 0 ? (
-            <div className="p-12 text-center text-gray-400">
-              暂无匹配的预约申请记录
-            </div>
-          ) : (
+          <ListState loading={loading} error={loadError} empty={filteredLeads.length === 0}
+            emptyText="暂无匹配的预约申请记录" loadingText="正在加载最新线索..." onRetry={fetchLeads}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
@@ -344,7 +342,7 @@ export default function Leads() {
                 </tbody>
               </table>
             </div>
-          )}
+          </ListState>
         </CardContent>
       </Card>
     </div>

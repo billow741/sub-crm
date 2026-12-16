@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react';
 import { Package, Plus, CheckCircle, Eye, DollarSign, X } from 'lucide-react';
-import { request, organizationOps } from '../store/api';
+import { request, organizationOps, fetchAllPages } from '../store/api';
+import ListState from '../components/ListState';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { showToast } from '../components/toast';
 
 export default function OrgPackages() {
   const [packages, setPackages] = useState([]);
   const [orgs, setOrgs] = useState([]);
   const [filterOrg, setFilterOrg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showPayModal, setShowPayModal] = useState(null);
   const [showAllocModal, setShowAllocModal] = useState(null);
@@ -28,13 +31,15 @@ export default function OrgPackages() {
 
   const loadPackages = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const params = new URLSearchParams();
-      if (filterOrg) params.set('org_id', filterOrg);
-      const res = await request(`/org-packages?${params.toString()}`);
-      setPackages(res.data?.data || []);
+      // 分页拉全（原无 page_size，后端默认 20 条静默截断）
+      const { rows } = await fetchAllPages('/org-packages', filterOrg ? { org_id: filterOrg } : {});
+      setPackages(rows);
     } catch (e) {
       console.error('加载课时包失败:', e);
+      setPackages([]);
+      setLoadError(e.message || '加载课时包失败');
     } finally {
       setLoading(false);
     }
@@ -51,12 +56,12 @@ export default function OrgPackages() {
           notes: createForm.notes,
         },
       });
-      alert('✅ 课时包已创建');
+      showToast('✅ 课时包已创建', 'success');
       setShowCreateModal(false);
       setCreateForm({ org_id: '', total_hours: '', unit_price_cny: '80', notes: '' });
       loadPackages();
     } catch (e) {
-      alert('创建失败: ' + e.message);
+      showToast('创建失败: ' + e.message, 'error');
     }
   };
 
@@ -69,12 +74,12 @@ export default function OrgPackages() {
           payment_ref: payForm.payment_ref,
         },
       });
-      alert('✅ 收款已记录');
+      showToast('✅ 收款已记录', 'success');
       setShowPayModal(null);
       setPayForm({ paid_amount_cny: '', payment_ref: '' });
       loadPackages();
     } catch (e) {
-      alert('收款失败: ' + e.message);
+      showToast('收款失败: ' + e.message, 'error');
     }
   };
 
@@ -83,7 +88,7 @@ export default function OrgPackages() {
       const res = await request(`/org-packages/${id}`);
       setShowAllocModal(res.data);
     } catch (e) {
-      alert('加载失败: ' + e.message);
+      showToast('加载失败: ' + e.message, 'error');
     }
   };
 
@@ -164,6 +169,8 @@ export default function OrgPackages() {
         </div>
 
         {/* 表格 */}
+        <ListState loading={loading} error={loadError} empty={packages.length === 0}
+          emptyText="暂无课时包数据" onRetry={loadPackages}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-white border-b border-gray-100 text-gray-500 font-medium">
@@ -180,16 +187,7 @@ export default function OrgPackages() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr><td colSpan="9" className="text-center py-12 text-gray-400">
-                  <div className="flex justify-center items-center">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-600 mr-2"></div>
-                    加载中...
-                  </div>
-                </td></tr>
-              ) : packages.length === 0 ? (
-                <tr><td colSpan="9" className="text-center py-12 text-gray-400">暂无课时包数据</td></tr>
-              ) : packages.map(p => (
+              {packages.map(p => (
                 <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
                   <td className="px-5 py-3 font-medium text-gray-900">{p.org_name}</td>
                   <td className="px-5 py-3 text-center">{p.total_hours}</td>
@@ -218,6 +216,7 @@ export default function OrgPackages() {
             </tbody>
           </table>
         </div>
+        </ListState>
       </Card>
 
       {/* 创建课时包 Modal */}

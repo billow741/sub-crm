@@ -18,6 +18,7 @@ import { commsOps, teacherOps } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import ListState from '../components/ListState';
 
 // 格式化时间为北京/马尼拉时间 (GMT+8)
 function formatTime(dateStr) {
@@ -47,6 +48,7 @@ export default function Comms() {
   const [conversations, setConversations] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [sidebarTab, setSidebarTab] = useState('queue'); // 'queue' | 'all'
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedConversationId, setSelectedConversationId] = useState(null);
@@ -91,6 +93,7 @@ export default function Comms() {
   // 加载待办队列与全部会话列表
   const fetchAllData = useCallback(async (keepSelected = true) => {
     setLoadingData(true);
+    setLoadError('');
     setErrorMessage('');
     try {
       const [queueData, convsData] = await Promise.all([
@@ -129,7 +132,7 @@ export default function Comms() {
       });
     } catch (err) {
       console.error('获取家校沟通数据失败:', err);
-      setErrorMessage(err.message || '获取家校沟通数据失败');
+      setLoadError(err.message || '获取家校沟通数据失败');
     } finally {
       setLoadingData(false);
     }
@@ -589,14 +592,9 @@ export default function Comms() {
           </div>
 
           {/* 列表渲染 */}
-          {loadingData && queue.length === 0 && conversations.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center text-gray-400">
-                <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-primary-500" />
-                <p className="text-sm">正在加载会话数据...</p>
-              </CardContent>
-            </Card>
-          ) : sidebarTab === 'queue' ? (
+          <ListState loading={loadingData && queue.length === 0 && conversations.length === 0}
+            error={loadError} loadingText="正在加载会话数据..." onRetry={() => fetchAllData(true)}>
+          {sidebarTab === 'queue' ? (
             // ── 待办队列视图 ──
             filteredGroupedQueue.length === 0 ? (
               <Card>
@@ -750,6 +748,7 @@ export default function Comms() {
               </div>
             )
           )}
+          </ListState>
         </div>
 
         {/* 右侧详情：会话 Thread 与分流操作 */}
