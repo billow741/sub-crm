@@ -958,7 +958,7 @@ window.copyText=async function(text,btn){
       </h3>
       <span class="text-[10px] text-purple-700 bg-purple-100/90 font-bold px-2 py-0.5 rounded-full">For Milestone Radar</span>
     </div>
-    <div class="text-[11px] text-gray-500 mb-2.5">Rate today (1 = needs support · 5 = confident). Parents see this in the milestone report.</div>
+    <div class="text-[11px] text-gray-500 mb-2.5">Tap the stars to rate today (1 = needs support · 5 = confident). All five ratings are required. Parents see this in the milestone report.</div>
     <div class="space-y-2">
       <!-- Phonics -->
       <div class="bg-white p-2 px-3 rounded-lg border border-purple-100 flex items-center justify-between shadow-2xs">
@@ -968,12 +968,12 @@ window.copyText=async function(text,btn){
           <span class="fb-star-anchor text-[11px] text-gray-600">1 = needs support · 5 = confident</span>
         </div>
         <div class="fb-star-rating" id="fb-star-phonics">
-          <input type="hidden" id="fb-score-phonics" value="5">
-          <span class="star active" data-val="1">★</span>
-          <span class="star active" data-val="2">★</span>
-          <span class="star active" data-val="3">★</span>
-          <span class="star active" data-val="4">★</span>
-          <span class="star active" data-val="5">★</span>
+          <input type="hidden" id="fb-score-phonics" value="0">
+          <span class="star" data-val="1">★</span>
+          <span class="star" data-val="2">★</span>
+          <span class="star" data-val="3">★</span>
+          <span class="star" data-val="4">★</span>
+          <span class="star" data-val="5">★</span>
         </div>
       </div>
       <!-- Vocab -->
@@ -984,12 +984,12 @@ window.copyText=async function(text,btn){
           <span class="fb-star-anchor text-[11px] text-gray-600">1 = needs support · 5 = confident</span>
         </div>
         <div class="fb-star-rating" id="fb-star-vocab">
-          <input type="hidden" id="fb-score-vocab" value="5">
-          <span class="star active" data-val="1">★</span>
-          <span class="star active" data-val="2">★</span>
-          <span class="star active" data-val="3">★</span>
-          <span class="star active" data-val="4">★</span>
-          <span class="star active" data-val="5">★</span>
+          <input type="hidden" id="fb-score-vocab" value="0">
+          <span class="star" data-val="1">★</span>
+          <span class="star" data-val="2">★</span>
+          <span class="star" data-val="3">★</span>
+          <span class="star" data-val="4">★</span>
+          <span class="star" data-val="5">★</span>
         </div>
       </div>
       <!-- Speaking -->
@@ -1000,11 +1000,11 @@ window.copyText=async function(text,btn){
           <span class="fb-star-anchor text-[11px] text-gray-600">1 = needs support · 5 = confident</span>
         </div>
         <div class="fb-star-rating" id="fb-star-speaking">
-          <input type="hidden" id="fb-score-speaking" value="4">
-          <span class="star active" data-val="1">★</span>
-          <span class="star active" data-val="2">★</span>
-          <span class="star active" data-val="3">★</span>
-          <span class="star active" data-val="4">★</span>
+          <input type="hidden" id="fb-score-speaking" value="0">
+          <span class="star" data-val="1">★</span>
+          <span class="star" data-val="2">★</span>
+          <span class="star" data-val="3">★</span>
+          <span class="star" data-val="4">★</span>
           <span class="star" data-val="5">★</span>
         </div>
       </div>
@@ -1016,12 +1016,12 @@ window.copyText=async function(text,btn){
           <span class="fb-star-anchor text-[11px] text-gray-600">1 = needs support · 5 = confident</span>
         </div>
         <div class="fb-star-rating" id="fb-star-listening">
-          <input type="hidden" id="fb-score-listening" value="5">
-          <span class="star active" data-val="1">★</span>
-          <span class="star active" data-val="2">★</span>
-          <span class="star active" data-val="3">★</span>
-          <span class="star active" data-val="4">★</span>
-          <span class="star active" data-val="5">★</span>
+          <input type="hidden" id="fb-score-listening" value="0">
+          <span class="star" data-val="1">★</span>
+          <span class="star" data-val="2">★</span>
+          <span class="star" data-val="3">★</span>
+          <span class="star" data-val="4">★</span>
+          <span class="star" data-val="5">★</span>
         </div>
       </div>
       <!-- Engagement -->
@@ -1032,12 +1032,12 @@ window.copyText=async function(text,btn){
           <span class="fb-star-anchor text-[11px] text-gray-600">1 = needs support · 5 = confident</span>
         </div>
         <div class="fb-star-rating" id="fb-star-engagement">
-          <input type="hidden" id="fb-score-engagement" value="5">
-          <span class="star active" data-val="1">★</span>
-          <span class="star active" data-val="2">★</span>
-          <span class="star active" data-val="3">★</span>
-          <span class="star active" data-val="4">★</span>
-          <span class="star active" data-val="5">★</span>
+          <input type="hidden" id="fb-score-engagement" value="0">
+          <span class="star" data-val="1">★</span>
+          <span class="star" data-val="2">★</span>
+          <span class="star" data-val="3">★</span>
+          <span class="star" data-val="4">★</span>
+          <span class="star" data-val="5">★</span>
         </div>
       </div>
     </div>
@@ -3785,14 +3785,16 @@ document.addEventListener('click', function(e) {
   });
   var hidden = rating.querySelector('input[type="hidden"]');
   if (hidden) hidden.value = selectedVal;
+  rating.classList.remove('field-invalid'); rating.removeAttribute('aria-invalid');
   if (window.enhanceStars) window.enhanceStars(rating.parentElement || document);
 });
 
 function setFbStar(id, val) {
   var container = document.getElementById(id);
   if (!container) return;
-  var score = (val !== undefined && val !== null && val !== '') ? parseInt(val, 10) : 5;
-  if (isNaN(score) || score < 1) score = 5;
+  var score = (val !== undefined && val !== null && val !== '') ? parseInt(val, 10) : 0;
+  if (isNaN(score) || score < 0) score = 0;
+  if (score > 5) score = 5;
   var stars = container.querySelectorAll('.star');
   stars.forEach(function(s) {
     if (parseInt(s.getAttribute('data-val'), 10) <= score) s.classList.add('active');
@@ -3847,11 +3849,11 @@ function openFeedback(cls) {
   document.getElementById('fb-recording').value = cls.fb_recording || '';
 
   // 5-Dimension Competency Ratings (1-5 stars)
-  setFbStar('fb-star-phonics', cls.fb_score_phonics !== undefined && cls.fb_score_phonics !== null ? cls.fb_score_phonics : 5);
-  setFbStar('fb-star-vocab', cls.fb_score_vocab !== undefined && cls.fb_score_vocab !== null ? cls.fb_score_vocab : 5);
-  setFbStar('fb-star-speaking', cls.fb_score_speaking !== undefined && cls.fb_score_speaking !== null ? cls.fb_score_speaking : 4);
-  setFbStar('fb-star-listening', cls.fb_score_listening !== undefined && cls.fb_score_listening !== null ? cls.fb_score_listening : 5);
-  setFbStar('fb-star-engagement', cls.fb_score_engagement !== undefined && cls.fb_score_engagement !== null ? cls.fb_score_engagement : 5);
+  setFbStar('fb-star-phonics', cls.fb_score_phonics !== undefined && cls.fb_score_phonics !== null ? cls.fb_score_phonics : 0);
+  setFbStar('fb-star-vocab', cls.fb_score_vocab !== undefined && cls.fb_score_vocab !== null ? cls.fb_score_vocab : 0);
+  setFbStar('fb-star-speaking', cls.fb_score_speaking !== undefined && cls.fb_score_speaking !== null ? cls.fb_score_speaking : 0);
+  setFbStar('fb-star-listening', cls.fb_score_listening !== undefined && cls.fb_score_listening !== null ? cls.fb_score_listening : 0);
+  setFbStar('fb-star-engagement', cls.fb_score_engagement !== undefined && cls.fb_score_engagement !== null ? cls.fb_score_engagement : 0);
 
   // Textbook pages (textbook + unit + page range)
   updateTextbookCustomDisplay(cls.textbook_code || '');
@@ -4213,6 +4215,9 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
     var __missing = [];
     if (!__msg) __missing.push("Teacher's Feedback");
     if (!__learned) __missing.push('Vocabulary / Sentence Patterns / Grammar Focus (at least one)');
+    var __starDims = [['fb-star-phonics','fb-score-phonics','Phonics & Pronunciation'],['fb-star-vocab','fb-score-vocab','Vocabulary Retention'],['fb-star-speaking','fb-score-speaking','Spontaneous Speaking'],['fb-star-listening','fb-score-listening','Listening Comprehension'],['fb-star-engagement','fb-score-engagement','Classroom Engagement']];
+    var __unrated = __starDims.filter(function(d){ var v = parseInt(document.getElementById(d[1])?.value || '0', 10); return !(v >= 1 && v <= 5); });
+    if (__unrated.length) __missing.push('star ratings for: ' + __unrated.map(function(d){ return d[2]; }).join(', '));
     if (__missing.length) {
       var __m = 'Please fill in: ' + __missing.join(' and ') + ' — an empty feedback cannot complete the class.';
       if (__errBox) { __errBox.textContent = __m; __errBox.classList.remove('hidden'); }
@@ -4220,8 +4225,11 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
         var el = document.getElementById(id);
         if (el) { el.classList.remove('field-invalid'); el.removeAttribute('aria-invalid'); }
       });
-      var __first = document.getElementById(!__msg ? 'fb-message' : 'fb-vocab');
+      __starDims.forEach(function(d){ var r = document.getElementById(d[0]); if (r) { r.classList.remove('field-invalid'); r.removeAttribute('aria-invalid'); } });
+      __unrated.forEach(function(d){ var r = document.getElementById(d[0]); if (r) { r.classList.add('field-invalid'); r.setAttribute('aria-invalid', 'true'); } });
+      var __first = document.getElementById(!__msg ? 'fb-message' : (!__learned ? 'fb-vocab' : null));
       if (__first) { __first.classList.add('field-invalid'); __first.setAttribute('aria-invalid', 'true'); __first.focus(); }
+      else if (__unrated.length) { var __r0 = document.getElementById(__unrated[0][0]); var __s0 = __r0 && (__r0.querySelector('.star[tabindex="0"]') || __r0.querySelector('.star')); if (__s0) __s0.focus(); }
       return;
     }
   }
@@ -4264,11 +4272,11 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
     fb_homework: document.getElementById('fb-homework').value,
     fb_next_preview: document.getElementById('fb-next').value,
     // 5-Dimension Competency Scores (1-5 stars)
-    fb_score_phonics: parseInt(document.getElementById('fb-score-phonics')?.value || '5', 10),
-    fb_score_vocab: parseInt(document.getElementById('fb-score-vocab')?.value || '5', 10),
-    fb_score_speaking: parseInt(document.getElementById('fb-score-speaking')?.value || '4', 10),
-    fb_score_listening: parseInt(document.getElementById('fb-score-listening')?.value || '5', 10),
-    fb_score_engagement: parseInt(document.getElementById('fb-score-engagement')?.value || '5', 10),
+    fb_score_phonics: parseInt(document.getElementById('fb-score-phonics')?.value || '0', 10),
+    fb_score_vocab: parseInt(document.getElementById('fb-score-vocab')?.value || '0', 10),
+    fb_score_speaking: parseInt(document.getElementById('fb-score-speaking')?.value || '0', 10),
+    fb_score_listening: parseInt(document.getElementById('fb-score-listening')?.value || '0', 10),
+    fb_score_engagement: parseInt(document.getElementById('fb-score-engagement')?.value || '0', 10),
     next_textbook_code: (document.getElementById('fb-next-tb-code')?.value || document.getElementById('fb-textbook-code').value || '').trim() || null,
     next_unit_number: document.getElementById('fb-next-unit-num')?.value ? parseInt(document.getElementById('fb-next-unit-num').value, 10) : null,
     next_page_from: document.getElementById('fb-next-page-from')?.value ? parseInt(document.getElementById('fb-next-page-from').value, 10) : null,
