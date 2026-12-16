@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://api.sunnybridge.qzz.io; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="same-origin">
   <title>SunnyBridge 家长端 - 学生详情</title>
   <link rel="icon" type="image/png" href="icon-192-v3.png">
   <link rel="apple-touch-icon" href="icon-512-v3.png">
   <link rel="manifest" href="manifest.json?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <script src="assets/html2canvas.min.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1746,7 +1747,7 @@
     #notify-bell-btn { min-width: 44px; min-height: 44px; }
     .status-badge, .compact-badge, .report-tab-badge, .trial-badge { font-size: 12px !important; }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="assets/chart.umd.min.js"></script>
 <script>
 /* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
@@ -2463,6 +2464,22 @@ document.addEventListener('keydown', function(e) {
   }, { passive: true });
 })();
 
+// /auth/me 只请求一次（P1 性能）：多处共用缓存 Promise，形状同 apiGet 返回
+window.__mePromise = null;
+window.__getMe = function () {
+  if (!window.__mePromise) {
+    // 本函数在 API_BASE/apiGet 定义前就被身份 IIFE 调用，故自带 fetch（口径同 apiGet：401 跳登录）
+    window.__mePromise = fetch((window.API_BASE || 'https://api.sunnybridge.qzz.io/api/v1') + '/auth/me',
+      { headers: window.__authHeaders() }).then(async function (r) {
+        var j = null; try { j = await r.json(); } catch (e) {}
+        if (r.ok) return j;
+        if (r.status === 401 && typeof handleSessionExpired === 'function') handleSessionExpired();
+        var err = new Error((j && j.error && j.error.message) || '登录已失效，请重新登录');
+        err.status = r.status; throw err;
+      });
+  }
+  return window.__mePromise;
+};
 // ===== 家长身份（A方案：绑定码换 token，身份以服务端 /auth/me 为准）=====
 function getStudentId() {
   var params = new URLSearchParams(window.location.search);
@@ -2474,8 +2491,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
   try{var notice=sessionStorage.getItem('sb_bind_notice');
     if(notice){sessionStorage.removeItem('sb_bind_notice');
       var nb=document.getElementById('bind-notice');if(nb){nb.textContent=notice;nb.style.display='block';}}}catch(e){}
-  fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/me',{headers:window.__authHeaders()})
-  .then(function(r){return r.json();}).then(async function(d){var ids=((d.data||d).student_ids||[]).map(String);
+  window.__getMe().then(async function(d){var ids=((d.data||d).student_ids||[]).map(String);
     if(!ids.length){localStorage.removeItem('sb_student_id');return;} // 无学员：loadStudentData 显示引导卡
     var cur=new URLSearchParams(location.search).get('student_id')||localStorage.getItem('sb_student_id');
     if(!cur||ids.indexOf(String(cur))<0){cur=ids[0];localStorage.setItem('sb_student_id',cur);}
@@ -2716,7 +2732,7 @@ async function apiPost(endpoint, body) {
       var self = this; setTimeout(function () { self.textContent = '复制绑定码'; }, 2000);
     } catch (e) { input.select(); showError('自动复制失败，请长按绑定码手动复制。'); }
   };
-  apiGet('/auth/me').then(async function (d) {
+  window.__getMe().then(async function (d) {
     var ids = (d.data || d).student_ids || [];
     if (!ids.length) { document.getElementById('new-device-card').style.display = 'none'; return; }
     for (var i = 0; i < ids.length; i++) {
@@ -2742,7 +2758,7 @@ async function apiPost(endpoint, body) {
     var inFlight = false;
     async function submit() {
       if (inFlight) return;
-      var code = (input.value || '').trim();
+      var code = (input.value || '').trim().replace(/[\s\u3000]/g,'').replace(/[\uFF01-\uFF5E]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}); // 容错：去空格/全角转半角
       if (err) err.style.display = 'none';
       if (!code) { showErr('⚠️ 请先输入绑定码。'); input.focus(); return; }
       inFlight = true;
@@ -2847,7 +2863,7 @@ async function apiPost(endpoint, body) {
       this.disabled = false; this.textContent = '保存';
     }
   };
-  apiGet('/auth/me').then(function (d) {
+  window.__getMe().then(function (d) {
     var me = d.data || d;
     if (me.role !== 'parent') { card.style.display = 'none'; return; }
     state.hasPassword = !!me.has_password;
@@ -2855,6 +2871,62 @@ async function apiPost(endpoint, body) {
     state.username = me.username || '';
     render();
   }).catch(function () { card.style.display = 'none'; });
+})();
+
+// ===== 信息架构（P1）：课表上移首屏；新设备/账号卡默认折叠为一行入口 =====
+(function () {
+  var grid = document.getElementById('portal-grid');
+  var nd = document.getElementById('new-device-card');
+  if (grid && nd && nd.parentNode) nd.parentNode.insertBefore(grid, nd); // 近期课表紧跟档案卡
+  function collapse(cardId, label) {
+    var card = document.getElementById(cardId);
+    if (!card) return null;
+    var head = card.querySelector('.compact-card__head');
+    if (!head) return null;
+    var body = document.createElement('div');
+    body.className = 'sb-collapse-body';
+    body.style.display = 'none';
+    while (head.nextSibling) body.appendChild(head.nextSibling);
+    card.appendChild(body);
+    var status = document.createElement('span');
+    status.className = 'sb-collapse-status';
+    status.style.cssText = 'font-size:12px;color:#64748B;margin-left:8px;';
+    head.appendChild(status);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.style.cssText = 'margin-left:auto;padding:6px 12px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;';
+    btn.textContent = '展开 ▼';
+    head.style.display = 'flex'; head.style.alignItems = 'center';
+    head.appendChild(btn);
+    function setOpen(open) {
+      body.style.display = open ? 'block' : 'none';
+      btn.textContent = open ? '收起 ▲' : '展开 ▼';
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    btn.onclick = function () { setOpen(body.style.display === 'none'); };
+    return { card: card, body: body, status: status, setOpen: setOpen };
+  }
+  var ndC = collapse('new-device-card');
+  var credC = collapse('credentials-card');
+  if (window.__getMe) window.__getMe().then(function (d) {
+    var me = (d && d.data) ? d.data : d;
+    if (!me || me.role !== 'parent') return;
+    if (credC) {
+      if (me.has_password && me.username_custom) {
+        credC.status.textContent = '已设置（' + (me.username || '') + '）'; // 已设收起为状态行
+      } else {
+        credC.status.textContent = '未设置';
+        // 首次未设账号：引导展开一次，之后默认折叠
+        try {
+          if (!localStorage.getItem('sb_cred_guide_shown')) {
+            localStorage.setItem('sb_cred_guide_shown', '1');
+            credC.setOpen(true);
+          }
+        } catch (e) { credC.setOpen(true); }
+      }
+    }
+  }).catch(function () {});
 })();
 
 // ===== 主流程 =====
@@ -2865,7 +2937,7 @@ async function loadStudentData() {
   if (window.__crmToken && window.__crmToken()) {
     // 以服务端绑定列表为准：无学员显示引导卡（账号密码仍可登录），所选已解绑则切到剩余第一个
     try {
-      var me = await apiGet('/auth/me');
+      var me = await window.__getMe();
       var boundIds = ((me && me.data) ? me.data : me).student_ids || [];
       boundIds = boundIds.map(String);
       if (!boundIds.length) {
@@ -3843,7 +3915,7 @@ async function loadCommunication(isSilent) {
   }
 
   try {
-    var res = await apiGet('/communication/conversation?student_id=' + encodeURIComponent(studentId) + '&token=' + encodeURIComponent(token));
+    var res = await apiGet('/communication/conversation?student_id=' + encodeURIComponent(studentId));
     var messages = [];
     if (res && res.data && res.data.messages) {
       messages = res.data.messages;
@@ -3889,7 +3961,6 @@ async function sendCommsMessage() {
   try {
     var res = await apiPost('/communication/message', {
       student_id: parseInt(studentId, 10),
-      token: token,
       content_zh: content
     });
 
@@ -4466,12 +4537,7 @@ function spFormatPatternPills(patternStr) {
 // Load html2canvas with local + multiple CDN fallback
 function spLoadH2c() {
   if (typeof window.html2canvas !== 'undefined') return Promise.resolve();
-  var sources = [
-    'assets/html2canvas.min.js',
-    'https://npm.elemecdn.com/html2canvas@1.4.1/dist/html2canvas.min.js',
-    'https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-    'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'
-  ];
+  var sources = ['assets/html2canvas.min.js']; // 本地托管，CSP 不放行第三方脚本
   return new Promise(function(resolve) {
     var idx = 0;
     function tryNext() {

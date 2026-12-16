@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://api.sunnybridge.qzz.io; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="same-origin">
   <title>SunnyBridge 家长端</title>
   <link rel="icon" type="image/webp" href="sunblogo.webp">
   <link rel="apple-touch-icon" href="sunblogo.png">
@@ -690,7 +692,7 @@ async function loginWithPassword() {
 var __bindInFlight = false;
 async function checkPassword() {
     if (__bindInFlight) return; // 防双击/连按 Enter 烧一次性绑定码
-    var code = document.getElementById('password-input').value.trim();
+    var code = document.getElementById('password-input').value.trim().replace(/[\s\u3000]/g,'').replace(/[\uFF01-\uFF5E]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}); // 容错：去空格/全角转半角
     var err = document.getElementById('password-error');
     err.style.display = 'none';
     if (!code) {
