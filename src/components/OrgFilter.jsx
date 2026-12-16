@@ -32,7 +32,7 @@ export default function OrgFilter({ selectedOrg, onChange, className = '' }) {
 
   // 机构端或非超管角色：直接隐藏
   const role = getUserRole();
-  if (role !== 'super_admin') return null;
+  if (role !== 'admin' && role !== 'super_admin') return null;
   if (loading) return null;
   if (orgs.length <= 1) return null; // 只有一个机构时不需要筛选
 
