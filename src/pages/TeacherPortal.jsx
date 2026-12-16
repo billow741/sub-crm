@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Clock, User, BookOpen, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2 } from 'lucide-react';
+import { Clock, User, BookOpen, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2, ChevronLeft, ChevronRight, Copy, AlertTriangle, Link2 } from 'lucide-react';
 import { teacherOps, classOps, packageOps, API_BASE_URL } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -27,10 +27,49 @@ const PRACTICE_TEMPLATES = [
   '预习下一课生词，查出发音和意思',
 ];
 
+
+const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const shiftDate = (dateStr, days) => { const [y,m,dd]=dateStr.split('-').map(Number); const d=new Date(y,m-1,dd+days); return localDateStr(d); };
+const weekdayLabel = (dateStr) => { const [y,m,dd]=dateStr.split('-').map(Number); return '周'+'日一二三四五六'[new Date(y,m-1,dd).getDay()]; };
+const hasFeedback = (cls) => !!(cls.fb_teacher_message && String(cls.fb_teacher_message).trim());
+const extractUrl = (text) => { const m=String(text||'').match(/https?:\/\/[^\s]+/); return m?m[0]:''; };
+const classEnded = (cls) => {
+  if (cls.status === 'completed') return true;
+  if (!cls.date) return false;
+  const end = cls.end_time ? `${cls.date}T${String(cls.end_time).substring(0,5)}:00` : `${cls.date}T23:59:59`;
+  return new Date(end).getTime() < Date.now();
+};
+// 反馈状态: done 已反馈 / pending 待反馈(已下课未填) / upcoming 未开始 / other 取消缺席
+const feedbackState = (cls) => {
+  if (hasFeedback(cls)) return 'done';
+  if (cls.status === 'cancelled' || cls.status === 'absent') return 'other';
+  if (classEnded(cls)) return 'pending';
+  return 'upcoming';
+};
+const durationLabel = (cls) => {
+  if (cls.duration) return `${cls.duration} 分钟`;
+  if (cls.start_time && cls.end_time) {
+    const [sh,sm]=String(cls.start_time).substring(0,5).split(':').map(Number);
+    const [eh,em]=String(cls.end_time).substring(0,5).split(':').map(Number);
+    const mins=(eh*60+em)-(sh*60+sm);
+    if (mins>0) return `${mins} 分钟`;
+  }
+  return '';
+};
+function FeedbackBadge({ cls }) {
+  const st = feedbackState(cls);
+  if (st==='done') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 whitespace-nowrap"><CheckCircle className="w-3.5 h-3.5" />已反馈</span>;
+  if (st==='pending') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700 whitespace-nowrap"><AlertTriangle className="w-3.5 h-3.5" />待反馈</span>;
+  if (st==='other') return <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]||cls.status}</Badge>;
+  return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 whitespace-nowrap">未开始</span>;
+}
+
 export default function TeacherPortal() {
   const { teacherId } = useParams();
   const [teacher, setTeacher] = useState(null);
-  const [todayClasses, setTodayClasses] = useState([]);
+  const [allTeacherClasses, setAllTeacherClasses] = useState([]);
+  const [selectedDate, setSelectedDate] = useState(() => localDateStr());
+  const [copiedId, setCopiedId] = useState(null);
   const [upcomingClasses, setUpcomingClasses] = useState([]);
   const [pastClasses, setPastClasses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,18 +133,13 @@ export default function TeacherPortal() {
 
       const allClasses = await classOps.getAll();
       const teacherClasses = allClasses.filter(c => c.teacher_id === parseInt(teacherId));
+      setAllTeacherClasses(teacherClasses);
 
-      const today = new Date().toISOString().split('T')[0];
-
-      const todayCls = teacherClasses.filter(c => c.date === today && c.status === 'scheduled');
+      const today = localDateStr();
       const upcoming = teacherClasses.filter(c => c.date > today && c.status === 'scheduled');
-      const past = teacherClasses.filter(c => c.date < today || c.status !== 'scheduled');
-
-      todayCls.sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
-      upcoming.sort((a, b) => a.date.localeCompare(b.date));
-      past.sort((a, b) => b.date.localeCompare(a.date));
-
-      setTodayClasses(todayCls);
+      const past = teacherClasses.filter(c => c.date < today);
+      upcoming.sort((a, b) => (a.date+(a.start_time||'')).localeCompare(b.date+(b.start_time||'')));
+      past.sort((a, b) => (b.date+(b.start_time||'')).localeCompare(a.date+(a.start_time||'')));
       setUpcomingClasses(upcoming.slice(0, 10));
       setPastClasses(past.slice(0, 20));
     } catch (err) {
@@ -184,6 +218,25 @@ export default function TeacherPortal() {
   const removeVocab = (i) => setVocabList(vocabList.filter((_, idx) => idx !== i));
   const updateVocab = (i, field, val) => setVocabList(vocabList.map((v, idx) => idx === i ? { ...v, [field]: val } : v));
 
+
+  const todayStr = localDateStr();
+  const dayClasses = allTeacherClasses.filter(c => c.date === selectedDate)
+    .sort((a,b)=>(a.start_time||'').localeCompare(b.start_time||''));
+  const summary = {
+    total: dayClasses.length,
+    done: dayClasses.filter(c=>feedbackState(c)==='done').length,
+    pending: dayClasses.filter(c=>feedbackState(c)==='pending').length,
+    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!extractUrl(c.class_link)).length,
+  };
+  const copyLink = async (cls) => {
+    const url = extractUrl(cls.class_link);
+    if (!url) return;
+    try { await navigator.clipboard.writeText(url); } catch {
+      const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    setCopiedId(cls.id); setTimeout(()=>setCopiedId(null), 1500);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-8">
@@ -219,12 +272,16 @@ export default function TeacherPortal() {
               <div>
                 <h1 className="text-xl font-bold text-gray-900">{teacher.name} 的教师门户</h1>
                 <p className="text-sm text-gray-500 font-medium">
-                  {teacher.subjects?.length > 0 ? `可授科目：${teacher.subjects.join(', ')}` : '未设置授课科目'}
+                  {teacher.subjects?.length > 0 ? `可授科目：${teacher.subjects.join(', ')} · ` : ''}每日教学情况 · 上课链接与反馈完成状态一目了然
                 </p>
               </div>
             </div>
-            <div className="text-sm font-medium text-gray-500 bg-gray-50 px-4 py-2 rounded-lg">
-              {new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
+            <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2 py-1.5 shadow-sm">
+              <button type="button" aria-label="前一天" onClick={()=>setSelectedDate(shiftDate(selectedDate,-1))} className="p-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100"><ChevronLeft className="w-4 h-4" /></button>
+              <input type="date" aria-label="选择日期" value={selectedDate} onChange={e=>e.target.value&&setSelectedDate(e.target.value)} className="text-sm font-semibold text-gray-800 outline-none" />
+              <span className="text-sm text-gray-500">{weekdayLabel(selectedDate)}</span>
+              <button type="button" aria-label="后一天" onClick={()=>setSelectedDate(shiftDate(selectedDate,1))} className="p-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100"><ChevronRight className="w-4 h-4" /></button>
+              <button type="button" onClick={()=>setSelectedDate(todayStr)} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">回到今天</button>
             </div>
           </div>
         </div>
@@ -232,74 +289,54 @@ export default function TeacherPortal() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <section>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="p-1.5 bg-primary-100 rounded-lg">
-              <Calendar className="w-5 h-5 text-primary-600" />
-            </div>
-            <h2 className="text-lg font-bold text-gray-900">今日课程 <span className="text-gray-400 font-normal text-sm ml-1">({todayClasses.length})</span></h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <Card className="p-4"><div className="text-2xl font-bold text-blue-700">{summary.total} 节</div><div className="text-sm text-gray-500 mt-1">{selectedDate===todayStr?'今日课程':'当日课程'}</div></Card>
+            <Card className="p-4"><div className="text-2xl font-bold text-green-600">{summary.done} 节</div><div className="text-sm text-gray-500 mt-1">已完成反馈</div></Card>
+            <Card className={`p-4 ${summary.pending>0?'border-red-200 bg-red-50/60':''}`}><div className="text-2xl font-bold text-red-600">{summary.pending} 节</div><div className="text-sm text-gray-500 mt-1">待反馈（已下课未填）</div></Card>
+            <Card className="p-4"><div className="text-2xl font-bold text-amber-600">{summary.noLink} 节</div><div className="text-sm text-gray-500 mt-1">未填上课链接</div></Card>
           </div>
-          
-          {todayClasses.length === 0 ? (
+          <div className="flex items-center gap-2 mb-4">
+            <div className="p-1.5 bg-primary-100 rounded-lg"><Calendar className="w-5 h-5 text-primary-600" /></div>
+            <h2 className="text-lg font-bold text-gray-900">{selectedDate===todayStr?'今日课程':'当日课程'} <span className="text-gray-400 font-normal text-sm ml-1">{selectedDate} {weekdayLabel(selectedDate)} · 全部 {dayClasses.length} 节（不分状态）</span></h2>
+          </div>
+          {dayClasses.length === 0 ? (
             <Card className="border-dashed border-2 border-gray-200 bg-gray-50/50 shadow-none">
               <CardContent className="p-12 text-center text-gray-400">
-                <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm">
-                  <Clock className="w-8 h-8 text-gray-300" />
-                </div>
-                <p className="font-medium text-gray-500">今天没有安排课程</p>
-                <p className="text-sm mt-1">您可以好好休息一下</p>
+                <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm"><Clock className="w-8 h-8 text-gray-300" /></div>
+                <p className="font-medium text-gray-500">这一天没有安排课程</p>
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {todayClasses.map(cls => (
-                <Card key={cls.id} className="hover:shadow-md hover:border-primary-200 transition-all group overflow-hidden">
-                  <div className="h-1 bg-gradient-to-r from-primary-400 to-primary-600"></div>
-                  <CardContent className="p-5">
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1.5 bg-gray-50 rounded text-gray-500">
-                          <Clock className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-gray-800 text-lg">
-                          {formatTime(cls.start_time)} - {formatTime(cls.end_time)}
-                        </span>
-                      </div>
-                      <Badge variant={STATUS_VARIANTS[cls.status]}>
-                        {STATUS_LABELS[cls.status]}
-                      </Badge>
+            <div className="space-y-3">
+              {dayClasses.map(cls => {
+                const url = extractUrl(cls.class_link);
+                const pending = feedbackState(cls)==='pending';
+                return (
+                <Card key={cls.id} className={`hover:shadow-md transition-shadow ${pending?'border-l-4 border-l-red-500':''}`}>
+                  <CardContent className="p-4 flex flex-col md:flex-row md:items-center gap-3 md:gap-5">
+                    <div className="shrink-0 md:w-32">
+                      <div className="font-bold text-gray-900">{formatTime(cls.start_time)}–{formatTime(cls.end_time)}</div>
+                      <div className="text-xs text-gray-500 mt-0.5">{durationLabel(cls)}</div>
                     </div>
-                    
-                    <div className="space-y-2 mb-5">
-                      <div className="flex items-center gap-3 text-sm">
-                        <User className="w-4 h-4 text-gray-400" />
-                        <span className="font-medium text-gray-700">{cls.student_name}</span>
-                      </div>
-                      <div className="flex items-center gap-3 text-sm">
-                        <BookOpen className="w-4 h-4 text-gray-400" />
-                        <span className="text-gray-600">{cls.subject}</span>
-                      </div>
+                    <div className="shrink-0 md:w-44 min-w-0">
+                      <div className="font-semibold text-gray-800 truncate">{cls.student_name}{cls.student_english_name?`（${cls.student_english_name}）`:''}</div>
+                      <div className="text-xs text-gray-500 mt-0.5 truncate">{cls.subject}{cls.textbook_code?` · ${cls.textbook_code}`:''}{cls.unit_number?` Unit ${cls.unit_number}`:''}</div>
                     </div>
-                    
-                    {cls.status === 'scheduled' ? (
-                      <Button
-                        variant="primary"
-                        onClick={() => handleOpenFeedback(cls)}
-                        className="w-full shadow-sm"
-                      >
-                        提交上课反馈
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        onClick={() => handleOpenFeedback(cls)}
-                        className="w-full text-primary-600 border-primary-200 hover:bg-primary-50"
-                      >
-                        编辑反馈
-                      </Button>
-                    )}
+                    <div className="flex-1 min-w-0 flex items-center gap-2">
+                      {url ? (<>
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate flex items-center gap-1"><Link2 className="w-3.5 h-3.5 shrink-0" />{url}</a>
+                        <button type="button" onClick={()=>copyLink(cls)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Copy className="w-3 h-3" />{copiedId===cls.id?'已复制':'复制链接'}</button>
+                      </>) : (cls.status==='cancelled'||cls.status==='absent'
+                        ? <span className="text-sm text-gray-400">{STATUS_LABELS[cls.status]}</span>
+                        : <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600"><AlertTriangle className="w-4 h-4" />未填上课链接</span>)}
+                    </div>
+                    <div className="shrink-0 flex items-center gap-2">
+                      <FeedbackBadge cls={cls} />
+                      <Button variant={cls.status==='scheduled'?'primary':'outline'} size="sm" onClick={()=>handleOpenFeedback(cls)}>{cls.status==='scheduled'?'提交反馈':'编辑反馈'}</Button>
+                    </div>
                   </CardContent>
-                </Card>
-              ))}
+                </Card>);
+              })}
             </div>
           )}
         </section>
@@ -334,9 +371,7 @@ export default function TeacherPortal() {
                           </td>
                           <td className="px-5 py-3 font-medium text-gray-700">{cls.student_name}</td>
                           <td className="px-5 py-3 text-gray-600">{cls.subject}</td>
-                          <td className="px-5 py-3">
-                            <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]}</Badge>
-                          </td>
+                          <td className="px-5 py-3"><FeedbackBadge cls={cls} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -379,15 +414,7 @@ export default function TeacherPortal() {
                           <td className="px-5 py-3">
                             <div className="flex flex-col gap-1.5">
                               <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]}</Badge>
-                              {cls.status !== 'scheduled' ? (
-                                <span className="text-xs text-success-600 flex items-center gap-1 font-medium">
-                                  <CheckCircle className="w-3 h-3" /> 已提交
-                                </span>
-                              ) : (
-                                <span className="text-xs text-gray-400 flex items-center gap-1 font-medium">
-                                  <XCircle className="w-3 h-3" /> 未提交
-                                </span>
-                              )}
+                              <FeedbackBadge cls={cls} />
                             </div>
                           </td>
                           <td className="px-5 py-3">
