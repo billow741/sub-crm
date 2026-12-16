@@ -1673,6 +1673,7 @@ async function loadTeacherData() {
       throw new Error('Classes API fetch failed: ' + apiErr.message);
     }
     var teacherClasses = classesData.filter(function(c) { return c.teacher_id === parseInt(teacherId); });
+    window_allTeacherClasses = teacherClasses;
 
     var studentsData = await apiGetAll('/students');
 
@@ -3878,6 +3879,23 @@ function setFbStar(id, val) {
   if (window.enhanceStars) window.enhanceStars(container.parentElement || document);
 }
 
+function validLevelOption(v) {
+  return ['Pre-A1','A1','A2','B1','B2'].indexOf(v) >= 0 ? v : '';
+}
+function previousLessonLevel(cls) {
+  if (validLevelOption(cls.prev_fb_lesson_level)) return cls.prev_fb_lesson_level;
+  var all = window_allTeacherClasses || window_allPastClasses || [];
+  var curKey = (cls.date || '') + ' ' + (cls.start_time || '');
+  var best = null, bestKey = '';
+  all.forEach(function(c) {
+    if (!c || c.id === cls.id || String(c.student_id) !== String(cls.student_id)) return;
+    if (!validLevelOption(c.fb_lesson_level)) return;
+    var key = (c.date || '') + ' ' + (c.start_time || '');
+    if (key < curKey && key > bestKey) { bestKey = key; best = c; }
+  });
+  return best ? best.fb_lesson_level : '';
+}
+
 // ===== Open Feedback Modal =====
 function openFeedback(cls) {
   selectedClass = cls;
@@ -3907,8 +3925,9 @@ function openFeedback(cls) {
   info += '<div><span class="font-medium">Subject:</span> ' + escapeHtml(cls.subject || 'English') + '</div>';
   document.getElementById('class-info').innerHTML = info;
 
-  // Fill lesson info — prefill Level from student grade
-  document.getElementById('fb-level').value = cls.fb_lesson_level || cls.student_grade || '';
+  // Fill lesson info — Level auto-carries from the student's previous lesson;
+  // teacher only changes it manually when the student levels up.
+  document.getElementById('fb-level').value = cls.fb_lesson_level || previousLessonLevel(cls) || validLevelOption(cls.student_grade) || '';
   document.getElementById('fb-vocab').value = cls.fb_vocab || '';
   document.getElementById('fb-patterns').value = cls.fb_patterns || '';
   document.getElementById('fb-grammar').value = cls.fb_grammar || '';
