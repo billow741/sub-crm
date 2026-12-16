@@ -42,6 +42,10 @@ export default function StudentDetail() {
   const [showProgressReportModal, setShowProgressReportModal] = useState(null);
   const [classForm, setClassForm] = useState({ date: '', hours: 1, notes: '' });
   const [classPage, setClassPage] = useState(1);
+  const [parentBindCode, setParentBindCode] = useState(null); // { code } 家长绑定码弹窗
+  const [generatingBindCode, setGeneratingBindCode] = useState(false);
+  const [bindCodeCopied, setBindCodeCopied] = useState(false);
+  const [bindCodeCopyHint, setBindCodeCopyHint] = useState('');
 
   useEffect(() => {
     async function loadStudentData() {
@@ -280,16 +284,41 @@ export default function StudentDetail() {
     }
   };
 
-  const handleCopyParentLink = async () => {
-    if (!student) return;
+  const handleGenerateParentBindCode = async () => {
+    if (!student || generatingBindCode) return;
+    setGeneratingBindCode(true);
+    setParentBindCode(null);
+    setBindCodeCopied(false);
+    setBindCodeCopyHint('');
     try {
       const { request } = await import('../store/api');
       const r = await request('/auth/binding-codes', { method: 'POST', body: { student_id: student.id } });
       const code = (r.data || r).code;
-      const url = `https://parent.sunnybridge.qzz.io/?bind=${encodeURIComponent(code)}`;
-      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); alert('家长绑定链接已复制（一次性，点开自动绑定）。'); }
-      else prompt('请手动复制以下链接：', url);
-    } catch (e) { alert('生成绑定链接失败：' + e.message); }
+      if (!code) throw new Error('生成失败，请稍后再试');
+      setParentBindCode({ code });
+    } catch (e) { alert('生成家长绑定码失败：' + e.message); }
+    finally { setGeneratingBindCode(false); }
+  };
+
+  const handleCopyParentBindCode = async () => {
+    if (!parentBindCode) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(parentBindCode.code);
+      } else {
+        const input = document.getElementById('parent-bind-code-input');
+        if (!input) throw new Error('no input');
+        input.select();
+        if (!document.execCommand('copy')) throw new Error('copy failed');
+      }
+      setBindCodeCopied(true);
+      setBindCodeCopyHint('');
+      setTimeout(() => setBindCodeCopied(false), 2000);
+    } catch {
+      const input = document.getElementById('parent-bind-code-input');
+      if (input) { input.focus(); input.select(); }
+      setBindCodeCopyHint('自动复制失败，已选中绑定码，请手动复制。');
+    }
   };
 
   const classPageSize = 20;
@@ -299,11 +328,11 @@ export default function StudentDetail() {
   const endClassIdx = Math.min(startClassIdx + classPageSize, classes.length);
   const paginatedClasses = classes.slice(startClassIdx, endClassIdx);
 
-  const handleOpenParentPortal = async () => { await handleCopyParentLink(); };
+  const handleOpenParentPortal = () => { window.open('https://parent.sunnybridge.qzz.io/', '_blank', 'noopener'); };
 
   const handleRemoveParentBindings = async () => {
     if (!student) return;
-    if (!window.confirm(`确定解除全部家长账号对「${student.name}」的绑定吗？\n解除后家长将看不到该学员的学习情况（退课/换家长时使用）；之后可用绑定链接重新绑定。`)) return;
+    if (!window.confirm(`确定解除全部家长账号对「${student.name}」的绑定吗？\n解除后家长将看不到该学员的学习情况（退课/换家长时使用）；之后可用绑定码重新绑定。`)) return;
     try {
       const { request } = await import('../store/api');
       const r = await request('/accounts/parent-bindings/remove', { method: 'POST', body: { student_id: student.id } });
@@ -368,13 +397,37 @@ export default function StudentDetail() {
               <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleOpenParentPortal}>
                 <ExternalLink className="w-4 h-4 mr-1.5" /> 访问家长端
               </Button>
-              <Button variant="outline" className="px-2.5 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleCopyParentLink} title="复制专属链接">
-                <Copy className="w-4 h-4" />
+              <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleGenerateParentBindCode} disabled={generatingBindCode}>
+                {generatingBindCode ? '生成中…' : '生成家长绑定码'}
               </Button>
             </div>
             <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
               解除家长绑定
             </Button>
+            {parentBindCode && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="家长绑定码">
+                <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+                  <div className="text-base font-bold text-slate-900">家长绑定码</div>
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    把下面的绑定码发给家长，家长打开家长端登录页，在「绑定码进入」输入此码即可登录（7 天有效，只能用一次）。
+                  </p>
+                  <input
+                    id="parent-bind-code-input"
+                    readOnly
+                    value={parentBindCode.code}
+                    onFocus={(e) => e.target.select()}
+                    className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-center font-mono text-2xl font-bold tracking-[2px] text-slate-900"
+                  />
+                  {bindCodeCopyHint && <p className="mt-2 text-sm font-medium text-red-600">{bindCodeCopyHint}</p>}
+                  <div className="mt-4 flex gap-2">
+                    <Button className="flex-1" onClick={handleCopyParentBindCode}>
+                      <Copy className="w-4 h-4 mr-1.5" /> {bindCodeCopied ? '已复制 ✓' : '复制绑定码'}
+                    </Button>
+                    <Button variant="outline" className="flex-1" onClick={() => setParentBindCode(null)}>关闭</Button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

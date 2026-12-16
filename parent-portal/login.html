@@ -440,7 +440,7 @@ window.__bindOverlay=function(state,msg){
       ov.innerHTML='<div style="text-align:center;max-width:340px;width:100%;"><div style="font-size:34px;margin-bottom:12px;">⚠️</div>'
         +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">绑定未完成</div>'
         +'<div style="font-size:13px;color:#64748B;line-height:1.6;">'+msg+'</div>'
-        +'<button type="button" id="sb-bind-retry" style="'+btn+'">重新打开绑定链接</button>'
+        +'<button type="button" id="sb-bind-retry" style="'+btn+'">重试</button>'
         +(isLogin
           ? '<button type="button" id="sb-bind-manual" style="'+btn2+'">手动输入绑定码</button>'
           : (window.__bindHadToken
@@ -453,9 +453,9 @@ window.__bindOverlay=function(state,msg){
       if(manual)manual.onclick=function(){
         if(isLogin){ov.style.display='none';
           var err=document.getElementById('password-error');
-          if(err){err.textContent='绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
+          if(err){err.textContent='绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
           var inp=document.getElementById('password-input');if(inp)inp.focus();}
-        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
+        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
           location.href='./login.html';}};
       var home=document.getElementById('sb-bind-home');
       if(home)home.onclick=function(){if(window.__bindCleanUrl)history.replaceState(null,'',window.__bindCleanUrl);location.reload();};
@@ -477,10 +477,10 @@ if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
 var nm=v.student_name||'学员';
 try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
 history.replaceState(null,'',clean);location.reload();return {ok:true};}
-try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
-window.__bindOverlay('error','这个绑定链接无效或已被使用（每个链接只能用一次）。请在已登录的设备上重新生成，或联系老师重新发送。');
+try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请重新生成。');}catch(e){}
+window.__bindOverlay('error','这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。');
 return {ok:false};}).catch(function(){
-window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，链接仍然有效。');
+window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，绑定码仍然有效。');
 return {ok:false};});})();
 </script>
 </head>
@@ -493,7 +493,7 @@ return {ok:false};});})();
       <img src="sunblogo.webp" alt="SunnyBridge" style="width:100%;height:100%;object-fit:contain;">
     </div>
     <h1 class="logo-title">SunnyBridge 家长端</h1>
-    <p class="logo-subtitle">用账号密码登录，或输入绑定码（点开老师发的绑定链接也可自动进入）</p>
+    <p class="logo-subtitle">用账号密码登录，或输入老师发的绑定码</p>
   </div>
 
   <div class="mode-toggle">
@@ -519,7 +519,7 @@ return {ok:false};});})();
     </div>
     <div id="account-error" class="password-error">用户名或密码不正确</div>
     <button id="account-login-btn" onclick="loginWithPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">登录</button>
-    <p class="hint-text" style="text-align:center;margin-top:14px;">忘记密码？用绑定链接登录后，在首页「账号密码登录」重新设置即可。还没设置过账号密码的，请先用绑定码进入。</p>
+    <p class="hint-text" style="text-align:center;margin-top:14px;">忘记密码？用绑定码登录后，在首页「账号密码登录」重新设置即可。还没设置过账号密码的，请先用绑定码进入。</p>
   </div>
 </div>
 

@@ -1760,7 +1760,7 @@ window.__bindOverlay=function(state,msg){
       ov.innerHTML='<div style="text-align:center;max-width:340px;width:100%;"><div style="font-size:34px;margin-bottom:12px;">⚠️</div>'
         +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">绑定未完成</div>'
         +'<div style="font-size:13px;color:#64748B;line-height:1.6;">'+msg+'</div>'
-        +'<button type="button" id="sb-bind-retry" style="'+btn+'">重新打开绑定链接</button>'
+        +'<button type="button" id="sb-bind-retry" style="'+btn+'">重试</button>'
         +(isLogin
           ? '<button type="button" id="sb-bind-manual" style="'+btn2+'">手动输入绑定码</button>'
           : (window.__bindHadToken
@@ -1773,9 +1773,9 @@ window.__bindOverlay=function(state,msg){
       if(manual)manual.onclick=function(){
         if(isLogin){ov.style.display='none';
           var err=document.getElementById('password-error');
-          if(err){err.textContent='绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
+          if(err){err.textContent='绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
           var inp=document.getElementById('password-input');if(inp)inp.focus();}
-        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
+        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
           location.href='./login.html';}};
       var home=document.getElementById('sb-bind-home');
       if(home)home.onclick=function(){if(window.__bindCleanUrl)history.replaceState(null,'',window.__bindCleanUrl);location.reload();};
@@ -1797,10 +1797,10 @@ if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
 var nm=v.student_name||'学员';
 try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
 history.replaceState(null,'',clean);location.reload();return {ok:true};}
-try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
-window.__bindOverlay('error','这个绑定链接无效或已被使用（每个链接只能用一次）。请在已登录的设备上重新生成，或联系老师重新发送。');
+try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请重新生成。');}catch(e){}
+window.__bindOverlay('error','这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。');
 return {ok:false};}).catch(function(){
-window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，链接仍然有效。');
+window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，绑定码仍然有效。');
 return {ok:false};});})();
 </script>
 </head>
@@ -1851,7 +1851,12 @@ return {ok:false};});})();
   <!-- ===== 无绑定学员提示（管理员解除全部绑定后可能出现，保留兼容） ===== -->
   <div id="no-student-card" class="compact-card" style="display:none;margin-bottom:14px;">
     <div style="font-size:14px;font-weight:700;color:#1E293B;margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
-    <p style="font-size:12.5px;color:#64748B;line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定链接，在本设备打开链接即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+    <p style="font-size:12.5px;color:#64748B;line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <input id="no-student-bind-code" type="text" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
+      <button type="button" id="no-student-bind-btn" style="padding:10px 16px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">绑定</button>
+    </div>
+    <p id="no-student-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
   </div>
   <!-- ===== 解绑二次确认弹窗 ===== -->
   <div id="unbind-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
@@ -1868,7 +1873,7 @@ return {ok:false};});})();
   <div id="logout-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
     <div style="background:#fff;border-radius:16px;max-width:380px;width:100%;padding:22px;box-sizing:border-box;">
       <div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:10px;">退出登录？</div>
-      <p style="font-size:13px;color:#475569;line-height:1.7;margin:0 0 18px;">退出后，本设备将不再保持登录。下次打开需要用绑定链接，或您设置的账号密码重新登录；其他设备上的登录不受影响。</p>
+      <p style="font-size:13px;color:#475569;line-height:1.7;margin:0 0 18px;">退出后，本设备将不再保持登录。下次打开需要用绑定码，或您设置的账号密码重新登录；其他设备上的登录不受影响。</p>
       <div style="display:flex;gap:10px;">
         <button type="button" id="logout-cancel" style="flex:1;padding:11px;border:1.5px solid #E2E8F0;border-radius:10px;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;">取消</button>
         <button type="button" id="logout-confirm" style="flex:1;padding:11px;border:none;border-radius:10px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">确认退出</button>
@@ -1941,24 +1946,32 @@ return {ok:false};});})();
     </div>
   </div>
 
-  <!-- ===== 在新设备登录：自助生成绑定链接（多设备同时在线） ===== -->
+  <!-- ===== 在新设备登录：自助生成绑定码（多设备同时在线） ===== -->
   <div class="compact-card" id="new-device-card" style="margin-bottom:14px;">
     <div class="compact-card__head">
       <div style="display:flex;align-items:center;gap:6px;">
         <span style="font-size:13px;font-weight:700;color:#1E293B;">📱 在新设备登录</span>
       </div>
     </div>
-    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定链接，在新设备打开即绑定。链接 7 天有效、只能用一次，本设备不受影响，可多台设备同时登录。多孩家庭：新设备先绑任意一个孩子，再依次打开其他孩子的绑定链接，即可合并到同一账号、顶部切换查看。</p>
+    <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定码，在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。本设备不受影响，可多台设备同时登录。多孩家庭：新设备先输入任意一个孩子的绑定码登录，再在下方依次输入其他孩子的绑定码，即可合并到同一账号、顶部切换查看。</p>
     <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
     <p id="new-device-generating" style="display:none;font-size:12.5px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
     <div id="new-device-result" style="display:none;margin-top:10px;">
       <div style="display:flex;gap:8px;align-items:stretch;">
-        <input id="new-device-link" readonly style="flex:1;min-width:0;padding:9px 10px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px;color:#334155;background:#F8FAFC;" />
-        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">复制链接</button>
+        <input id="new-device-code" readonly style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
+        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">复制绑定码</button>
       </div>
-      <p id="new-device-hint" style="font-size:11.5px;color:#16A34A;margin:6px 0 0;">已生成：把链接发到新设备打开即可绑定（7 天内有效，只能用一次）。</p>
+      <p id="new-device-hint" style="font-size:11.5px;color:#16A34A;margin:6px 0 0;">已生成：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。</p>
     </div>
     <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    <div style="border-top:1px dashed #E2E8F0;margin-top:12px;padding-top:12px;">
+      <p style="font-size:12px;color:#64748B;line-height:1.6;margin:0 0 8px;">已有其他孩子的绑定码？输入后合并到当前账号：</p>
+      <div style="display:flex;gap:8px;">
+        <input id="merge-bind-code" type="text" placeholder="输入其他孩子的绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
+        <button type="button" id="merge-bind-btn" style="padding:10px 16px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">合并绑定</button>
+      </div>
+      <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    </div>
   </div>
 
   <!-- ===== 账号密码登录：绑定后自设用户名+密码，换浏览器直接登录 ===== -->
@@ -1968,13 +1981,13 @@ return {ok:false};});})();
         <span style="font-size:13px;font-weight:700;color:#1E293B;">🔑 账号密码登录</span>
       </div>
     </div>
-    <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再点绑定链接。</p>
+    <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再输绑定码。</p>
     <div id="credentials-status" style="display:none;font-size:12.5px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
     <div id="credentials-form" style="display:none;">
       <div style="display:flex;flex-direction:column;gap:8px;">
         <input id="cred-username" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
         <div id="cred-old-wrap" style="display:none;position:relative;">
-          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码（修改时必填；刚用绑定链接登录可不填）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码（修改时必填；刚用绑定码登录可不填）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
           <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
@@ -1987,7 +2000,7 @@ return {ok:false};});})();
         </div>
         <button type="button" id="cred-submit" style="padding:11px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">保存</button>
       </div>
-      <p style="font-size:11.5px;color:#94A3B8;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定链接登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
+      <p style="font-size:11.5px;color:#94A3B8;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定码登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
     </div>
     <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
     <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
@@ -2492,7 +2505,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
   var text=document.getElementById('unbind-modal-text'),errBox=document.getElementById('unbind-error');
   btn.onclick=function(){
     var nm=window.__currentStudentName||'当前孩子';
-    text.textContent='确定要把「'+nm+'」从您的账号解绑吗？解绑后您将看不到'+nm+'的学习情况；其他孩子、账号和密码不受影响。之后可用老师发的绑定链接重新绑定。';
+    text.textContent='确定要把「'+nm+'」从您的账号解绑吗？解绑后您将看不到'+nm+'的学习情况；其他孩子、账号和密码不受影响。之后可用老师发的绑定码重新绑定。';
     modal.style.display='flex';
   };
   cancel.onclick=function(){modal.style.display='none';};
@@ -2505,7 +2518,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
       var r=await apiPost('/auth/parent/unbind',{student_id:sid});
       var remaining=((r.data||r).student_ids||[]).map(String);
       var nm=window.__currentStudentName||'该孩子';
-      try{sessionStorage.setItem('sb_bind_notice','✅ 已解绑「'+nm+'」。'+(remaining.length?'已切换到其他孩子。':'当前账号暂无绑定学员，可用绑定链接重新绑定。'));}catch(e){}
+      try{sessionStorage.setItem('sb_bind_notice','✅ 已解绑「'+nm+'」。'+(remaining.length?'已切换到其他孩子。':'当前账号暂无绑定学员，可用绑定码重新绑定。'));}catch(e){}
       var u=new URL(location.href);u.searchParams.delete('bind');u.searchParams.delete('code');
       if(remaining.length){localStorage.setItem('sb_student_id',remaining[0]);u.searchParams.set('student_id',remaining[0]);}
       else{localStorage.removeItem('sb_student_id');u.searchParams.delete('student_id');}
@@ -2635,7 +2648,7 @@ async function apiPost(endpoint, body) {
   throw new Error(lastErrorMessage || '网络请求超时，请检查网络连接或稍后重试');
 }
 
-// ===== 在新设备登录：自助生成绑定链接（多孩按学员分别生成）=====
+// ===== 在新设备登录：自助生成绑定码（多孩按学员分别生成）=====
 (function initNewDeviceCard() {
   var wrap = document.getElementById('new-device-buttons');
   if (!wrap || !window.__crmToken || !window.__crmToken()) return;
@@ -2646,47 +2659,46 @@ async function apiPost(endpoint, body) {
   function makeButton(sid, label) {
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.textContent = '为' + label + '生成绑定链接';
+    btn.textContent = '为' + label + '生成绑定码';
     btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;';
     btn.onclick = async function () {
-      // 点击即清空并隐藏旧链接：生成失败时绝不留旧链接冒充新生成（2026-12-16 Roger 实测 429 时旧链接仍在）
+      // 点击即清空并隐藏旧码：生成失败时绝不留旧码冒充新生成（2026-12-16 Roger 实测 429 时旧链接仍在）
       var allBtns = wrap.querySelectorAll('button');
       allBtns.forEach(function (b) { b.disabled = true; });
       btn.textContent = '生成中…';
       document.getElementById('new-device-error').style.display = 'none';
       document.getElementById('new-device-result').style.display = 'none';
-      document.getElementById('new-device-link').value = '';
+      document.getElementById('new-device-code').value = '';
       document.getElementById('new-device-generating').style.display = 'block';
       try {
         var r = await apiPost('/auth/binding-codes', { student_id: sid });
         var code = (r.data || r).code;
         if (!code) throw new Error('生成失败，请稍后再试');
-        var url = location.origin + location.pathname + '?bind=' + encodeURIComponent(code);
         var now = new Date();
         var pad = function (n) { return (n < 10 ? '0' : '') + n; };
         var timeStr = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-        document.getElementById('new-device-link').value = url;
+        document.getElementById('new-device-code').value = code;
         document.getElementById('new-device-result').style.display = 'block';
-        document.getElementById('new-device-hint').textContent = '✅ ' + timeStr + ' 生成' + label + '的绑定链接：发到新设备打开即可绑定（7 天内有效，只能用一次，本设备不受影响；新设备已绑其他孩子时会自动合并）。';
+        document.getElementById('new-device-hint').textContent = '✅ ' + timeStr + ' 生成' + label + '的绑定码：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次，本设备不受影响；新设备已绑其他孩子时输入此码会自动合并）。';
       } catch (err) {
         document.getElementById('new-device-result').style.display = 'none';
-        document.getElementById('new-device-link').value = '';
-        showError('⚠️ 生成失败：' + (err.message || '请稍后再试') + '（上方没有新链接，请勿使用之前复制的旧链接）');
+        document.getElementById('new-device-code').value = '';
+        showError('⚠️ 生成失败：' + (err.message || '请稍后再试') + '（上方没有新绑定码，请勿使用之前复制的旧码）');
       } finally {
         document.getElementById('new-device-generating').style.display = 'none';
         allBtns.forEach(function (b) { b.disabled = false; });
-        btn.textContent = '为' + label + '生成绑定链接';
+        btn.textContent = '为' + label + '生成绑定码';
       }
     };
     wrap.appendChild(btn);
   }
   document.getElementById('new-device-copy').onclick = async function () {
-    var input = document.getElementById('new-device-link');
+    var input = document.getElementById('new-device-code');
     try {
       if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(input.value); this.textContent = '已复制 ✓'; }
       else { input.select(); document.execCommand('copy'); this.textContent = '已复制 ✓'; }
-      var self = this; setTimeout(function () { self.textContent = '复制链接'; }, 2000);
-    } catch (e) { input.select(); showError('自动复制失败，请长按链接手动复制。'); }
+      var self = this; setTimeout(function () { self.textContent = '复制绑定码'; }, 2000);
+    } catch (e) { input.select(); showError('自动复制失败，请长按绑定码手动复制。'); }
   };
   apiGet('/auth/me').then(async function (d) {
     var ids = (d.data || d).student_ids || [];
@@ -2701,6 +2713,40 @@ async function apiPost(endpoint, body) {
       makeButton(ids[i], label);
     }
   }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; });
+})();
+
+// ===== 输入绑定码绑定/合并（多孩合并、无学员重新绑定；带当前会话兑换并入同一账号）=====
+(function initBindByCode() {
+  function wire(inputId, btnId, errId) {
+    var input = document.getElementById(inputId);
+    var btn = document.getElementById(btnId);
+    var err = document.getElementById(errId);
+    if (!input || !btn) return;
+    function showErr(msg) { if (err) { err.textContent = msg; err.style.display = 'block'; } }
+    async function submit() {
+      var code = (input.value || '').trim();
+      if (err) err.style.display = 'none';
+      if (!code) { showErr('⚠️ 请先输入绑定码。'); input.focus(); return; }
+      btn.disabled = true; var oldText = btn.textContent; btn.textContent = '绑定中…';
+      try {
+        var r = await apiPost('/auth/bind', { code: code });
+        var v = r.data || r;
+        if (!v.token) throw new Error('绑定失败，请稍后再试');
+        localStorage.setItem('crm_token', v.token);
+        if (v.student_id) localStorage.setItem('sb_student_id', String(v.student_id));
+        var nm = v.student_name || '学员';
+        try { sessionStorage.setItem('sb_bind_notice', v.already_bound ? ('✅ ' + nm + ' 已在您的账号中，可在顶部切换孩子。') : (v.merged ? ('✅ 已把 ' + nm + ' 加入您的账号，可在顶部切换孩子。') : ('✅ 绑定成功，欢迎 ' + nm + '！'))); } catch (e) {}
+        location.reload();
+      } catch (e) {
+        showErr('⚠️ 绑定失败：' + (e.message || '绑定码无效或已使用，请联系老师重新生成。'));
+        btn.disabled = false; btn.textContent = oldText;
+      }
+    }
+    btn.onclick = submit;
+    input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') submit(); });
+  }
+  wire('merge-bind-code', 'merge-bind-btn', 'merge-bind-error');
+  wire('no-student-bind-code', 'no-student-bind-btn', 'no-student-bind-error');
 })();
 
 // ===== 账号密码登录卡：未设置引导设置，已设置显示用户名+修改入口 =====
