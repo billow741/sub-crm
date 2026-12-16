@@ -2623,14 +2623,20 @@ window.__mePromise = null;
 window.__getMe = function () {
   if (!window.__mePromise) {
     // 本函数在 API_BASE/apiGet 定义前就被身份 IIFE 调用，故自带 fetch（口径同 apiGet：401 跳登录）
-    window.__mePromise = fetch((window.API_BASE || 'https://api.sunnybridge.qzz.io/api/v1') + '/auth/me',
-      { headers: window.__authHeaders() }).then(async function (r) {
-        var j = null; try { j = await r.json(); } catch (e) {}
-        if (r.ok) return j;
-        if (r.status === 401 && typeof handleSessionExpired === 'function') handleSessionExpired();
-        var err = new Error((j && j.error && j.error.message) || '登录已失效，请重新登录');
-        err.status = r.status; throw err;
-      });
+    // 带 ?bind= 打开时必须等兑换完成再发 /auth/me：无痕/无 token 时抢先请求必 401，
+    // 其失效处理会清掉刚兑换的新 token 并跳 login?expired=1（2026-12-16 Roger 实测：
+    // 每个绑定链接都烧码却登不上）。兑换成功后整页 reload，本 Promise 不会被复用。
+    window.__mePromise = Promise.resolve(window.__bindPending).then(function () {
+      var sentToken = window.__crmToken ? window.__crmToken() : '';
+      return fetch((window.API_BASE || 'https://api.sunnybridge.qzz.io/api/v1') + '/auth/me',
+        { headers: window.__authHeaders() }).then(async function (r) {
+          var j = null; try { j = await r.json(); } catch (e) {}
+          if (r.ok) return j;
+          if (r.status === 401 && typeof handleSessionExpired === 'function') handleSessionExpired(sentToken);
+          var err = new Error((j && j.error && j.error.message) || '登录已失效，请重新登录');
+          err.status = r.status; throw err;
+        });
+    });
   }
   return window.__mePromise;
 };
@@ -2771,8 +2777,14 @@ function getLocalDate() {
 // P0 错误分型：401 会话失效清凭证跳登录页（不困重试循环）；403/429/5xx 透传服务端文案；
 // 网络/超时单独文案。超时覆盖到 body 解析完。
 var __sessionExpiredRedirecting = false;
-function handleSessionExpired() {
+// sentToken=请求发出时的 token。两类 401 不得跳登录/清凭证：
+// ①带 ?bind= 兑换进行中（失败停在绑定提示层，成功 reload 后再判）；
+// ②过期请求（发出时无/旧 token，回来时本地已是刚兑换的新 token）——
+//    清它等于把刚登录成功的用户踢回登录页报「登录已失效」。
+function handleSessionExpired(sentToken) {
   if (__sessionExpiredRedirecting) return;
+  if (window.__bindPending) return;
+  if (sentToken !== undefined && sentToken !== (window.__crmToken ? window.__crmToken() : '')) return;
   __sessionExpiredRedirecting = true;
   try { localStorage.removeItem('crm_token'); localStorage.removeItem('sb_student_id'); } catch (e) {}
   location.href = 'login.html?expired=1';
@@ -2781,6 +2793,8 @@ function apiError(status, message) {
   var e = new Error(message); e.status = status; return e;
 }
 async function apiGet(endpoint) {
+  if (window.__bindPending) await window.__bindPending; // 兑换完成前不抢跑（无 token 必 401 误跳登录）
+  var sentToken = window.__crmToken ? window.__crmToken() : '';
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
@@ -2795,7 +2809,7 @@ async function apiGet(endpoint) {
       try { json = await res.json(); } catch (e) { /* 非JSON */ }
       clearTimeout(timeoutId);
       if (res.ok) return json;
-      if (res.status === 401) { handleSessionExpired(); throw apiError(401, '登录已失效，请重新登录'); }
+      if (res.status === 401) { handleSessionExpired(sentToken); throw apiError(401, '登录已失效，请重新登录'); }
       var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
       if (res.status === 404 && i < urls.length - 1) { lastErr = apiError(404, msg); continue; }
       throw apiError(res.status, msg);
@@ -2810,6 +2824,8 @@ async function apiGet(endpoint) {
 }
 
 async function apiPost(endpoint, body) {
+  if (window.__bindPending && endpoint !== '/auth/bind') await window.__bindPending;
+  var sentToken = window.__crmToken ? window.__crmToken() : '';
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
@@ -2829,7 +2845,7 @@ async function apiPost(endpoint, body) {
       clearTimeout(timeoutId);
       if (res.ok) return json;
       // /auth/bind 的 401 是绑定码无效，不是会话失效，不跳登录
-      if (res.status === 401 && endpoint !== '/auth/bind') { handleSessionExpired(); throw apiError(401, '登录已失效，请重新登录'); }
+      if (res.status === 401 && endpoint !== '/auth/bind') { handleSessionExpired(sentToken); throw apiError(401, '登录已失效，请重新登录'); }
       var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
       if (res.status === 404 && i < urls.length - 1) continue;
       throw apiError(res.status, msg);
@@ -3038,6 +3054,12 @@ async function apiPost(endpoint, body) {
       this.disabled = false; this.textContent = '保存';
     }
   };
+  // 无 token 且不在绑定兑换中时不要调 /auth/me：必 401 且会误跳 login?expired=1
+  // （本 IIFE 原无此守卫，是无痕点绑定链接登不上的根源；__getMe 内另有兑换门控兜底）
+  if (!window.__bindPending && !(window.__crmToken && window.__crmToken())) {
+    document.getElementById('acct-cred-wrap').style.display = 'none';
+    return;
+  }
   window.__getMe().then(function (d) {
     var me = d.data || d;
     if (me.role !== 'parent') { document.getElementById('acct-cred-wrap').style.display = 'none'; return; }
