@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import SessionGate from './components/SessionGate';
 import ChangePasswordModal from './components/ChangePasswordModal';
+import { ToastHost } from './components/toast';
 import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
@@ -169,6 +170,7 @@ function MainLayout({ children }) {
 function App() {
   return (
     <BrowserRouter>
+      <ToastHost />
       <Routes>
         {/* ─── 机构端：独立路由，不经 SessionGate/Sidebar ─── */}
         <Route path="/org-login" element={<OrgLogin />} />

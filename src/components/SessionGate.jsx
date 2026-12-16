@@ -13,13 +13,23 @@ export default function SessionGate({ children }) {
   // 首次登录强提示改密：must_change_password 为真时登录/恢复会话后弹出，可关闭、每次登录再提醒
   const [showChangePassword, setShowChangePassword] = useState(false);
 
+  // 后端 must_change 强制拦截（403 MUST_CHANGE_PASSWORD）时引导改密
+  useEffect(() => {
+    const onMustChange = () => setShowChangePassword(true);
+    window.addEventListener('crm:must-change-password', onMustChange);
+    return () => window.removeEventListener('crm:must-change-password', onMustChange);
+  }, []);
+
   useEffect(() => {
     if (state !== 'checking') return;
     me().then((acc) => {
       setUserRole(acc.role || '');
       if (mustChangePassword(acc)) setShowChangePassword(true);
       setState('in');
-    }).catch(() => setState('login'));
+    }).catch((err) => {
+      if (err?.code === 'MUST_CHANGE_PASSWORD') { setShowChangePassword(true); setState('in'); }
+      else setState('login');
+    });
   }, [state]);
 
   const handleSubmit = async (e) => {
@@ -31,8 +41,14 @@ export default function SessionGate({ children }) {
       setUserRole(acc.role || '');
       if (mustChangePassword(loginResult) || mustChangePassword(acc)) setShowChangePassword(true);
       setState('in');
-    } catch {
-      setError('账号或密码错误，请重试');
+    } catch (err) {
+      if (err?.code === 'MUST_CHANGE_PASSWORD') {
+        // 初始密码未改被后端拦截：先进系统并弹出改密引导
+        setShowChangePassword(true);
+        setState('in');
+      } else {
+        setError('账号或密码错误，请重试');
+      }
     }
   };
 

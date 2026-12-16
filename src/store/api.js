@@ -8,7 +8,7 @@ export function getSessionToken(){return _sessionToken;}
 export function authHeaders(extra={}){return {...(_sessionToken?{Authorization:`Bearer ${_sessionToken}`}:{}),...extra};}
 export async function login(username,password){const r=await request('/auth/login',{method:'POST',body:{username,password}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
 export async function bindWithCode(code){const r=await request('/auth/bind',{method:'POST',body:{code}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
-export async function logout(){try{await request('/auth/logout',{method:'POST'});}finally{_sessionToken='';localStorage.removeItem('crm_token');}}
+export async function logout(){try{await request('/auth/logout',{method:'POST'});}finally{_sessionToken='';localStorage.removeItem('crm_token');clearSalaryToken();}}
 export async function me(){const r=await request('/auth/me');return r.data||r;}
 // must_change_password 可能在 data 顶层或 data.account 内，布尔或 0/1
 export function mustChangePassword(d){const v=d?.must_change_password??d?.account?.must_change_password;return v===true||v===1||v==='1';}
@@ -27,6 +27,31 @@ export async function changePassword(oldPassword,newPassword,token=''){
   }
   return data?.data||data;
 }
+
+
+// 薪资凭证：verify 成功返回 {valid,salary_token,expires_in:1800}，存 sessionStorage（关标签页即失效）
+// /teacher-payments 请求自动带 X-Salary-Token；403 SALARY_LOCKED 时清凭证并广播回锁
+const SALARY_TOKEN_KEY = 'crm_salary_token';
+const SALARY_EXPIRES_KEY = 'crm_salary_token_expires_at';
+export function setSalaryToken(token, expiresIn = 1800) {
+  if (!token) return;
+  sessionStorage.setItem(SALARY_TOKEN_KEY, token);
+  sessionStorage.setItem(SALARY_EXPIRES_KEY, String(Date.now() + (Number(expiresIn) || 1800) * 1000));
+}
+export function getSalaryToken() {
+  const token = sessionStorage.getItem(SALARY_TOKEN_KEY) || '';
+  const expiresAt = Number(sessionStorage.getItem(SALARY_EXPIRES_KEY) || 0);
+  if (!token || (expiresAt && Date.now() >= expiresAt)) {
+    if (token) clearSalaryToken();
+    return '';
+  }
+  return token;
+}
+export function clearSalaryToken() {
+  sessionStorage.removeItem(SALARY_TOKEN_KEY);
+  sessionStorage.removeItem(SALARY_EXPIRES_KEY);
+}
+export function isSalaryUnlocked() { return !!getSalaryToken(); }
 
 // 当前选中的机构 ID（用于多机构数据隔离）
 let _selectedOrgId = '';
@@ -85,6 +110,11 @@ export async function request(endpoint, options = {}) {
   if (_orgToken) {
     headers['Authorization'] = `Bearer ${_orgToken}`;
   }
+  // 薪资接口自动带薪资凭证（未验证时无凭证，后端 403 SALARY_LOCKED）
+  if (endpoint.startsWith('/teacher-payments')) {
+    const salaryToken = getSalaryToken();
+    if (salaryToken) headers['X-Salary-Token'] = salaryToken;
+  }
   const config = { credentials: 'include', ...options, headers };
 
   if (config.body && typeof config.body === 'object') {
@@ -98,12 +128,51 @@ export async function request(endpoint, options = {}) {
     return null;
   }
 
-  const data = await response.json();
+  let data = null;
+  try { data = await response.json(); } catch { /* 非 JSON 响应按空处理 */ }
   if (!response.ok) {
-    const details = data.error?.details ? `: ${data.error.details.map(d => `${d.field}: ${d.message}`).join(', ')}` : '';
-    throw new Error((data.error?.message || data.message || `HTTP ${response.status}`) + details);
+    const details = data?.error?.details ? `: ${data.error.details.map(d => `${d.field}: ${d.message}`).join(', ')}` : '';
+    const err = new Error(((data?.error?.message || data?.message) || `HTTP ${response.status}`) + details);
+    err.status = response.status;
+    err.code = data?.error?.code || data?.code || '';
+    if (response.status === 403 && err.code === 'SALARY_LOCKED') {
+      clearSalaryToken();
+      window.dispatchEvent(new CustomEvent('crm:salary-locked'));
+    }
+    if (response.status === 403 && err.code === 'MUST_CHANGE_PASSWORD') {
+      window.dispatchEvent(new CustomEvent('crm:must-change-password'));
+    }
+    throw err;
   }
   return data;
+}
+
+
+// 分页拉全：page_size 拉大 + 按 pagination 元数据循环翻页，避免后端默认 20 条静默截断
+// pick(result) 取本页数组；无分页元数据且本页未满 page_size 时单页返回
+async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?.data || r.data || []) {
+  const pageSize = Number(params.page_size) || 500;
+  const all = [];
+  let page = 1;
+  let firstResult = null;
+  for (;;) {
+    const query = new URLSearchParams({ ...params, page, page_size: pageSize }).toString();
+    const result = await request(`${endpoint}?${query}`);
+    if (!firstResult) firstResult = result;
+    const rows = pick(result);
+    const list = Array.isArray(rows) ? rows : [];
+    all.push(...list);
+    const pagination = result?.data?.pagination || result?.pagination || null;
+    const totalPages = pagination?.pages || (pagination?.total ? Math.ceil(pagination.total / (pagination.page_size || pageSize)) : 0);
+    if (totalPages) {
+      if (page >= totalPages) break;
+    } else if (list.length < pageSize) {
+      break;
+    }
+    page += 1;
+    if (page > 200) break; // 安全上限，防异常分页元数据死循环
+  }
+  return { rows: all, firstResult };
 }
 
 // ============================================
@@ -223,10 +292,8 @@ export const classOps = {
     return result.data?.data || result.data || [];
   },
   getAll: async (params = {}) => {
-    const queryParams = { page_size: 1000, ...params };
-    const query = new URLSearchParams(queryParams).toString();
-    const result = await request(`/classes?${query}`);
-    return result.data?.data || result.data || [];
+    const { rows } = await fetchAllPages('/classes', { page_size: 1000, ...params });
+    return rows;
   },
   // Returns full response including pagination meta
   getPage: async (page = 1, pageSize = 20, extraParams = {}) => {
@@ -267,9 +334,8 @@ export const paymentOps = {
     return result.data?.data || result.data || [];
   },
   getAll: async (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const result = await request(query ? `/payments?${query}` : '/payments');
-    return result.data?.data || result.data || [];
+    const { rows } = await fetchAllPages('/payments', params);
+    return rows;
   },
   add: async (studentId, payment) => {
     // 使用正确的路由: /payments/student/:student_id
@@ -302,9 +368,9 @@ export const hourChangeOps = {
 // ============================================
 export const teacherOps = {
   getAll: async (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const result = await request(query ? `/teachers?${query}` : '/teachers');
-    return result.data?.data || result.data || [];
+    // org_id 等过滤参数原样透传（后端教师列表按 org_id 过滤）
+    const { rows } = await fetchAllPages('/teachers', params);
+    return rows;
   },
   getById: async (id) => {
     const result = await request(`/teachers/${id}`);
@@ -338,9 +404,9 @@ export const teacherOps = {
 // 教师薪资相关操作
 // ============================================
 export const teacherPaymentOps = {
-  getAll: async () => {
-    const result = await request('/teacher-payments');
-    return result.data?.data || result.data || [];
+  getAll: async (params = {}) => {
+    const { rows } = await fetchAllPages('/teacher-payments', params);
+    return rows;
   },
   getById: async (id) => {
     const result = await request(`/teacher-payments/${id}`);
@@ -352,9 +418,14 @@ export const teacherPaymentOps = {
   },
   getVouchers: async (params = {}) => {
     const cleanParams = Object.fromEntries(Object.entries(params).filter(([_, v]) => v !== undefined && v !== ''));
-    const q = new URLSearchParams(cleanParams).toString();
-    const result = await request('/teacher-payments/vouchers' + (q ? '?' + q : ''));
-    return result.data;
+    const { rows, firstResult } = await fetchAllPages(
+      '/teacher-payments/vouchers', cleanParams,
+      (r) => (Array.isArray(r.data?.vouchers) ? r.data.vouchers : (r.data?.data || r.data || []))
+    );
+    const data = firstResult?.data;
+    // 保持原返回形状：{vouchers:[...]} 或数组
+    if (data && !Array.isArray(data) && Array.isArray(data.vouchers)) return { ...data, vouchers: rows };
+    return rows;
   },
   createVoucher: async (data) => {
     const result = await request('/teacher-payments/vouchers', {

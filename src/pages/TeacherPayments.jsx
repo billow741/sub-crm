@@ -9,6 +9,7 @@ import { teacherOps, teacherPaymentOps } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { showToast } from '../components/toast';
 
 export default function TeacherPayments() {
   // ── 导航与视图状态 ──
@@ -22,6 +23,9 @@ export default function TeacherPayments() {
   const [vouchers, setVouchers] = useState([]);
   const [vouchersLoading, setVouchersLoading] = useState(false);
   const [teachers, setTeachers] = useState([]);
+  const [boardError, setBoardError] = useState('');
+  const [paymentsError, setPaymentsError] = useState('');
+  const [vouchersError, setVouchersError] = useState('');
 
   // ── 结算单筛选与分页 (20条/页) ──
   const [filterTeacher, setFilterTeacher] = useState('');
@@ -40,6 +44,7 @@ export default function TeacherPayments() {
   // 1. 新建结算单
   const [showModal, setShowModal] = useState(false);
   const [creatingSettlement, setCreatingSettlement] = useState(false);
+  const [settlementIdempotencyKey, setSettlementIdempotencyKey] = useState('');
   const [teacherAdvanceInfo, setTeacherAdvanceInfo] = useState({ balance: 0, count: 0 });
   const [settlementPreview, setSettlementPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -101,8 +106,10 @@ export default function TeacherPayments() {
     try {
       const data = await teacherPaymentOps.getBoardSummary();
       setBoardData(data || { teachers: [], global_stats: {} });
+      setBoardError('');
     } catch (err) {
       console.error('加载看板汇总失败:', err);
+      setBoardError(err.message || '加载失败');
     }
     setBoardLoading(false);
   };
@@ -112,8 +119,10 @@ export default function TeacherPayments() {
     try {
       const data = await teacherPaymentOps.getAll();
       setPayments(Array.isArray(data) ? data : []);
+      setPaymentsError('');
     } catch (err) {
       console.error('加载结算单列表失败:', err);
+      setPaymentsError(err.message || '加载失败');
     }
     setPaymentsLoading(false);
   };
@@ -123,8 +132,10 @@ export default function TeacherPayments() {
     try {
       const data = await teacherPaymentOps.getVouchers();
       setVouchers(Array.isArray(data?.vouchers) ? data.vouchers : (Array.isArray(data) ? data : []));
+      setVouchersError('');
     } catch (err) {
       console.error('加载付款单流水失败:', err);
+      setVouchersError(err.message || '加载失败');
     }
     setVouchersLoading(false);
   };
@@ -271,6 +282,10 @@ export default function TeacherPayments() {
       notes: ''
     });
     setSettlementPreview(null);
+    // 每次打开表单生成一枚幂等键：双击/重试同一单不重复建单
+    setSettlementIdempotencyKey(
+      (window.crypto?.randomUUID ? window.crypto.randomUUID() : `settle-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    );
     setShowModal(true);
     if (initialTeacherId) {
       handleTeacherChangeInSettlement(initialTeacherId);
@@ -282,9 +297,10 @@ export default function TeacherPayments() {
   // 提交新建结算单
   const handleCreateSettlement = async (e) => {
     e.preventDefault();
+    if (creatingSettlement) return; // 双击禁用（按钮 disabled 之外再挡一层）
     setCreatingSettlement(true);
     try {
-      const result = await teacherPaymentOps.create(formData);
+      const result = await teacherPaymentOps.create({ ...formData, idempotency_key: settlementIdempotencyKey });
       const c50 = result.count_50min ?? 0;
       const c25 = result.count_25min ?? 0;
       const r50 = result.rate_50min ?? result.hourly_rate ?? 0;
@@ -301,11 +317,15 @@ export default function TeacherPayments() {
         msg += `\n⚡ 自动核销预付款: -₱${appliedAdv}\n`;
         msg += `• 待付余额: ₱${balDue} (${result.status === 'paid' ? '已全额结清' : '部分结清'})\n`;
       }
-      alert(msg);
+      showToast(msg, 'success');
       setShowModal(false);
       loadAllData();
     } catch (err) {
-      alert('创建结算单失败: ' + err.message);
+      if (err.status === 409) {
+        showToast('该教师此结算周期与已有结算单重叠，未重复建单。请核对周期后重试。\n' + err.message, 'error');
+      } else {
+        showToast('创建结算单失败: ' + err.message, 'error');
+      }
     }
     setCreatingSettlement(false);
   };
@@ -328,7 +348,7 @@ export default function TeacherPayments() {
   const handleCreateVoucher = async (e) => {
     e.preventDefault();
     if (!voucherForm.teacher_id || !voucherForm.amount || parseFloat(voucherForm.amount) <= 0) {
-      alert('请完整填写教师和有效付款金额');
+      showToast('请完整填写教师和有效付款金额', 'error');
       return;
     }
     setSubmittingVoucher(true);
@@ -340,27 +360,28 @@ export default function TeacherPayments() {
         settlement_id: voucherForm.settlement_id ? parseInt(voucherForm.settlement_id) : null
       });
 
-      alert(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: ${voucherForm.voucher_type === 'advance' ? '预付款' : '结算付款'}\n金额: ₱${voucherForm.amount}`);
+      showToast(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: ${voucherForm.voucher_type === 'advance' ? '预付款' : '结算付款'}\n金额: ₱${voucherForm.amount}`, 'success');
       setShowVoucherModal(false);
       loadAllData();
     } catch (err) {
-      alert('录入付款单失败: ' + err.message);
+      showToast('录入付款单失败: ' + err.message, 'error');
     }
     setSubmittingVoucher(false);
   };
 
   const handleDeleteVoucher = async (voucher) => {
     if (voucher.allocated_amount > 0) {
-      alert('该付款单已产生核销，无法直接撤销！如需撤销，请先取消对应的结算单以反冲释放核销额度。');
+      showToast('该付款单已产生核销，无法直接撤销！如需撤销，请先取消对应的结算单以反冲释放核销额度。', 'error');
       return;
     }
     if (!confirm(`确认撤销/删除此付款单 (凭证号: ${voucher.voucher_no})？金额 ₱${voucher.amount}`)) return;
 
     try {
       await teacherPaymentOps.deleteVoucher(voucher.id);
+      showToast('付款单已撤销', 'success');
       loadAllData();
     } catch (err) {
-      alert('撤销失败: ' + err.message);
+      showToast('撤销失败: ' + err.message, 'error');
     }
   };
 
@@ -386,10 +407,11 @@ export default function TeacherPayments() {
         paid_at: payDate,
         notes: payNotes
       });
+      showToast('结算单付款已记录', 'success');
       setShowPayModal(false);
       loadAllData();
     } catch (err) {
-      alert('支付结算失败: ' + err.message);
+      showToast('支付结算失败: ' + err.message, 'error');
     }
     setSubmittingPay(false);
   };
@@ -399,9 +421,10 @@ export default function TeacherPayments() {
     if (!confirm('确认取消此结算单？取消后将自动释放/反冲所有已核销的付款单额度。')) return;
     try {
       await teacherPaymentOps.cancel(id);
+      showToast('结算单已取消，核销额度已释放', 'success');
       loadAllData();
     } catch (err) {
-      alert('取消失败: ' + err.message);
+      showToast('取消失败: ' + err.message, 'error');
     }
   };
 
@@ -409,9 +432,10 @@ export default function TeacherPayments() {
     if (!confirm('确定要彻底删除此结算记录吗？')) return;
     try {
       await teacherPaymentOps.delete(id);
+      showToast('结算记录已删除', 'success');
       loadAllData();
     } catch (err) {
-      alert('删除失败: ' + err.message);
+      showToast('删除失败: ' + err.message, 'error');
     }
   };
 
@@ -423,7 +447,7 @@ export default function TeacherPayments() {
       const res = await teacherPaymentOps.getDetails(id);
       setDetailData(res);
     } catch (err) {
-      alert('加载明细失败: ' + err.message);
+      showToast('加载明细失败: ' + err.message, 'error');
       setShowDetailModal(false);
     }
     setDetailLoading(false);
@@ -445,11 +469,12 @@ export default function TeacherPayments() {
         hourly_rate: rateValue ? parseFloat(rateValue) : null,
         hourly_rate_25: rateValue25 ? parseFloat(rateValue25) : null
       });
+      showToast('时薪已保存', 'success');
       setShowRateModal(false);
       loadTeachers();
       loadBoardSummary();
     } catch (err) {
-      alert('保存失败: ' + err.message);
+      showToast('保存失败: ' + err.message, 'error');
     }
   };
 
@@ -652,6 +677,15 @@ export default function TeacherPayments() {
               <div className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-3"></div>
               <p className="text-sm">正在汇总各教师收支流水与看板指标...</p>
             </div>
+          ) : boardError ? (
+            <Card className="border-rose-200 bg-rose-50/60 shadow-none">
+              <CardContent className="p-12 text-center">
+                <AlertCircle className="w-10 h-10 mx-auto mb-2 text-rose-400" />
+                <p className="text-rose-700 font-medium">教师付款看板加载失败</p>
+                <p className="text-sm text-rose-500 mt-1">{boardError}</p>
+                <Button variant="outline" size="sm" onClick={loadBoardSummary} className="mt-4 bg-white">重试</Button>
+              </CardContent>
+            </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {(boardData.teachers || []).map(t => (
@@ -848,6 +882,15 @@ export default function TeacherPayments() {
                 <div className="w-7 h-7 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-2"></div>
                 <p className="text-sm">加载结算记录中...</p>
               </div>
+            ) : paymentsError ? (
+              <Card className="border-rose-200 bg-rose-50/60 shadow-none">
+                <CardContent className="p-12 text-center">
+                  <AlertCircle className="w-10 h-10 mx-auto mb-2 text-rose-400" />
+                  <p className="text-rose-700 font-medium">结算单列表加载失败（不是没有数据）</p>
+                  <p className="text-sm text-rose-500 mt-1">{paymentsError}</p>
+                  <Button variant="outline" size="sm" onClick={loadPayments} className="mt-4 bg-white">重试</Button>
+                </CardContent>
+              </Card>
             ) : filteredPayments.length === 0 ? (
               <Card className="border-dashed shadow-none bg-gray-50/50">
                 <CardContent className="p-12 text-center text-gray-400">
@@ -1058,6 +1101,15 @@ export default function TeacherPayments() {
                 <div className="w-7 h-7 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-2"></div>
                 <p className="text-sm">加载付款单流水中...</p>
               </div>
+            ) : vouchersError ? (
+              <Card className="border-rose-200 bg-rose-50/60 shadow-none">
+                <CardContent className="p-12 text-center">
+                  <AlertCircle className="w-10 h-10 mx-auto mb-2 text-rose-400" />
+                  <p className="text-rose-700 font-medium">付款单流水加载失败（不是没有数据）</p>
+                  <p className="text-sm text-rose-500 mt-1">{vouchersError}</p>
+                  <Button variant="outline" size="sm" onClick={loadVouchers} className="mt-4 bg-white">重试</Button>
+                </CardContent>
+              </Card>
             ) : filteredVouchers.length === 0 ? (
               <Card className="border-dashed shadow-none bg-gray-50/50">
                 <CardContent className="p-12 text-center text-gray-400">

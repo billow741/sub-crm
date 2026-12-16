@@ -5,6 +5,7 @@ import { teacherOps, classOps, packageOps, API_BASE_URL } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { showToast } from '../components/toast';
 
 const STATUS_LABELS = {
   scheduled: '已预约',
@@ -73,6 +74,9 @@ export default function TeacherPortal() {
   const [upcomingClasses, setUpcomingClasses] = useState([]);
   const [pastClasses, setPastClasses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [feedbackError, setFeedbackError] = useState('');
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [selectedClass, setSelectedClass] = useState(null);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
@@ -127,12 +131,13 @@ export default function TeacherPortal() {
 
   const loadTeacherData = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const teacherData = await teacherOps.getById(teacherId);
       setTeacher(teacherData);
 
-      const allClasses = await classOps.getAll();
-      const teacherClasses = allClasses.filter(c => c.teacher_id === parseInt(teacherId));
+      // 门户只拉本教师课程（后端 teacher_id 过滤 + 分页拉全），不再拉全校前端过滤
+      const teacherClasses = await classOps.getAll({ teacher_id: teacherId });
       setAllTeacherClasses(teacherClasses);
 
       const today = localDateStr();
@@ -144,6 +149,7 @@ export default function TeacherPortal() {
       setPastClasses(past.slice(0, 20));
     } catch (err) {
       console.error('Load error:', err);
+      setLoadError(err.message || '加载失败');
     }
     setLoading(false);
   };
@@ -158,11 +164,12 @@ export default function TeacherPortal() {
       fb_patterns: cls.fb_patterns || '',
       fb_grammar: cls.fb_grammar || '',
       fb_teacher_message: cls.fb_teacher_message || '',
-      fb_score_phonics: cls.fb_score_phonics ?? 5,
-      fb_score_vocab: cls.fb_score_vocab ?? 5,
-      fb_score_speaking: cls.fb_score_speaking ?? 4,
-      fb_score_listening: cls.fb_score_listening ?? 5,
-      fb_score_engagement: cls.fb_score_engagement ?? 5,
+      // 五维去默认造分：已有评分回显，未评为 null 须逐项点选（与教师端口径一致）
+      fb_score_phonics: cls.fb_score_phonics ?? null,
+      fb_score_vocab: cls.fb_score_vocab ?? null,
+      fb_score_speaking: cls.fb_score_speaking ?? null,
+      fb_score_listening: cls.fb_score_listening ?? null,
+      fb_score_engagement: cls.fb_score_engagement ?? null,
       fb_homework: cls.fb_homework || '',
       fb_next_preview: cls.fb_next_preview || '',
       fb_recording: cls.fb_recording || '',
@@ -170,7 +177,8 @@ export default function TeacherPortal() {
       unit_number: cls.unit_number || '',
       page_from: cls.page_from || '',
       page_to: cls.page_to || '',
-      status: cls.status || 'completed'
+      // 状态不默认 completed：scheduled 须显式选择完课/缺席/取消
+      status: cls.status === 'scheduled' ? '' : (cls.status || '')
     });
     try { setPronErrors(JSON.parse(cls.fb_pronunciation_errors || '[]')); } catch { setPronErrors([]); }
     try { setGramErrors(JSON.parse(cls.fb_grammar_errors || '[]')); } catch { setGramErrors([]); }
@@ -178,26 +186,52 @@ export default function TeacherPortal() {
       const m = item.match(/^(\S+)\s+(.+)$/);
       return m ? { word: m[1], meaning: m[2].trim() } : { word: item, meaning: '' };
     }));
+    setFeedbackError('');
     setShowFeedbackModal(true);
   };
 
+  const SCORE_KEYS = ['fb_score_phonics', 'fb_score_vocab', 'fb_score_speaking', 'fb_score_listening', 'fb_score_engagement'];
   const handleSubmitFeedback = async (e) => {
     e.preventDefault();
+    if (submittingFeedback) return;
+    // 真闭环校验：五维必点、评语必填（已反馈口径）、scheduled 必须选完课状态
+    if (SCORE_KEYS.some(k => !feedbackForm[k])) {
+      setFeedbackError('五维评分须逐项点选，未评分不能提交（不默认造分）。');
+      return;
+    }
+    if (!String(feedbackForm.fb_teacher_message || '').trim()) {
+      setFeedbackError('综合评语不能为空：已反馈以评语为准，空评语不算已反馈。');
+      return;
+    }
+    if (selectedClass.status === 'scheduled' && !feedbackForm.status) {
+      setFeedbackError('请选择完课确认（已完成扣课时 / 缺席 / 取消），未选择不提交、不假成功。');
+      return;
+    }
+    setFeedbackError('');
+    setSubmittingFeedback(true);
     try {
-      await classOps.update(selectedClass.id, {
+      // scheduled 提交带所选状态走完课扣时真闭环（completed 由后端原子扣时）
+      const updated = await classOps.update(selectedClass.id, {
         ...feedbackForm,
         fb_vocab: vocabList.filter(v => v.word.trim()).map(v => v.meaning.trim() ? `${v.word.trim()} ${v.meaning.trim()}` : v.word.trim()).join(', '),
         fb_pronunciation_errors: pronErrors.length ? JSON.stringify(pronErrors) : null,
         fb_grammar_errors: gramErrors.length ? JSON.stringify(gramErrors) : null,
         status: feedbackForm.status
       });
-
+      // 后端未真正落状态时明示拦截，不弹假成功
+      if (selectedClass.status === 'scheduled' && updated && updated.status && updated.status !== feedbackForm.status) {
+        setFeedbackError(`后端未确认完课状态（仍为 ${updated.status}），反馈未视为提交成功，请重试或联系管理员。`);
+        return;
+      }
       setShowFeedbackModal(false);
       setSelectedClass(null);
       loadTeacherData();
-      alert('反馈提交成功！');
+      showToast('反馈提交成功！', 'success');
     } catch (err) {
-      alert('提交失败：' + err.message);
+      setFeedbackError('提交失败：' + err.message);
+      showToast('提交失败：' + err.message, 'error');
+    } finally {
+      setSubmittingFeedback(false);
     }
   };
 
@@ -242,6 +276,19 @@ export default function TeacherPortal() {
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-8">
         <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin"></div>
         <p className="mt-4 text-gray-500 font-medium">加载中，请稍候...</p>
+      </div>
+    );
+  }
+
+  if (loadError && !teacher) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full p-8 text-center border-rose-200 bg-rose-50/60 shadow-lg">
+          <AlertTriangle className="w-10 h-10 mx-auto mb-3 text-rose-400" />
+          <h2 className="text-xl font-bold text-rose-700 mb-2">教师门户加载失败</h2>
+          <p className="text-rose-500 text-sm">{loadError}</p>
+          <Button variant="outline" size="sm" onClick={loadTeacherData} className="mt-4 bg-white">重试</Button>
+        </Card>
       </div>
     );
   }
@@ -631,16 +678,16 @@ export default function TeacherPortal() {
                       </div>
                       <span className="text-[10px] text-purple-700 bg-purple-100 font-bold px-2 py-0.5 rounded-full">用于里程碑雷达图</span>
                     </div>
-                    <p className="text-xs text-gray-500 mb-3">为本节课学生表现快速打分 (1-5星)，数据将直接聚合计算为里程碑能力雷达图。</p>
+                    <p className="text-xs text-gray-500 mb-3">为本节课学生表现快速打分 (1-5星)，五维须逐项点选、不默认造分，数据将直接聚合计算为里程碑能力雷达图。</p>
                     <div className="space-y-2">
                       {[
-                        { key: 'fb_score_phonics', icon: '🔤', label: '自然拼读与发音 (Phonics & Pronunciation)', fallback: 5 },
-                        { key: 'fb_score_vocab', icon: '📚', label: '词汇掌握与留存 (Vocabulary Retention)', fallback: 5 },
-                        { key: 'fb_score_speaking', icon: '🗣️', label: '自发表达与开口 (Spontaneous Speaking)', fallback: 4 },
-                        { key: 'fb_score_listening', icon: '🎧', label: '听力理解与反应 (Listening Comprehension)', fallback: 5 },
-                        { key: 'fb_score_engagement', icon: '🌟', label: '课堂参与专注度 (Classroom Engagement)', fallback: 5 },
+                        { key: 'fb_score_phonics', icon: '🔤', label: '自然拼读与发音 (Phonics & Pronunciation)' },
+                        { key: 'fb_score_vocab', icon: '📚', label: '词汇掌握与留存 (Vocabulary Retention)' },
+                        { key: 'fb_score_speaking', icon: '🗣️', label: '自发表达与开口 (Spontaneous Speaking)' },
+                        { key: 'fb_score_listening', icon: '🎧', label: '听力理解与反应 (Listening Comprehension)' },
+                        { key: 'fb_score_engagement', icon: '🌟', label: '课堂参与专注度 (Classroom Engagement)' },
                       ].map(dim => {
-                        const curScore = feedbackForm[dim.key] ?? dim.fallback;
+                        const curScore = feedbackForm[dim.key] ?? 0;
                         return (
                           <div key={dim.key} className="bg-white p-2.5 px-3 rounded-lg border border-purple-100 flex items-center justify-between shadow-xs">
                             <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
@@ -657,7 +704,7 @@ export default function TeacherPortal() {
                                   ★
                                 </button>
                               ))}
-                              <span className="text-xs font-bold text-gray-500 ml-1.5 w-4">{curScore}</span>
+                              <span className={`text-xs font-bold ml-1.5 w-10 ${curScore ? 'text-gray-500' : 'text-rose-500'}`}>{curScore || '未评'}</span>
                             </div>
                           </div>
                         );
@@ -746,6 +793,7 @@ export default function TeacherPortal() {
                         onChange={(e) => setFeedbackForm({ ...feedbackForm, status: e.target.value })}
                         className="w-full px-3 py-2 border border-primary-200 rounded-lg bg-white focus:ring-2 focus:ring-primary-500 text-sm font-medium"
                       >
+                        <option value="">请选择完课状态…</option>
                         <option value="completed">✅ 已完成 (正常扣课时)</option>
                         <option value="absent">❌ 学生缺席 (不扣课时)</option>
                         <option value="cancelled">🚫 已取消 (不扣课时)</option>
@@ -757,11 +805,16 @@ export default function TeacherPortal() {
               </div>
             </div>
 
-            <div className="shrink-0 p-4 border-t border-gray-100 bg-white flex justify-end gap-3 rounded-b-xl">
-              <Button type="button" variant="outline" onClick={() => setShowFeedbackModal(false)}>取消</Button>
-              <Button type="submit" variant="primary" form="feedbackForm">
-                {selectedClass.status !== 'scheduled' ? '保存修改' : '提交反馈'}
-              </Button>
+            <div className="shrink-0 p-4 border-t border-gray-100 bg-white rounded-b-xl">
+              {feedbackError && (
+                <p className="mb-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{feedbackError}</p>
+              )}
+              <div className="flex justify-end gap-3">
+                <Button type="button" variant="outline" onClick={() => setShowFeedbackModal(false)}>取消</Button>
+                <Button type="submit" variant="primary" form="feedbackForm" disabled={submittingFeedback}>
+                  {submittingFeedback ? '提交中...' : (selectedClass.status !== 'scheduled' ? '保存修改' : '提交反馈')}
+                </Button>
+              </div>
             </div>
           </Card>
         </div>

@@ -3,6 +3,7 @@ import { KeyRound, UserCog } from 'lucide-react';
 import { request } from '../store/api';
 import { Button } from './ui/Button';
 import PasswordInput from './PasswordInput';
+import { showToast } from './toast';
 
 // 账号管理（管理员）：教师/机构卡片上的登录账号状态与开通/改名/重置
 // account 为 null 表示未开通；onChanged 刷新父级账号列表
@@ -27,6 +28,12 @@ export default function AccountManager({ role, ownerId, ownerName, account, onCh
       } else {
         await request(`/accounts/${encodeURIComponent(account.id)}/reset-password`, { method: 'POST', body: { password } });
       }
+      showToast(
+        mode === 'create' ? `已为「${ownerName}」开通登录账号 ${username.trim()}`
+          : mode === 'rename' ? `「${ownerName}」用户名已改为 ${username.trim()}`
+          : `「${ownerName}」密码已重置，现有登录已失效，首次登录须改密`,
+        'success'
+      );
       close();
       onChanged?.();
     } catch (err) {
