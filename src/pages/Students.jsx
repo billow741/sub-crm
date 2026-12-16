@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { showToast } from '../components/toast';
+import { PageShell, PageHeader } from '../components/PageShell';
 
 export default function Students() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -182,20 +183,20 @@ export default function Students() {
   };
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">学生管理</h1>
-          <p className="text-gray-500 mt-1">共 {students.length} 名学生</p>
-        </div>
-        <Button onClick={() => setShowModal(true)} className="w-full sm:w-auto">
-          <Plus size={20} className="mr-2" aria-hidden="true" /> 
-          添加学生
-        </Button>
-      </div>
+    <PageShell>
+      <PageHeader
+        title="学生管理"
+        subtitle={`共 ${students.length} 名学生`}
+        actions={(
+          <Button onClick={() => setShowModal(true)} className="w-full sm:w-auto">
+            <Plus size={20} className="mr-2" aria-hidden="true" />
+            添加学生
+          </Button>
+        )}
+      />
 
       {/* 搜索筛选 */}
-      <div className="flex flex-col md:flex-row gap-3 mb-6">
+      <div className="flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
           <input
@@ -516,6 +517,6 @@ export default function Students() {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

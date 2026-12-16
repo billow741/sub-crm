@@ -230,7 +230,7 @@ export default function Organizations() {
                 <AccountManager role="org" ownerId={org.id} ownerName={org.name} account={accounts.find(a => a.role === 'org' && String(a.org_id) === String(org.id)) || null} onChanged={loadAccounts} />
                 {(org.unit_price_cny || org.unit_price_25_cny) && (
                   <div className="text-xs text-gray-500 font-medium">
-                    单价: <span className="text-primary-600">¥{org.unit_price_cny || '—'}</span> (50m) / <span className="text-orange-600">¥{org.unit_price_25_cny || '—'}</span> (25m)
+                    单价: <span className="text-primary-600">¥{org.unit_price_cny || '—'}</span> (50m) / <span className="text-primary-600">¥{org.unit_price_25_cny || '—'}</span> (25m)
                   </div>
                 )}
               </div>
@@ -324,10 +324,10 @@ export default function Organizations() {
                 {/* 结算与财务 */}
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
-                    <span className="w-1.5 h-4 bg-orange-400 rounded-full"></span>
+                    <span className="w-1.5 h-4 bg-primary-400 rounded-full"></span>
                     <h3 className="font-semibold text-gray-800 text-sm">财务与结算配置</h3>
                   </div>
-                  <div className="bg-orange-50/50 p-4 rounded-xl border border-orange-100/50 grid grid-cols-3 gap-3">
+                  <div className="bg-primary-50/50 p-4 rounded-xl border border-primary-100/50 grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 mb-1">50分钟课单价 (¥)</label>
                       <input
@@ -344,7 +344,7 @@ export default function Organizations() {
                         type="number" step="0.01"
                         value={formData.unit_price_25_cny}
                         onChange={e => setFormData({...formData, unit_price_25_cny: e.target.value})}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm"
                         placeholder="例如: 50"
                       />
                     </div>

@@ -965,7 +965,7 @@ export default function Comms() {
                                     }
                                     className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                                       formState.actionType === 'forward'
-                                        ? 'bg-primary-500 text-white'
+                                        ? 'bg-primary-600 text-white'
                                         : 'text-gray-600 hover:text-gray-900'
                                     }`}
                                   >

@@ -319,7 +319,7 @@ function Classes() {
                     onClick={() => handleQuickFilter('teacher', t)}
                     className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                       quickFilter.teacher === t
-                        ? 'bg-primary-500 text-white border-primary-500'
+                        ? 'bg-primary-600 text-white border-primary-600'
                         : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
                     }`}
                   >{t}</button>
@@ -336,7 +336,7 @@ function Classes() {
                   onClick={() => handleQuickFilter('status', s.key)}
                   className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                     quickFilter.status === s.key
-                      ? 'bg-primary-500 text-white border-primary-500'
+                      ? 'bg-primary-600 text-white border-primary-600'
                       : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
                   }`}
                 >{s.label}</button>
@@ -352,7 +352,7 @@ function Classes() {
                   onClick={() => handleQuickFilter('dateRange', d.key)}
                   className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                     quickFilter.dateRange === d.key
-                      ? 'bg-primary-500 text-white border-primary-500'
+                      ? 'bg-primary-600 text-white border-primary-600'
                       : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
                   }`}
                 >{d.label}</button>
@@ -469,7 +469,7 @@ function Classes() {
                           ) : (cls.is_trial === 1 && assessments.some(a => parseInt(a.class_id) === parseInt(cls.id))) ? (
                             <button
                               onClick={() => setShowFeedbackModal(cls)}
-                              className="inline-flex items-center gap-1 text-orange-600 hover:text-orange-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded p-1 -ml-1"
+                              className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
                             >
                               <FileText size={16} aria-hidden="true" />
                               <span className="hidden sm:inline">查看报告</span>
@@ -662,7 +662,7 @@ function Classes() {
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h2 className="text-xl font-bold text-gray-800">{isTrialReport ? '📝 体验课评估报告' : '上课反馈详情'}</h2>
               <div className="flex items-center gap-3">
-                {isTrialReport && <span className="text-sm text-orange-600 font-medium bg-orange-50 px-2 py-1 rounded">🎁 体验课</span>}
+                {isTrialReport && <span className="text-sm text-primary-600 font-medium bg-primary-50 px-2 py-1 rounded">🎁 体验课</span>}
                 <button 
                   onClick={() => setShowFeedbackModal(null)}
                   className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
@@ -697,13 +697,13 @@ function Classes() {
                         <div key={item[0]} className="flex items-center justify-between py-1">
                           <span className="text-sm text-gray-600">{item[1]}</span>
                           <span className="text-lg tracking-tight">
-                            {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[item[0]]||0) ? 'text-orange-400' : 'text-gray-300'}>★</span>)}
+                            {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[item[0]]||0) ? 'text-amber-400' : 'text-gray-300'}>★</span>)}
                           </span>
                         </div>
                       ))}
                     </div>
                   ))}
-                  <div className="border border-gray-200 rounded-lg p-3 bg-orange-50">
+                  <div className="border border-gray-200 rounded-lg p-3 bg-primary-50">
                     <div className="font-medium text-gray-700 text-sm mb-2">📋 综合评估</div>
                     {a.recommended_level && <div className="mb-2"><span className="text-sm font-medium text-gray-700">🎓 建议级别</span><span className="ml-2 text-sm bg-blue-50 text-blue-700 px-2 py-0.5 rounded">{a.recommended_level}</span></div>}
                     {a.strengths && <div className="mb-2"><span className="text-sm font-medium text-gray-700">💪 孩子的亮点</span><div className="text-sm text-gray-600 whitespace-pre-wrap mt-1">{a.strengths}</div></div>}

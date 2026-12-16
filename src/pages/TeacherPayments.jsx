@@ -563,7 +563,7 @@ export default function TeacherPayments() {
 
       {/* ── 📊 全局核心 KPI 指标卡片 ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-amber-50 to-orange-50/60 border-amber-200/80 shadow-sm">
+        <Card className="bg-gradient-to-br from-amber-50 to-primary-50/60 border-amber-200/80 shadow-sm">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider mb-1">待付结算总额</p>

@@ -1,7 +1,7 @@
 import React from 'react';
 
 const variantClasses = {
-  primary: 'bg-primary-500 text-white hover:bg-primary-600 focus-visible:ring-primary-500 border border-transparent',
+  primary: 'bg-primary-600 text-white hover:bg-primary-700 focus-visible:ring-primary-500 border border-transparent',
   secondary: 'bg-gray-100 text-gray-700 hover:bg-gray-200 focus-visible:ring-gray-500 border border-transparent',
   outline: 'bg-transparent text-gray-700 hover:bg-gray-50 focus-visible:ring-gray-500 border border-gray-300',
   danger: 'bg-danger-500 text-white hover:bg-danger-600 focus-visible:ring-danger-500 border border-transparent',

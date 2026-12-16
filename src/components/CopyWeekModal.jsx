@@ -259,7 +259,7 @@ export default function CopyWeekModal({
                   <div
                     key={idx}
                     className={`flex items-center gap-2 px-3 py-2 text-sm ${
-                      p.has_conflict ? 'bg-orange-50 text-orange-700' : ''
+                      p.has_conflict ? 'bg-amber-50 text-amber-700' : ''
                     }`}
                   >
                     {p.has_conflict && <AlertTriangle size={14} />}

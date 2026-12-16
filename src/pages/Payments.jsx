@@ -10,6 +10,11 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { showToast } from '../components/toast';
+import { PageShell, PageHeader } from '../components/PageShell';
+import SalaryGate from '../components/SalaryGate';
+import TeacherPayments from './TeacherPayments';
+import { Lock } from 'lucide-react';
+import { isSalaryUnlocked } from '../store/api';
 
 export default function Payments() {
   const [payments, setPayments] = useState([]);
@@ -20,6 +25,18 @@ export default function Payments() {
   const [submitting, setSubmitting] = useState(false);
   const [paymentKey, setPaymentKey] = useState('');
   const [loading, setLoading] = useState(true);
+  // 收款管理双子 Tab：收款记录｜薪资结算（薪资门锁定不露数，见 SalaryGate）
+  const [activeTab, setActiveTab] = useState('records');
+  const [, setSalaryTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setSalaryTick(t => t + 1);
+    window.addEventListener('crm:salary-unlocked', bump);
+    window.addEventListener('crm:salary-locked', bump);
+    return () => {
+      window.removeEventListener('crm:salary-unlocked', bump);
+      window.removeEventListener('crm:salary-locked', bump);
+    };
+  }, []);
   const [loadError, setLoadError] = useState('');
   const [orgs, setOrgs] = useState([]);
   const [formData, setFormData] = useState({
@@ -170,21 +187,48 @@ export default function Payments() {
     .reduce((sum, p) => sum + (p.amount || 0), 0);
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      {/* 顶部标题与操作栏 */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">收款记录</h1>
-          <p className="text-sm text-gray-500 mt-1">管理学员课时缴费明细与流水统计</p>
-        </div>
-        <Button
-          onClick={() => { setPaymentKey(newIdempotencyKey('payment')); setShowModal(true); }}
-          className="gap-2 self-start sm:self-auto shadow-sm"
+    <PageShell>
+      <PageHeader
+        title="收款管理"
+        subtitle="学员收款流水与教师薪资结算"
+        actions={activeTab === 'records' ? (
+          <Button
+            onClick={() => { setPaymentKey(newIdempotencyKey('payment')); setShowModal(true); }}
+            className="gap-2 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            添加收款
+          </Button>
+        ) : null}
+      />
+
+      {/* 双子 Tab：收款记录｜薪资结算 */}
+      <div className="flex items-center gap-2 border-b border-gray-200" role="tablist" aria-label="收款管理">
+        <button
+          type="button" role="tab" aria-selected={activeTab === 'records'}
+          onClick={() => setActiveTab('records')}
+          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'records' ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
         >
-          <Plus className="w-4 h-4" />
-          添加收款
-        </Button>
+          <Receipt className="w-4 h-4" aria-hidden="true" />
+          收款记录
+        </button>
+        <button
+          type="button" role="tab" aria-selected={activeTab === 'salary'}
+          onClick={() => setActiveTab('salary')}
+          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'salary' ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          <DollarSign className="w-4 h-4" aria-hidden="true" />
+          薪资结算
+          {!isSalaryUnlocked() && <Lock className="w-3.5 h-3.5 text-gray-400" aria-label="已锁定" />}
+        </button>
       </div>
+
+      {activeTab === 'salary' ? (
+        <SalaryGate>
+          <TeacherPayments />
+        </SalaryGate>
+      ) : (
+      <>
 
       {/* 收入数据卡片 */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -361,7 +405,7 @@ export default function Payments() {
                         onClick={() => setCurrentPage(page)}
                         className={`w-8 h-8 flex items-center justify-center rounded-lg text-sm font-bold transition-all ${
                           currentPage === page 
-                            ? 'bg-primary-500 text-white shadow-md' 
+                            ? 'bg-primary-600 text-white shadow-md' 
                             : 'text-gray-600 hover:bg-gray-100'
                         }`}
                       >
@@ -388,6 +432,9 @@ export default function Payments() {
           </div>
         )}
       </Card>
+
+      </>
+      )}
 
       {/* 添加收款弹窗 */}
       {showModal && (
@@ -548,6 +595,6 @@ export default function Payments() {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

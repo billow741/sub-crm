@@ -133,13 +133,13 @@ export default function OrgPackages() {
             <Package className="w-6 h-6 text-gray-500" />
           </div>
         </Card>
-        <Card className="p-5 flex items-center justify-between bg-gradient-to-br from-white to-orange-50/30 border-orange-100/50">
+        <Card className="p-5 flex items-center justify-between bg-gradient-to-br from-white to-primary-50/30 border-primary-100/50">
           <div>
-            <p className="text-sm font-medium text-orange-600/80">已消耗课时</p>
-            <p className="text-3xl font-bold text-orange-600 mt-1">{usedHours}</p>
+            <p className="text-sm font-medium text-primary-600/80">已消耗课时</p>
+            <p className="text-3xl font-bold text-primary-600 mt-1">{usedHours}</p>
           </div>
-          <div className="w-12 h-12 bg-orange-50 rounded-full flex items-center justify-center border border-orange-100">
-            <CheckCircle className="w-6 h-6 text-orange-400" />
+          <div className="w-12 h-12 bg-primary-50 rounded-full flex items-center justify-center border border-primary-100">
+            <CheckCircle className="w-6 h-6 text-primary-400" />
           </div>
         </Card>
         <Card className="p-5 flex items-center justify-between bg-gradient-to-br from-white to-success-50/30 border-success-100/50">
@@ -191,7 +191,7 @@ export default function OrgPackages() {
                 <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
                   <td className="px-5 py-3 font-medium text-gray-900">{p.org_name}</td>
                   <td className="px-5 py-3 text-center">{p.total_hours}</td>
-                  <td className="px-5 py-3 text-center font-medium text-orange-500">{p.used_hours}</td>
+                  <td className="px-5 py-3 text-center font-medium text-primary-500">{p.used_hours}</td>
                   <td className="px-5 py-3 text-center font-bold text-success-600">{p.remaining_hours}</td>
                   <td className="px-5 py-3 text-center text-gray-500">¥{p.unit_price_cny}</td>
                   <td className="px-5 py-3 text-right font-medium">¥{p.amount_cny?.toLocaleString()}</td>
@@ -341,7 +341,7 @@ export default function OrgPackages() {
                 </div>
                 <div>
                   <p className="text-gray-500 text-xs mb-1">总课时 / 已用</p>
-                  <p className="font-medium text-gray-900">{showAllocModal.total_hours} / <span className="text-orange-600">{showAllocModal.used_hours}</span></p>
+                  <p className="font-medium text-gray-900">{showAllocModal.total_hours} / <span className="text-primary-600">{showAllocModal.used_hours}</span></p>
                 </div>
                 <div>
                   <p className="text-gray-500 text-xs mb-1">剩余可用</p>

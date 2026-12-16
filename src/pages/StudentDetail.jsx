@@ -581,7 +581,7 @@ export default function StudentDetail() {
                       <div key={cls.id} className="py-3.5 first:pt-2 last:pb-0 flex items-start justify-between gap-3 group">
                         <div className="flex items-start gap-3.5 min-w-0">
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                            isTrialReport ? 'bg-orange-50 text-orange-600 border border-orange-100' :
+                            isTrialReport ? 'bg-primary-50 text-primary-600 border border-primary-100' :
                             hasFeedback ? 'bg-primary-50 text-primary-600 border border-primary-100' : 
                             cls.status === 'completed' ? 'bg-success-50 text-success-600 border border-success-100' : 'bg-gray-100 text-gray-400'
                           }`}>
@@ -622,7 +622,7 @@ export default function StudentDetail() {
                             <Button 
                               variant="outline" 
                               size="sm"
-                              className={`h-7 text-xs px-2.5 shadow-none ${isTrialReport ? 'text-orange-600 border-orange-200 hover:bg-orange-50' : 'text-primary-600 border-primary-200 hover:bg-primary-50'}`}
+                              className={`h-7 text-xs px-2.5 shadow-none ${isTrialReport ? 'text-primary-600 border-primary-200 hover:bg-primary-50' : 'text-primary-600 border-primary-200 hover:bg-primary-50'}`}
                               onClick={() => isTrialReport
                                 ? setShowAssessmentFeedback(assessments.find(a => parseInt(a.class_id) === parseInt(cls.id)))
                                 : setShowFeedbackModal(cls)}
@@ -809,7 +809,7 @@ export default function StudentDetail() {
                               <Button 
                                 variant="outline" 
                                 size="sm" 
-                                className="h-7 text-xs px-2.5 border-orange-200 text-orange-700 bg-orange-50 hover:bg-orange-100 flex items-center gap-1.5"
+                                className="h-7 text-xs px-2.5 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100 flex items-center gap-1.5"
                                 onClick={() => setShowAssessmentFeedback(assessments.find(a => parseInt(a.class_id) === parseInt(cls.id)))}
                               >
                                 <FileText className="w-3.5 h-3.5" />
@@ -1073,20 +1073,20 @@ export default function StudentDetail() {
             <CardHeader className="flex-col items-start gap-1 pb-5">
               <div className="flex items-center justify-between w-full">
                 <h3 className="font-bold text-gray-900 flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-orange-500" />
+                  <FileText className="w-5 h-5 text-primary-500" />
                   体验课评估报告
                 </h3>
-                <Badge variant="warning" className="bg-orange-100 text-orange-700">共 {assessments.length} 份</Badge>
+                <Badge variant="warning" className="bg-primary-100 text-primary-700">共 {assessments.length} 份</Badge>
               </div>
             </CardHeader>
             <div className="p-6 pt-0">
               {assessments.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {assessments.map(a => (
-                    <div key={a.id} className="border border-gray-100 rounded-xl p-5 hover:border-orange-200 hover:shadow-md transition-all bg-white cursor-pointer group" onClick={() => setShowAssessmentFeedback(a)}>
+                    <div key={a.id} className="border border-gray-100 rounded-xl p-5 hover:border-primary-200 hover:shadow-md transition-all bg-white cursor-pointer group" onClick={() => setShowAssessmentFeedback(a)}>
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex flex-col gap-1.5">
-                          {a.is_trial === 1 && <span className="text-xs px-2.5 py-0.5 rounded-md font-bold w-fit bg-orange-100 text-orange-800">🎁 体验课评估</span>}
+                          {a.is_trial === 1 && <span className="text-xs px-2.5 py-0.5 rounded-md font-bold w-fit bg-primary-100 text-primary-800">🎁 体验课评估</span>}
                           <span className="text-sm text-gray-500 flex items-center gap-2">
                             <Calendar className="w-3.5 h-3.5 text-gray-400" /> {a.class_date} {(a.start_time||'').substring(0,5)}
                           </span>
@@ -1095,7 +1095,7 @@ export default function StudentDetail() {
                           <Button 
                             variant="ghost" 
                             size="sm" 
-                            className="text-orange-600 hover:text-orange-700 bg-orange-50/80 hover:bg-orange-100 text-xs h-7 px-2"
+                            className="text-primary-600 hover:text-primary-700 bg-primary-50/80 hover:bg-primary-100 text-xs h-7 px-2"
                             onClick={(e) => { e.stopPropagation(); openAssessmentReport(a); }}
                           >
                             PDF
@@ -1120,7 +1120,7 @@ export default function StudentDetail() {
                 </div>
               ) : (
                 <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                  <FileText className="w-10 h-10 mx-auto mb-3 opacity-30 text-orange-500" />
+                  <FileText className="w-10 h-10 mx-auto mb-3 opacity-30 text-primary-500" />
                   <p className="text-sm">暂无体验课评估报告</p>
                 </div>
               )}
@@ -1422,7 +1422,7 @@ export default function StudentDetail() {
                   {showFeedbackModal.homework && (
                     <div>
                       <h3 className="text-sm font-bold text-gray-700 mb-1.5 flex items-center gap-1.5"><Edit className="w-4 h-4" /> 作业布置</h3>
-                      <div className="bg-orange-50/50 rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed border border-orange-100">
+                      <div className="bg-primary-50/50 rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed border border-primary-100">
                         {showFeedbackModal.homework}
                       </div>
                     </div>
@@ -1551,8 +1551,8 @@ export default function StudentDetail() {
 
                 {showProgressReportModal.improvements && (
                   <div>
-                    <h4 className="font-bold text-orange-700 mb-2">📈 建议重点提升</h4>
-                    <div className="p-4 bg-orange-50/50 rounded-xl text-orange-900 border border-orange-100 whitespace-pre-wrap leading-relaxed">
+                    <h4 className="font-bold text-primary-700 mb-2">📈 建议重点提升</h4>
+                    <div className="p-4 bg-primary-50/50 rounded-xl text-primary-900 border border-primary-100 whitespace-pre-wrap leading-relaxed">
                       {showProgressReportModal.improvements}
                     </div>
                   </div>
@@ -1587,9 +1587,9 @@ export default function StudentDetail() {
           <Card className="w-full max-w-2xl shadow-2xl border-0 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
             <CardHeader className="shrink-0 flex items-center justify-between border-b border-gray-100 bg-white">
               <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-orange-600" />
+                <FileText className="w-5 h-5 text-primary-600" />
                 <h2 className="text-lg font-bold text-gray-900">📝 体验课评估报告</h2>
-                <span className="text-xs bg-orange-50 text-orange-600 font-bold px-2 py-0.5 rounded-full border border-orange-200">🎁 体验课</span>
+                <span className="text-xs bg-primary-50 text-primary-600 font-bold px-2 py-0.5 rounded-full border border-primary-200">🎁 体验课</span>
               </div>
               <Button variant="ghost" size="sm" onClick={() => setShowAssessmentFeedback(null)} className="w-8 h-8 p-0 rounded-full">
                 <X className="w-5 h-5 text-gray-400" />
@@ -1610,7 +1610,7 @@ export default function StudentDetail() {
                 const a = showAssessmentFeedback;
                 const StarRow = ({ score }) => (
                   <span className="text-lg tracking-tight">
-                    {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[score]||0) ? 'text-orange-400' : 'text-gray-200'}>★</span>)}
+                    {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[score]||0) ? 'text-primary-400' : 'text-gray-200'}>★</span>)}
                   </span>
                 );
                 const dims = [
@@ -1634,7 +1634,7 @@ export default function StudentDetail() {
                       </div>
                     ))}
 
-                    <div className="border border-orange-100 rounded-xl p-4 bg-orange-50/60 space-y-3">
+                    <div className="border border-primary-100 rounded-xl p-4 bg-primary-50/60 space-y-3">
                       <div className="font-bold text-gray-800 text-sm mb-1">📋 综合评估</div>
                       {a.recommended_level && (
                         <div className="mb-2">
@@ -1645,13 +1645,13 @@ export default function StudentDetail() {
                       {a.strengths && (
                         <div className="mb-2">
                           <span className="text-sm font-medium text-gray-700">💪 孩子的亮点</span>
-                          <div className="text-sm text-gray-600 whitespace-pre-wrap mt-1 bg-white/70 p-2.5 rounded-lg border border-orange-100/60">{a.strengths}</div>
+                          <div className="text-sm text-gray-600 whitespace-pre-wrap mt-1 bg-white/70 p-2.5 rounded-lg border border-primary-100/60">{a.strengths}</div>
                         </div>
                       )}
                       {a.improvements && (
                         <div className="mb-2">
                           <span className="text-sm font-medium text-gray-700">📈 建议重点提升</span>
-                          <div className="text-sm text-gray-600 whitespace-pre-wrap mt-1 bg-white/70 p-2.5 rounded-lg border border-orange-100/60">{a.improvements}</div>
+                          <div className="text-sm text-gray-600 whitespace-pre-wrap mt-1 bg-white/70 p-2.5 rounded-lg border border-primary-100/60">{a.improvements}</div>
                         </div>
                       )}
                       {a.teacher_message && (
@@ -1706,7 +1706,7 @@ export default function StudentDetail() {
             </div>
             
             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3 justify-end shrink-0">
-              <Button onClick={() => openAssessmentReport(showAssessmentFeedback)} className="bg-orange-500 hover:bg-orange-600 border-0 text-white font-medium shadow-sm">
+              <Button onClick={() => openAssessmentReport(showAssessmentFeedback)} className="bg-primary-600 hover:bg-primary-700 border-0 text-white font-medium shadow-sm">
                 <FileText className="w-4 h-4 mr-2" /> 导出 / 打印 PDF
               </Button>
               <Button variant="outline" onClick={() => setShowAssessmentFeedback(null)}>关闭</Button>

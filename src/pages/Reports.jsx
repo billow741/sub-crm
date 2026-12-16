@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { reportOps, organizationOps, getUserRole } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
+import { PageShell, PageHeader } from '../components/PageShell';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { showToast } from '../components/toast';
@@ -495,31 +496,20 @@ export default function Reports() {
   };
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      {/* ─── 页面标题与口径说明入口 ─── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary-50 text-primary-600 rounded-xl shadow-sm">
-              <BarChart2 className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">数据报表中心</h1>
-              <p className="text-sm text-gray-500 mt-0.5">
-                基于真实 D1 消课与课时流水的数据运营指标核算系统
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* 身份角标 */}
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          <span className="text-xs text-gray-400">当前身份:</span>
-          <Badge variant={isSuperAdmin ? 'primary' : 'warning'}>
-            {isSuperAdmin ? '👑 总部超级管理员' : '🏢 合作机构管理员'}
-          </Badge>
-        </div>
-      </div>
+    <PageShell>
+      <PageHeader
+        title="数据报表中心"
+        subtitle="基于真实 D1 消课与课时流水的数据运营指标核算系统"
+        icon={BarChart2}
+        actions={(
+          <>
+            <span className="text-xs text-gray-400">当前身份:</span>
+            <Badge variant={isSuperAdmin ? 'primary' : 'warning'}>
+              {isSuperAdmin ? '总部超级管理员' : '合作机构管理员'}
+            </Badge>
+          </>
+        )}
+      />
 
       {/* ─── 顶部通用控制栏骨架 ─── */}
       <Card className="border-gray-200 bg-white shadow-sm">
@@ -3371,6 +3361,6 @@ export default function Reports() {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

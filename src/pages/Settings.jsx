@@ -94,8 +94,8 @@ export default function SettingsPage() {
                   <div className="text-3xl font-black text-indigo-600 mb-1">{stats.students}</div>
                   <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">入库学生</div>
                 </div>
-                <div className="flex flex-col justify-center items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:border-orange-200 transition-colors">
-                  <div className="text-3xl font-black text-orange-600 mb-1">{stats.packages}</div>
+                <div className="flex flex-col justify-center items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:border-primary-200 transition-colors">
+                  <div className="text-3xl font-black text-primary-600 mb-1">{stats.packages}</div>
                   <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">售出课时包</div>
                 </div>
                 <div className="flex flex-col justify-center items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:border-blue-200 transition-colors">
@@ -135,30 +135,30 @@ export default function SettingsPage() {
                 </div>
               </div>
               
-              <div className="bg-orange-50 border border-orange-100 rounded-xl p-4">
+              <div className="bg-primary-50 border border-primary-100 rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Badge variant="secondary" className="bg-orange-200 text-orange-800 font-bold">试算示例</Badge>
+                  <Badge variant="secondary" className="bg-primary-200 text-primary-800 font-bold">试算示例</Badge>
                   <span className="text-xs text-gray-500">按当前系数 {coefficient || 0.66} 计算</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm text-gray-700 font-medium mt-3">
-                  <div className="flex items-center justify-between border-b border-orange-200/50 pb-1">
+                  <div className="flex items-center justify-between border-b border-primary-200/50 pb-1">
                     <span>25分钟单次消课：</span>
                     <span className="font-bold text-gray-900">{coefficient || 0.66} 课时</span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-orange-200/50 pb-1">
+                  <div className="flex items-center justify-between border-b border-primary-200/50 pb-1">
                     <span>充值 25分钟 10节：</span>
                     <span className="font-bold text-gray-900">{((parseFloat(coefficient) || 0.66) * 10).toFixed(2)} 课时</span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-orange-200/50 pb-1">
+                  <div className="flex items-center justify-between border-b border-primary-200/50 pb-1">
                     <span>50分钟单次消课：</span>
                     <span className="font-bold text-gray-900">1.00 课时</span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-orange-200/50 pb-1">
+                  <div className="flex items-center justify-between border-b border-primary-200/50 pb-1">
                     <span>充值 50分钟 10节：</span>
                     <span className="font-bold text-gray-900">10.00 课时</span>
                   </div>
                 </div>
-                <p className="text-[10px] text-orange-600/80 mt-3 font-bold">* 注：教师薪酬结算按实际上课次数独立计费，不受此系数影响。</p>
+                <p className="text-[10px] text-primary-600/80 mt-3 font-bold">* 注：教师薪酬结算按实际上课次数独立计费，不受此系数影响。</p>
               </div>
             </CardContent>
           </Card>

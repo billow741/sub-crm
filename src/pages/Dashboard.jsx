@@ -4,6 +4,7 @@ import { getStats, getTodayClasses } from '../store';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
+import { PageShell, PageHeader } from '../components/PageShell';
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
@@ -112,14 +113,11 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto">
-      <div className="mb-6 md:mb-8">
-        <h1 className="text-2xl font-bold text-gray-800">仪表盘</h1>
-        <p className="text-gray-500 mt-1">欢迎使用阳光桥 CRM 系统</p>
-      </div>
+    <PageShell>
+      <PageHeader title="仪表盘" subtitle="欢迎使用阳光桥 CRM 系统" />
 
       {/* 统计卡片 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 md:gap-6 mb-6 md:mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 md:gap-6">
         {statCards.map((card, index) => (
           <Card key={index}>
             <CardContent>
@@ -267,6 +265,6 @@ export default function Dashboard() {
           </Card>
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }

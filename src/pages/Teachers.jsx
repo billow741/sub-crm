@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
-import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink, Lock, DollarSign, Loader2 } from 'lucide-react';
+import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { teacherOps, classOps } from '../store';
 import { showToast } from '../components/toast';
-import { teacherPaymentOps } from '../store/api';
 import OrgFilter from '../components/OrgFilter';
-import { setSelectedOrg, organizationOps, API_BASE_URL, request, setSalaryToken, isSalaryUnlocked } from '../store/api';
-import TeacherPayments from './TeacherPayments';
+import { setSelectedOrg, organizationOps, API_BASE_URL, request } from '../store/api';
+import { PageShell, PageHeader } from '../components/PageShell';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -32,11 +31,6 @@ export default function Teachers() {
   const [showModal, setShowModal] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [orgs, setOrgs] = useState([]);
-  const [activeTab, setActiveTab] = useState('list');
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [password, setPassword] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-  const [passwordVerified, setPasswordVerified] = useState(() => isSalaryUnlocked());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [summaryByTeacher, setSummaryByTeacher] = useState({});
@@ -61,17 +55,6 @@ export default function Teachers() {
   const loadAccounts = async () => {
     try { const r = await request('/accounts'); setAccounts(Array.isArray(r.data) ? r.data : []); } catch { setAccounts([]); }
   };
-  // 薪资凭证过期/被后端回锁（403 SALARY_LOCKED）：卸载薪资页，回到教师列表
-  useEffect(() => {
-    const onLocked = () => {
-      setPasswordVerified(false);
-      setActiveTab(prev => (prev === 'payments' ? 'list' : prev));
-      showToast('薪资验证已过期，请重新验证', 'error');
-    };
-    window.addEventListener('crm:salary-locked', onLocked);
-    return () => window.removeEventListener('crm:salary-locked', onLocked);
-  }, []);
-
   useEffect(() => {
     loadTeachers();
     loadClassSummary();
@@ -225,110 +208,28 @@ export default function Teachers() {
   const activeTeachers = filteredTeachers.filter(t => t.status === 'active');
   const inactiveTeachers = filteredTeachers.filter(t => t.status === 'inactive');
 
-  const handleTabChange = (tab) => {
-    if (tab === 'payments' && !passwordVerified) {
-      // 未验证不切 tab、不挂载 TeacherPayments、不发任何薪资请求
-      setShowPasswordModal(true);
-      document.body.style.overflow = 'hidden';
-      return;
-    }
-    setActiveTab(tab);
-  };
-
-  const verifyPassword = async () => {
-    try {
-      const data = await request('/settings/verify-teacher-payment-password', {
-        method: 'POST',
-        body: { password }
-      });
-      const result = data.data || data;
-      if (result?.valid && result?.salary_token) {
-        setSalaryToken(result.salary_token, result.expires_in);
-        setPasswordVerified(true);
-        setShowPasswordModal(false);
-        document.body.style.overflow = '';
-        setPassword('');
-        setPasswordError('');
-        setActiveTab('payments');
-      } else if (result?.valid) {
-        setPasswordError('验证未返回薪资凭证，请重试');
-      } else {
-        setPasswordError('密码错误，请重试');
-      }
-    } catch (err) {
-      setPasswordError('验证失败：' + err.message);
-    }
-  };
-
-  const handleClosePasswordModal = () => {
-    setShowPasswordModal(false);
-    document.body.style.overflow = '';
-    setPassword('');
-    setPasswordError('');
-    // 未验证时从未切到 payments，无需回退
-  };
-
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      {/* 顶部选项卡切换 */}
-      <div className="flex items-center justify-between border-b border-gray-200">
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveTab('list')}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'list'
-                ? 'border-primary-600 text-primary-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
+    <PageShell>
+      <PageHeader
+        title="教师管理"
+        subtitle={`管理中外教教师信息与授课权限 · 共 ${teachers.length} 名教师`}
+        actions={(
+          <Button
+            onClick={() => {
+              setEditingTeacher(null);
+              setFormData({
+                name: '', phone: '', email: '', subjects: '', hourly_rate: '',
+                status: 'active', notes: '', organization_ids: []
+              });
+              setShowModal(true);
+            }}
+            className="gap-2 shadow-sm"
           >
-            <User className="w-4 h-4" />
-            教师列表
-            <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">
-              {teachers.length}
-            </span>
-          </button>
-          <button
-            onClick={() => handleTabChange('payments')}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'payments'
-                ? 'border-primary-600 text-primary-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <DollarSign className="w-4 h-4" />
-            薪资结算
-            {passwordVerified ? (
-              <Badge variant="success" size="sm">已解锁</Badge>
-            ) : (
-              <Lock className="w-3.5 h-3.5 text-gray-400" />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {activeTab === 'list' ? (
-        <>
-          {/* 标题和操作 */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 tracking-tight">教师管理</h1>
-              <p className="text-sm text-gray-500 mt-1">管理中外教教师信息与授课权限</p>
-            </div>
-            <Button
-              onClick={() => {
-                setEditingTeacher(null);
-                setFormData({
-                  name: '', phone: '', email: '', subjects: '', hourly_rate: '',
-                  status: 'active', notes: '', organization_ids: []
-                });
-                setShowModal(true);
-              }}
-              className="gap-2 self-start sm:self-auto shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              添加教师
-            </Button>
-          </div>
+            <Plus className="w-4 h-4" />
+            添加教师
+          </Button>
+        )}
+      />
 
           {/* 跨日欠反馈（极简） */}
           {summaryError ? (
@@ -425,10 +326,6 @@ export default function Teachers() {
               )}
             </>
           </ListState>
-        </>
-      ) : (
-        <TeacherPayments />
-      )}
 
       {/* 删除教师确认（文案与实际一致：只删教师档案行） */}
       {deleteTarget && (
@@ -444,56 +341,6 @@ export default function Teachers() {
               <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting} className="flex-1 bg-white">取消</Button>
               <Button onClick={confirmDelete} disabled={deleting} className="flex-1 bg-rose-600 hover:bg-rose-700 text-white">
                 {deleting ? '删除中...' : '确认删除'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 密码验证弹窗 */}
-      {showPasswordModal && (
-        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 pb-2">
-              <div className="flex items-center gap-2 mb-2 text-primary-600">
-                <div className="p-2 bg-primary-50 rounded-lg">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <h2 className="text-lg font-bold text-gray-900">薪资权限验证</h2>
-              </div>
-              <p className="text-gray-500 text-xs mt-1">
-                查看教师薪资结算记录属于敏感财务操作，请输入授权密码：
-              </p>
-            </div>
-
-            <div className="p-6 pt-3 space-y-3">
-              <PasswordInput
-                
-                value={password}
-                onChange={(e) => { setPassword(e.target.value); setPasswordError(''); }}
-                onKeyDown={(e) => e.key === 'Enter' && verifyPassword()}
-                placeholder="请输入授权密码"
-                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm"
-                autoFocus
-              />
-              {passwordError && (
-                <p className="text-rose-500 text-xs font-medium">{passwordError}</p>
-              )}
-            </div>
-
-            <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3 shrink-0">
-              <Button
-                variant="outline"
-                onClick={handleClosePasswordModal}
-                className="flex-1 bg-white"
-              >
-                取消
-              </Button>
-              <Button
-                onClick={verifyPassword}
-                className="flex-1"
-              >
-                确认验证
               </Button>
             </div>
           </div>
@@ -672,7 +519,7 @@ export default function Teachers() {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -778,6 +625,14 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
           </div>
         </div>
       )}
+
+      <Link
+        to={`/teacher/${teacher.id}`}
+        className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm font-semibold shadow-sm hover:from-primary-700 hover:to-primary-800 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+      >
+        进入教师门户
+        <ExternalLink className="w-4 h-4" aria-hidden="true" />
+      </Link>
 
       <AccountManager role="teacher" ownerId={teacher.id} ownerName={teacher.name} account={account} onChanged={onAccountChanged} />
 

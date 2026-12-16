@@ -1,0 +1,50 @@
+/*
+ * SunnyBridge 设计令牌真源（sb-tokens）
+ * 品牌蓝锚点（Roger 定版，logo 蓝渐变）：#5BAADE → #2E7FC2 → #1D6FB8
+ * primary-600 = #1D6FB8，白字对比度 ≈5.2:1（AA）。
+ * tailwind.config.js 的 primary/success/warning/danger 全部引用这里的
+ * RGB 三元组变量，改色只改本文件。琥珀（warning）只作警告/主 CTA 语义，
+ * 不再作品牌主色。
+ */
+:root {
+  /* primary：logo 蓝色阶 */
+  --sb-primary-50: 239 246 252;   /* #EFF6FC */
+  --sb-primary-100: 220 235 247;  /* #DCEBF7 */
+  --sb-primary-200: 185 214 239;  /* #B9D6EF */
+  --sb-primary-300: 138 188 227;  /* #8ABCE3 */
+  --sb-primary-400: 91 170 222;   /* #5BAADE 渐变起点 */
+  --sb-primary-500: 46 127 194;   /* #2E7FC2 渐变中点 */
+  --sb-primary-600: 29 111 184;   /* #1D6FB8 渐变终点/主按钮，白字 AA */
+  --sb-primary-700: 24 90 150;    /* #185A96 */
+  --sb-primary-800: 20 74 124;    /* #144A7C */
+  --sb-primary-900: 15 58 97;     /* #0F3A61 */
+  --sb-primary-950: 10 42 71;     /* #0A2A47 */
+
+  /* 语义色（不随品牌翻色） */
+  --sb-success-50: 240 253 244;
+  --sb-success-100: 220 252 231;
+  --sb-success-200: 187 247 208;
+  --sb-success-500: 34 197 94;
+  --sb-success-600: 22 163 74;
+  --sb-success-700: 21 128 61;
+  --sb-success-800: 22 101 52;
+  --sb-warning-50: 255 251 235;
+  --sb-warning-100: 254 243 199;
+  --sb-warning-200: 253 230 138;
+  --sb-warning-500: 245 158 11;
+  --sb-warning-600: 217 119 6;
+  --sb-warning-700: 180 83 9;
+  --sb-warning-800: 146 64 14;
+  --sb-danger-50: 254 242 242;
+  --sb-danger-100: 254 226 226;
+  --sb-danger-200: 254 202 202;
+  --sb-danger-500: 239 68 68;
+  --sb-danger-600: 220 38 38;
+  --sb-danger-700: 185 28 28;
+  --sb-danger-800: 153 27 27;
+
+  /* 品牌渐变与页面基底 */
+  --sb-brand-gradient: linear-gradient(135deg, #5BAADE 0%, #2E7FC2 55%, #1D6FB8 100%);
+  --sb-page-bg: #f8fafc;
+  --sb-card-shadow: 0 2px 10px -2px rgba(15, 58, 97, 0.08);
+}
