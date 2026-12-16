@@ -1838,10 +1838,30 @@ return {ok:false};});})();
 
 <div class="container">
   <div id="bind-notice" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:13px;font-weight:600;"></div>
-  <!-- ===== 多孩切换器（student_ids>1 时显示，单孩不显示） ===== -->
+  <!-- ===== 多孩切换器 + 解绑当前孩子（有绑定学员时显示） ===== -->
   <div id="child-switcher" style="display:none;margin-bottom:12px;">
-    <div style="font-size:12px;font-weight:700;color:#64748B;margin-bottom:6px;">👨‍👩‍👧‍👦 切换孩子</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <div id="child-switcher-title" style="font-size:12px;font-weight:700;color:#64748B;">👨‍👩‍👧‍👦 切换孩子</div>
+      <button type="button" id="unbind-btn" style="padding:5px 12px;border:1px solid #FECACA;border-radius:100px;background:#FEF2F2;color:#B91C1C;font-size:12px;font-weight:700;cursor:pointer;">解绑当前孩子</button>
+    </div>
     <div id="child-switcher-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    <p id="unbind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+  </div>
+  <!-- ===== 无绑定学员提示（解绑最后一个孩子后） ===== -->
+  <div id="no-student-card" class="compact-card" style="display:none;margin-bottom:14px;">
+    <div style="font-size:14px;font-weight:700;color:#1E293B;margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
+    <p style="font-size:12.5px;color:#64748B;line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定链接，在本设备打开链接即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+  </div>
+  <!-- ===== 解绑二次确认弹窗 ===== -->
+  <div id="unbind-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
+    <div style="background:#fff;border-radius:16px;max-width:380px;width:100%;padding:22px;box-sizing:border-box;">
+      <div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:10px;">解绑孩子？</div>
+      <p id="unbind-modal-text" style="font-size:13px;color:#475569;line-height:1.7;margin:0 0 18px;"></p>
+      <div style="display:flex;gap:10px;">
+        <button type="button" id="unbind-cancel" style="flex:1;padding:11px;border:1.5px solid #E2E8F0;border-radius:10px;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;">取消</button>
+        <button type="button" id="unbind-confirm" style="flex:1;padding:11px;border:none;border-radius:10px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">确认解绑</button>
+      </div>
+    </div>
   </div>
   <!-- ===== 1. 学员核心档案卡片 (Compact Student Profile Card) ===== -->
   <div class="sp-info-card">
@@ -2421,10 +2441,12 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
       var nb=document.getElementById('bind-notice');if(nb){nb.textContent=notice;nb.style.display='block';}}}catch(e){}
   fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/me',{headers:window.__authHeaders()})
   .then(function(r){return r.json();}).then(async function(d){var ids=((d.data||d).student_ids||[]).map(String);
-    if(!ids.length)return;
+    if(!ids.length){localStorage.removeItem('sb_student_id');return;} // 无学员：loadStudentData 显示引导卡
     var cur=new URLSearchParams(location.search).get('student_id')||localStorage.getItem('sb_student_id');
     if(!cur||ids.indexOf(String(cur))<0){cur=ids[0];localStorage.setItem('sb_student_id',cur);}
-    if(ids.length<2)return; // 单孩不显示切换器
+    window.__boundStudentIds=ids;window.__currentStudentId=String(cur);window.__currentStudentName='';
+    var title=document.getElementById('child-switcher-title');
+    if(title)title.textContent=ids.length>1?'👨‍👩‍👧‍👦 切换孩子':'👨‍👩‍👧‍👦 我的孩子';
     var wrap=document.getElementById('child-switcher'),btns=document.getElementById('child-switcher-buttons');
     if(!wrap||!btns)return;
     for(var i=0;i<ids.length;i++){(function(sid){
@@ -2442,10 +2464,45 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
         var u=new URL(location.href);u.searchParams.set('student_id',String(sid));location.href=u.toString();};
       btns.appendChild(btn);
       apiGet('/students/'+sid).then(function(r){var stu=(r&&r.data)?r.data:r;
-        if(stu&&stu.name){label.textContent=stu.name;av.textContent=stu.name.substring(0,1);}}).catch(function(){});
+        if(stu&&stu.name){label.textContent=stu.name;av.textContent=stu.name.substring(0,1);
+          if(String(sid)===String(cur))window.__currentStudentName=stu.name;}}).catch(function(){});
     })(ids[i]);}
     wrap.style.display='block';
   }).catch(function(){}); })();
+
+// ===== 解绑当前孩子：二次确认 -> POST /auth/parent/unbind -> 切剩余孩子或无学员引导 =====
+(function(){
+  var btn=document.getElementById('unbind-btn'),modal=document.getElementById('unbind-modal');
+  if(!btn||!modal)return;
+  var cancel=document.getElementById('unbind-cancel'),confirmBtn=document.getElementById('unbind-confirm');
+  var text=document.getElementById('unbind-modal-text'),errBox=document.getElementById('unbind-error');
+  btn.onclick=function(){
+    var nm=window.__currentStudentName||'当前孩子';
+    text.textContent='确定要把「'+nm+'」从您的账号解绑吗？解绑后您将看不到'+nm+'的学习情况；其他孩子、账号和密码不受影响。之后可用老师发的绑定链接重新绑定。';
+    modal.style.display='flex';
+  };
+  cancel.onclick=function(){modal.style.display='none';};
+  modal.addEventListener('click',function(e){if(e.target===modal)modal.style.display='none';});
+  confirmBtn.onclick=async function(){
+    var sid=window.__currentStudentId||localStorage.getItem('sb_student_id');
+    if(!sid)return;
+    confirmBtn.disabled=true;confirmBtn.textContent='解绑中…';
+    try{
+      var r=await apiPost('/auth/parent/unbind',{student_id:sid});
+      var remaining=((r.data||r).student_ids||[]).map(String);
+      var nm=window.__currentStudentName||'该孩子';
+      try{sessionStorage.setItem('sb_bind_notice','✅ 已解绑「'+nm+'」。'+(remaining.length?'已切换到其他孩子。':'当前账号暂无绑定学员，可用绑定链接重新绑定。'));}catch(e){}
+      var u=new URL(location.href);u.searchParams.delete('bind');u.searchParams.delete('code');
+      if(remaining.length){localStorage.setItem('sb_student_id',remaining[0]);u.searchParams.set('student_id',remaining[0]);}
+      else{localStorage.removeItem('sb_student_id');u.searchParams.delete('student_id');}
+      location.href=u.toString();
+    }catch(err){
+      modal.style.display='none';
+      if(errBox){errBox.textContent='解绑失败：'+(err.message||'请稍后再试');errBox.style.display='block';}
+      confirmBtn.disabled=false;confirmBtn.textContent='确认解绑';
+    }
+  };
+})();
 
 function formatTime(time) {
   return time ? time.substring(0, 5) : '';
@@ -2689,6 +2746,26 @@ async function loadStudentData() {
   // 带 ?bind= 打开时等兑换完成，绝不抢跑跳登录页丢参数（成功后整页 reload，失败停在提示层）
   if (window.__bindPending) { await window.__bindPending; return; }
   var studentId = getStudentId();
+  if (window.__crmToken && window.__crmToken()) {
+    // 以服务端绑定列表为准：无学员显示引导卡（账号密码仍可登录），所选已解绑则切到剩余第一个
+    try {
+      var me = await apiGet('/auth/me');
+      var boundIds = ((me && me.data) ? me.data : me).student_ids || [];
+      boundIds = boundIds.map(String);
+      if (!boundIds.length) {
+        localStorage.removeItem('sb_student_id');
+        var card = document.getElementById('no-student-card');
+        if (card) card.style.display = 'block';
+        var nmEl = document.getElementById('student-name');
+        if (nmEl) nmEl.textContent = 'SunnyBridge 家长端';
+        return;
+      }
+      if (!studentId || boundIds.indexOf(String(studentId)) < 0) {
+        studentId = boundIds[0];
+        localStorage.setItem('sb_student_id', studentId);
+      }
+    } catch (e) { /* me 拉取失败走原流程 */ }
+  }
   if (!studentId) {
     window.location.href = './login.html';
     return;

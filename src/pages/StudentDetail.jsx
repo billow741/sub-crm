@@ -301,6 +301,17 @@ export default function StudentDetail() {
 
   const handleOpenParentPortal = async () => { await handleCopyParentLink(); };
 
+  const handleRemoveParentBindings = async () => {
+    if (!student) return;
+    if (!window.confirm(`确定解除全部家长账号对「${student.name}」的绑定吗？\n解除后家长将看不到该学员的学习情况（退课/换家长时使用）；之后可用绑定链接重新绑定。`)) return;
+    try {
+      const { request } = await import('../store/api');
+      const r = await request('/accounts/parent-bindings/remove', { method: 'POST', body: { student_id: student.id } });
+      const n = (r.data || r).removed_accounts;
+      alert(n > 0 ? `已解除 ${n} 个家长账号对该学员的绑定。` : '该学员当前没有家长绑定，无需解除。');
+    } catch (e) { alert('解除家长绑定失败：' + e.message); }
+  };
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center">
@@ -361,6 +372,9 @@ export default function StudentDetail() {
                 <Copy className="w-4 h-4" />
               </Button>
             </div>
+            <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
+              解除家长绑定
+            </Button>
           </div>
         </div>
 
