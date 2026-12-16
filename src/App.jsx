@@ -12,7 +12,6 @@ import Students from './pages/Students';
 import StudentDetail from './pages/StudentDetail';
 import Payments from './pages/Payments';
 import SettingsPage from './pages/Settings';
-import ParentView from './pages/ParentView';
 import Classes from './pages/Classes';
 import Teachers from './pages/Teachers';
 import Schedule from './pages/Schedule';
@@ -199,8 +198,6 @@ function App() {
                   <Route path="/org-packages" element={<OrgPackages />} />
                   <Route path="/textbooks" element={<Textbooks />} />
                   <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/parent" element={<ParentView />} />
-                  <Route path="/parent/:studentId" element={<ParentView />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </MainLayout>

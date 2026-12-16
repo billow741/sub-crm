@@ -11,7 +11,7 @@ workers_dev = true
 API_VERSION = "v1"
 DEBUG = "true"
 FEATURE_AUTO_DEDUCT = "true"
-RESEND_API_KEY = "re_7ZfLM9p9_27LogrTCeuFi37jHdPDKhNEV"
+# RESEND_API_KEY 已移除明文：用 wrangler secret 配置，旧值须轮换（包0）
 # LLM 配置 (OpenAI 兼容)
 # 使用 NVIDIA NIM 平台的视觉多模态大模型 (支持单图 OCR/目录结构解析/知识点提取，响应极速 ~3s)
 LLM_BASE_URL = "https://integrate.api.nvidia.com/v1"

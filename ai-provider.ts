@@ -2,7 +2,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerProvider("agentrouter-openai", {
     name: "AgentRouter openai",
     baseUrl: "https://agentrouter.org/v1",
-    apiKey: "sk-6tFKDVJyMQbAYqQZtdVp92QNqtBhk1nWQNCwk0HSOsDpRdSR",
+    apiKey: process.env.AGENTROUTER_API_KEY || "",
     api: "OpenAI Compatible",
     models: [
       {

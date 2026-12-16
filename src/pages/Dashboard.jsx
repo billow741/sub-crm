@@ -200,13 +200,6 @@ export default function Dashboard() {
                   <span className="text-sm md:text-base text-primary-700 font-medium">添加学生</span>
                 </Link>
                 <Link
-                  to="/payments?action=add"
-                  className="flex flex-col items-center justify-center p-4 md:p-6 bg-success-50 rounded-lg hover:bg-success-100 transition-colors focus-visible:ring-2 focus-visible:ring-success-500 focus-visible:outline-none group"
-                >
-                  <CreditCard className="w-6 h-6 md:w-8 md:h-8 mb-2 md:mb-3 text-success-500 group-hover:scale-110 transition-transform duration-200" aria-hidden="true" />
-                  <span className="text-sm md:text-base text-success-700 font-medium">添加收款</span>
-                </Link>
-                <Link
                   to="/settings"
                   className="flex flex-col items-center justify-center p-4 md:p-6 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:outline-none group col-span-2 md:col-span-1"
                 >

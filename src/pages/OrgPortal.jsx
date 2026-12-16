@@ -1,3 +1,4 @@
+// 冻结：机构端 canonical 为独立 org-portal（2026-12-16 包0定版），本内嵌版不再加功能，长期迁 React 时合并。
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { Building2, Users, Calendar, Clock, LogOut, ExternalLink, ShieldAlert, KeyRound } from 'lucide-react';

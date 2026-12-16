@@ -562,12 +562,6 @@ export const settingsOps = {
 };
 
 // ============================================
-// 数据导出/导入
-// ============================================
-export async function exportData(){throw new Error('全库导出已下线（A方案），备份走 D1 导出');}
-export async function importData(){throw new Error('全库导入已下线（A方案）');}
-
-// ============================================
 // 机构管理相关操作
 // ============================================
 export const organizationOps = {
@@ -638,7 +632,6 @@ export const textbookOps = {
 // 管理操作
 // ============================================
 export const adminOps = {
-  clearAll: async () => { throw new Error('清库入口已下线（A方案）'); },
   getStats: async () => {
     const result = await request('/admin/stats');
     return result.data;

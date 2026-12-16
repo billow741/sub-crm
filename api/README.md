@@ -1,3 +1,9 @@
+# ⚠️ 已退役归档（2026-12-16 包0）
+
+旧后端 sunnybridge-crm-api 已退役，现行后端为 crm-rebuild（sunnybridge-crm-api-v2）。本目录仅留历史参考，CI deploy-api job 已删除，禁止重新部署。明文密钥已移除，旧值须轮换。
+
+---
+
 # Sunnybridge CRM API
 
 Sunnybridge CRM REST API - 英语培训学校客户管理系统后端 API

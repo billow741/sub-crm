@@ -18,8 +18,6 @@ export {
   getStats,
   getTodayClasses,
   searchAll,
-  exportData,
-  importData,
   loadData,
   saveData,
 } from './api';
