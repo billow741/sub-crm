@@ -13,7 +13,7 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js?v=3').catch(err => {
+        navigator.serviceWorker.register('sw.js?v=4').catch(err => {
           console.warn('PWA ServiceWorker registration failed: ', err);
         });
       });
@@ -1740,18 +1740,68 @@
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
 window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+/* 绑定链接竞态修复：兑换完成前主流程必须等待（window.__bindPending），
+   不得抢跑跳 login.html 丢掉 ?bind= 参数；兑换期间显示占位，失败明确提示不静默跳转。 */
+window.__bindPending=null;
+window.__bindOverlay=function(state,msg){
+  function render(){
+    var ov=document.getElementById('sb-bind-overlay');
+    if(!ov){ov=document.createElement('div');ov.id='sb-bind-overlay';
+      ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(248,250,252,.97);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;';
+      document.body.appendChild(ov);}
+    var isLogin=/login\.html$/.test(location.pathname);
+    var btn='display:block;width:100%;margin-top:10px;padding:12px;border:none;border-radius:100px;background:#4B9FE0;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
+    var btn2='display:block;width:100%;margin-top:10px;padding:12px;border:1.5px solid #CBD5E1;border-radius:100px;background:#fff;color:#475569;font-size:14px;font-weight:700;cursor:pointer;';
+    if(state==='loading'){
+      ov.innerHTML='<div style="text-align:center;max-width:320px;"><div style="font-size:34px;margin-bottom:12px;">🔗</div>'
+        +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">正在绑定…</div>'
+        +'<div style="font-size:13px;color:#64748B;line-height:1.6;">正在为这台设备开通登录，请稍候，不要关闭页面。</div></div>';
+    }else{
+      ov.innerHTML='<div style="text-align:center;max-width:340px;width:100%;"><div style="font-size:34px;margin-bottom:12px;">⚠️</div>'
+        +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">绑定未完成</div>'
+        +'<div style="font-size:13px;color:#64748B;line-height:1.6;">'+msg+'</div>'
+        +'<button type="button" id="sb-bind-retry" style="'+btn+'">重新打开绑定链接</button>'
+        +(isLogin
+          ? '<button type="button" id="sb-bind-manual" style="'+btn2+'">手动输入绑定码</button>'
+          : (window.__bindHadToken
+              ? '<button type="button" id="sb-bind-home" style="'+btn2+'">返回首页</button>'
+              : '<button type="button" id="sb-bind-manual" style="'+btn2+'">手动输入绑定码</button>'))
+        +'</div>';
+      var retry=document.getElementById('sb-bind-retry');
+      if(retry)retry.onclick=function(){location.reload();};
+      var manual=document.getElementById('sb-bind-manual');
+      if(manual)manual.onclick=function(){
+        if(isLogin){ov.style.display='none';
+          var err=document.getElementById('password-error');
+          if(err){err.textContent='绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
+          var inp=document.getElementById('password-input');if(inp)inp.focus();}
+        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
+          location.href='./login.html';}};
+      var home=document.getElementById('sb-bind-home');
+      if(home)home.onclick=function(){if(window.__bindCleanUrl)history.replaceState(null,'',window.__bindCleanUrl);location.reload();};
+    }
+    ov.style.display='flex';
+  }
+  if(document.body)render();
+  else document.addEventListener('DOMContentLoaded',render);
+};
 (function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code)return;
-var hadToken=!!window.__crmToken();
-fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:window.__authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({code:code})})
-.then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){var v=x.d.data||x.d;
+var hadToken=!!window.__crmToken();window.__bindHadToken=hadToken;
 q.delete('bind');q.delete('code');var clean=location.pathname+(q.toString()?'?'+q:'');
+window.__bindCleanUrl=clean;
+window.__bindOverlay('loading');
+window.__bindPending=fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:window.__authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({code:code})})
+.then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){var v=x.d.data||x.d;
 if(x.ok&&v.token){localStorage.setItem('crm_token',v.token);
 if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
 var nm=v.student_name||'学员';
 try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
-history.replaceState(null,'',clean);location.reload();}
-else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
-history.replaceState(null,'',clean);if(hadToken)location.reload();}}).catch(function(){});})();
+history.replaceState(null,'',clean);location.reload();return {ok:true};}
+try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定链接无效或已使用，请重新生成。');}catch(e){}
+window.__bindOverlay('error','这个绑定链接无效或已被使用（每个链接只能用一次）。请在已登录的设备上重新生成，或联系老师重新发送。');
+return {ok:false};}).catch(function(){
+window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，链接仍然有效。');
+return {ok:false};});})();
 </script>
 </head>
 <body>
@@ -2501,6 +2551,8 @@ async function apiPost(endpoint, body) {
 
 // ===== 主流程 =====
 async function loadStudentData() {
+  // 带 ?bind= 打开时等兑换完成，绝不抢跑跳登录页丢参数（成功后整页 reload，失败停在提示层）
+  if (window.__bindPending) { await window.__bindPending; return; }
   var studentId = getStudentId();
   if (!studentId) {
     window.location.href = './login.html';

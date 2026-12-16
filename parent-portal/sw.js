@@ -1,15 +1,21 @@
-const CACHE_NAME = 'sunnybridge-pwa-v2';
+const CACHE_NAME = 'sunnybridge-pwa-v4'; // v4: 绑定链接竞态修复，升版清旧缓存
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  // 清掉旧版本缓存，避免旧 index.html 卡住新代码；页面本身走 network-first 不入缓存
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {
-  // PWA minimal offline support to pass Chrome WebAPK validation
+  // 导航/HTML 一律 network-first（不缓存页面），保证绑定链接等新代码立即生效；
+  // 其余请求同样直连网络，离线才回落提示。PWA minimal offline support to pass Chrome WebAPK validation
   event.respondWith(
     fetch(event.request).catch(() => {
       return new Response('目前处于离线状态 / You are offline', {
