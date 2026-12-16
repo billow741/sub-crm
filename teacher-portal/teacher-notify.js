@@ -21,7 +21,7 @@ function setupNotifications() {
   
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; border-bottom:1px solid #e2e8f0; font-weight:700; font-size:14px; color:#1e293b; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;';
-  header.innerHTML = '<span>Notifications</span><button id="notify-enable-btn" style="background:#7c3aed; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Enable push</button>';
+  header.innerHTML = '<span>Notifications</span><button id="notify-enable-btn" style="background:#1D6FB8; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Enable push</button>';
   
   const list = document.createElement('div');
   list.id = 'notify-list';
@@ -173,17 +173,20 @@ async function loadNotifications(onlyCount = false) {
     
     let html = '';
     data.forEach(n => {
-      const bg = n.is_read ? '#fff' : '#f5f3ff';
-      const icon = n.action_type === 'cancelled' ? '⚠️' : (n.action_type === 'updated' ? '⏰' : '📅');
+      const bg = n.is_read ? '#fff' : '#EFF6FC';
+      const iconSvg = function(p){return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#175A94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';};
+      const icon = n.action_type === 'cancelled' ? iconSvg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>')
+        : (n.action_type === 'updated' ? iconSvg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>')
+        : iconSvg('<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>'));
       html += `<div onclick="markNotifyRead(${Number(n.id) || 0})" style="padding:12px 16px; border-bottom:1px solid #f1f5f9; background:${bg}; cursor:pointer; transition:background 0.2s;">
         <div style="display:flex; align-items:start; gap:10px;">
-          <span style="font-size:18px; margin-top:2px;">${icon}</span>
+          <span style="margin-top:2px; display:inline-flex;">${icon}</span>
           <div style="flex:1;">
             <div style="font-size:13px; font-weight:600; color:#1e293b; margin-bottom:4px;">${encHtml(n.title)}</div>
             <div style="font-size:12px; color:#475569; line-height:1.4;">${encHtml(n.body)}</div>
             <div style="font-size:11px; color:#475569; margin-top:6px;">${formatNotifyTime(n.created_at)}</div>
           </div>
-          ${!n.is_read ? '<div style="width:8px; height:8px; background:#8b5cf6; border-radius:50%; margin-top:6px;"></div>' : ''}
+          ${!n.is_read ? '<div style="width:8px; height:8px; background:#2E7FC2; border-radius:50%; margin-top:6px;"></div>' : ''}
         </div>
       </div>`;
     });

@@ -8,10 +8,23 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.sunnybridge.qzz.io http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="referrer" content="same-origin">
     <script src="assets/tailwind-3.4.17.js"></script>
+    <script>
+    /* 包三品牌令牌层 (2026-12-16): logo 蓝为唯一主色, 琥珀为强调, 紫只留 AI (.sb-ai-*)。
+       purple/indigo 为历史类名别名, 色阶整体映射到 logo 蓝, 类名/逻辑/id 不动。
+       600=#1D6FB8 白字对比 5.23:1 (AA), 700=#175A94, 500=#2E7FC2 仅作非文字/大字。 */
+    tailwind.config = { theme: { extend: {
+      colors: {
+        brand: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
+        purple: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
+        indigo: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'}
+      },
+      fontSize: { xs: ['13px', { lineHeight: '18px' }] }
+    } } };
+  </script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #5BAADE 0%, #2E7FC2 55%, #1D6FB8 100%);
             min-height: 100vh;
         }
         .teacher-card {
@@ -58,7 +71,7 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
                 <label class="block text-sm font-medium text-gray-700 mb-2" for="password-input">Password</label>
                 <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="current-password">
             </div>
-            <button type="submit" id="login-btn" class="w-full py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-60">Log in</button>
+            <button type="submit" id="login-btn" class="w-full py-2 min-h-[44px] font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-60">Log in</button>
             <p id="password-error" class="hidden mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700 text-sm text-center" role="alert"></p>
             <p class="mt-4 text-center text-xs text-gray-600">Forgot your password? Please contact SunnyBridge admin to reset it.</p>
         </form>
