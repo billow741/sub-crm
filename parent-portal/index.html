@@ -1834,6 +1834,7 @@ return {ok:false};});})();
       <span id="notify-badge" style="display:none; position:absolute; top:2px; right:0; background:#ef4444; color:white; font-size:10px; font-weight:bold; padding:2px 5px; border-radius:100px; line-height:1;"></span>
     </button>
   </div>
+  <button type="button" id="logout-btn" style="display:none;margin-left:10px;padding:7px 14px;border:1.5px solid #E2E8F0;border-radius:100px;background:#fff;color:#475569;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">退出登录</button>
 </header>
 
 <div class="container">
@@ -1860,6 +1861,17 @@ return {ok:false};});})();
       <div style="display:flex;gap:10px;">
         <button type="button" id="unbind-cancel" style="flex:1;padding:11px;border:1.5px solid #E2E8F0;border-radius:10px;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;">取消</button>
         <button type="button" id="unbind-confirm" style="flex:1;padding:11px;border:none;border-radius:10px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">确认解绑</button>
+      </div>
+    </div>
+  </div>
+  <!-- ===== 退出登录二次确认弹窗 ===== -->
+  <div id="logout-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
+    <div style="background:#fff;border-radius:16px;max-width:380px;width:100%;padding:22px;box-sizing:border-box;">
+      <div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:10px;">退出登录？</div>
+      <p style="font-size:13px;color:#475569;line-height:1.7;margin:0 0 18px;">退出后，本设备将不再保持登录。下次打开需要用绑定链接，或您设置的账号密码重新登录；其他设备上的登录不受影响。</p>
+      <div style="display:flex;gap:10px;">
+        <button type="button" id="logout-cancel" style="flex:1;padding:11px;border:1.5px solid #E2E8F0;border-radius:10px;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;">取消</button>
+        <button type="button" id="logout-confirm" style="flex:1;padding:11px;border:none;border-radius:10px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">确认退出</button>
       </div>
     </div>
   </div>
@@ -2501,6 +2513,42 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
       if(errBox){errBox.textContent='解绑失败：'+(err.message||'请稍后再试');errBox.style.display='block';}
       confirmBtn.disabled=false;confirmBtn.textContent='确认解绑';
     }
+  };
+})();
+
+// ===== 退出登录：二次确认 -> POST /auth/logout 吊销当前会话 -> 清身份存储 -> 登录页 =====
+// 按钮在顶部栏常驻（单孩/多孩/无学员引导状态都可见），有 token 才显示。
+(function(){
+  var btn=document.getElementById('logout-btn'),modal=document.getElementById('logout-modal');
+  if(!btn||!modal)return;
+  if(window.__crmToken&&window.__crmToken())btn.style.display='block';
+  var cancel=document.getElementById('logout-cancel'),confirmBtn=document.getElementById('logout-confirm');
+  btn.onclick=function(){modal.style.display='flex';};
+  cancel.onclick=function(){modal.style.display='none';};
+  modal.addEventListener('click',function(e){if(e.target===modal)modal.style.display='none';});
+  confirmBtn.onclick=async function(){
+    confirmBtn.disabled=true;confirmBtn.textContent='退出中…';
+    // 先吊销服务端当前会话（只吊销本设备，其他设备不受影响）；网络失败也继续清本地，不把用户困在已退出状态外
+    try{
+      var isLocal=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+      var base=isLocal?'http://localhost:8787/api/v1':(window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1');
+      var controller=new AbortController();var timer=setTimeout(function(){controller.abort();},8000);
+      await fetch(base+'/auth/logout',{method:'POST',credentials:'include',
+        headers:window.__authHeaders({'Content-Type':'application/json'}),body:'{}',signal:controller.signal});
+      clearTimeout(timer);
+    }catch(e){/* 本地清理照常进行 */}
+    // 清全部身份键：crm_token + localStorage/sessionStorage 里所有 sb_*（孩子选择、里程碑已读等）
+    try{
+      var drop=[];
+      for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+        if(k==='crm_token'||(k&&k.indexOf('sb_')===0))drop.push(k);}
+      drop.forEach(function(k){localStorage.removeItem(k);});
+      var sdrop=[];
+      for(var j=0;j<sessionStorage.length;j++){var sk=sessionStorage.key(j);
+        if(sk&&sk.indexOf('sb_')===0)sdrop.push(sk);}
+      sdrop.forEach(function(k){sessionStorage.removeItem(k);});
+    }catch(e){}
+    location.href='login.html';
   };
 })();
 
