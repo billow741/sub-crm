@@ -22,7 +22,7 @@ function setupNotifications() {
   dropdown.id = 'notify-dropdown';
   dropdown.setAttribute('role', 'region');
   dropdown.setAttribute('aria-label', 'Notifications');
-  dropdown.style.cssText = 'position:absolute; right:12px; top:70px; width:min(320px,calc(100vw - 24px)); max-height:400px; background:#fff; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.15); z-index:9999; display:none; flex-direction:column; overflow:hidden; border:1px solid #e2e8f0;';
+  dropdown.style.cssText = 'position:absolute; right:12px; top:70px; width:min(320px,calc(100vw - 24px)); max-height:400px; background:#fff; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.15); z-index:9999; display:none; flex-direction:column; overflow:hidden;';
   
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; border-bottom:1px solid #e2e8f0; font-weight:700; font-size:14px; color:#1e293b; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;';

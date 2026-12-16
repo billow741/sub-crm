@@ -13,7 +13,7 @@
     /* 包三品牌令牌层 (2026-12-16): logo 蓝为唯一主色, 琥珀为强调, 紫只留 AI (.sb-ai-*)。
        purple/indigo 为历史类名别名, 色阶整体映射到 logo 蓝, 类名/逻辑/id 不动。
        600=#1D6FB8 白字对比 5.23:1 (AA), 700=#175A94, 500=#2E7FC2 仅作非文字/大字。 */
-    tailwind.config = { theme: { extend: {
+    tailwind.config = { future: { hoverOnlyWhenSupported: true }, theme: { extend: {
       colors: {
         brand: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
         purple: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
@@ -22,7 +22,7 @@
       fontSize: { xs: ['13px', { lineHeight: '18px' }] }
     } } };
   </script>
-  <script src="assets/lucide.min.js"></script>
+  <script src="assets/lucide.min.js" defer></script>
   <script>
     // Radar Chart Logic
     window.msRadarChart = null;
@@ -185,7 +185,7 @@
     .ms-star-rating .star.active { color: #B45309; }
     .ms-star-rating .star:hover { color: #f0b553; }
     /* ── Assessment modal scroll ── */
-    #assessment-modal { max-height: 90vh; overflow-y: auto; }
+    #assessment-modal { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
     :focus-visible { outline: 2px solid #1D6FB8; outline-offset: 2px; }
     .star:focus-visible { outline: 2px solid #1D6FB8; outline-offset: 1px; border-radius: 4px; }
 
@@ -264,7 +264,7 @@
     .sb-tabs-wrap.sb-at-end::after{display:none}
     #teacher-tabs-nav{scrollbar-width:none}
     #teacher-tabs-nav::-webkit-scrollbar{display:none}
-    .sb-avatar-menu{position:absolute;right:0;top:calc(100% + 8px);width:220px;background:#fff;border:1px solid #E5E7EB;border-radius:12px;box-shadow:0 12px 32px rgba(15,40,70,.16);padding:6px;z-index:60}
+    .sb-avatar-menu{position:absolute;right:0;top:calc(100% + 8px);width:220px;background:#fff;border-radius:12px;box-shadow:0 12px 32px rgba(15,40,70,.16);padding:6px;z-index:60}
     .sb-avatar-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;min-height:44px;border:none;background:transparent;border-radius:8px;font-size:14px;color:#374151;cursor:pointer}
     .sb-avatar-menu button:hover{background:#F3F4F6}
     .sb-avatar-menu button.sb-menu-danger{color:#B91C1C}
@@ -293,7 +293,47 @@
     .sb-ai-btn{background:var(--sb-ai)!important}
     .sb-ai-btn:hover{background:#6D28D9!important}
     .sb-ai-title{color:#111827!important}.sb-ai-desc{color:#4B5563!important}
-    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+    /* ── Rescan D: polish floor (2026-12-16) ──
+       Rule: structure = border, floating = shadow; never both for the same job. */
+    :root{--sb-dur-fast:150ms;--sb-dur:200ms;--sb-ease:cubic-bezier(.2,0,0,1)}
+    *{-webkit-tap-highlight-color:transparent}
+    body{min-height:100vh;min-height:100dvh}
+    #teacher-name{min-height:28px}
+    @media(min-width:640px){#teacher-subjects{min-height:20px}}
+    .sb-badge{display:inline-block;min-width:26px;text-align:center;font-variant-numeric:tabular-nums}
+    /* Milestone banner: fixed bottom bar, never pushes the class list */
+    #milestone-reminder-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:45;max-width:64rem;margin:0 auto;max-height:42dvh;overflow-y:auto;overscroll-behavior:contain}
+    .sb-banner-dismiss{position:absolute;top:10px;right:10px;z-index:20;width:36px;height:36px;border:none;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .sb-banner-dismiss:hover{background:rgba(255,255,255,.3)}
+    /* Page images: reserved aspect + inset outline so pale page edges read on white */
+    .sb-page-img{aspect-ratio:3/4;object-fit:contain;background:#F9FAFB;outline:1px solid oklch(0 0 0/.1);outline-offset:-1px}
+    .sb-page-thumb{aspect-ratio:3/4;width:100%}
+    img[data-page-img]{outline:1px solid oklch(0 0 0/.1);outline-offset:-1px}
+    /* Icon stroke compensation at small sizes (better-ui) */
+    svg.lucide{stroke-width:2.2}
+    svg.lucide.w-4{stroke-width:2.5}
+    svg.lucide.w-3\.5{stroke-width:2.6}
+    /* Modal entrance: fade + micro-scale, tokenised */
+    @keyframes sb-fade-in{from{opacity:0}to{opacity:1}}
+    @keyframes sb-panel-in{from{opacity:0;transform:scale(.98) translateY(4px)}to{opacity:1;transform:none}}
+    div[id$="-modal"]:not(.hidden){animation:sb-fade-in var(--sb-dur-fast) var(--sb-ease)}
+    div[id$="-modal"]:not(.hidden)>div{animation:sb-panel-in var(--sb-dur) var(--sb-ease)}
+    /* Modal safe-area padding (notch / home indicator) */
+    div[id$="-modal"]{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+    #student-drawer{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+    @media print{
+      #app,#toast-box,#milestone-reminder-banner,#student-drawer,#student-drawer-overlay{display:none!important}
+      div[id$="-modal"]{position:static!important;background:#fff!important;padding:0!important;animation:none!important}
+      div[id$="-modal"]>div{max-height:none!important;overflow:visible!important;box-shadow:none!important;width:100%!important;max-width:none!important;animation:none!important}
+      div[id$="-modal"] button{display:none!important}
+      #milestone-banner{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+      .spinner{animation:sb-spinner-pulse 1.2s ease-in-out infinite !important}
+      @keyframes sb-spinner-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+    }
   </style>
 <script>
 /* Teacher portal session + shared safety helpers (包一止血) */
@@ -356,18 +396,27 @@ window.safeDate=function(d){return /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?Str
 window.safeTime=function(t){var m=String(t||'').match(/^(\d{2}):(\d{2})/);return m?(m[1]+':'+m[2]):'';};
 window.statusLabel=function(st){var L={scheduled:'Scheduled',completed:'Completed',cancelled:'Cancelled',absent:'Absent',in_progress:'In Progress'};return L[st]||'—';};
 window.refreshIcons=function(){if(window.lucide&&typeof lucide.createIcons==='function'){try{lucide.createIcons();}catch(e){}}};
+document.addEventListener('DOMContentLoaded',function(){window.refreshIcons();});
+window.__scrollBehavior=function(){return (window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)?'auto':'smooth';};
 /* Toast (replaces alert) */
 window.toast=function(msg,type){
   var box=document.getElementById('toast-box');
   if(!box){box=document.createElement('div');box.id='toast-box';box.setAttribute('aria-live','polite');
-    box.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;max-width:min(92vw,520px);width:max-content;';
+    box.style.cssText='position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;max-width:min(92vw,520px);width:max-content;';
     document.body.appendChild(box);}
   var el=document.createElement('div');el.setAttribute('role',type==='error'?'alert':'status');
   var bg=type==='error'?'#B91C1C':(type==='success'?'#047857':'#1F2937');
-  el.style.cssText='background:'+bg+';color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25);text-align:center;';
-  el.textContent=String(msg==null?'':msg);
+  el.style.cssText='background:'+bg+';color:#fff;padding:10px 8px 10px 16px;border-radius:10px;font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;align-items:center;gap:10px;';
+  var text=document.createElement('span');text.textContent=String(msg==null?'':msg);el.appendChild(text);
+  var close=document.createElement('button');close.type='button';close.setAttribute('aria-label','Dismiss notification');
+  close.textContent='\u00D7';
+  close.style.cssText='background:transparent;border:none;color:#fff;font-size:18px;line-height:1;cursor:pointer;min-width:32px;min-height:32px;border-radius:8px;flex-shrink:0;';
+  var timer=null;
+  var dismiss=function(){if(timer)clearTimeout(timer);el.style.transition='opacity .2s';el.style.opacity='0';setTimeout(function(){el.remove();},220);};
+  close.addEventListener('click',dismiss);
+  el.appendChild(close);
   box.appendChild(el);
-  setTimeout(function(){el.style.transition='opacity .3s';el.style.opacity='0';setTimeout(function(){el.remove();},320);},type==='error'?5200:3400);
+  timer=setTimeout(dismiss,type==='error'?5200:3400);
 };
 /* Session end: clear local credentials and go to login (once). */
 var __sessionEnded=false;
@@ -396,7 +445,7 @@ window.copyText=async function(text,btn){
 <body class="bg-gray-50 min-h-screen">
 <div id="app">
   <!-- Top Navigation -->
-  <div class="bg-white shadow-sm">
+  <div class="bg-white border-b border-gray-200">
     <div class="max-w-5xl mx-auto px-4 py-4">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -436,7 +485,8 @@ window.copyText=async function(text,btn){
 
   <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
     <!-- 🏆 Pending Milestone Reminder Banner (Mode A) -->
-    <div id="milestone-reminder-banner" class="hidden bg-amber-800 text-white rounded-2xl shadow-lg p-5 border border-amber-400/40 relative overflow-hidden">
+    <div id="milestone-reminder-banner" class="hidden bg-amber-800 text-white rounded-2xl shadow-lg p-5 relative overflow-hidden" role="region" aria-label="Pending milestone reports">
+      <button type="button" id="milestone-banner-dismiss" class="sb-banner-dismiss" aria-label="Dismiss milestone reminder" onclick="document.getElementById('milestone-reminder-banner').classList.add('hidden')"><i data-lucide="x" class="w-4 h-4"></i></button>
       <div class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
       <div class="flex items-start justify-between gap-4 relative z-10">
         <div class="flex items-start gap-3.5">
@@ -446,7 +496,7 @@ window.copyText=async function(text,btn){
           <div>
             <div class="flex items-center gap-2 flex-wrap">
               <h2 class="text-base font-bold tracking-tight">Pending Milestone Reports</h2>
-              <span id="milestone-pending-count-badge" class="px-2 py-0.5 bg-white text-orange-700 font-extrabold text-xs rounded-full shadow-xs">0</span>
+              <span id="milestone-pending-count-badge" class="sb-badge px-2 py-0.5 bg-white text-orange-700 font-extrabold text-xs rounded-full">…</span>
             </div>
             <p class="text-xs text-white mt-1 leading-relaxed">
               The following classes have reached key lesson milestones (10 / 30 / 60 / 100 lessons). Please submit the milestone assessment reports at your convenience:
@@ -461,25 +511,25 @@ window.copyText=async function(text,btn){
     <!-- Section Navigation Tabs -->
     <div class="sb-tabs-wrap">
     <div class="flex items-center gap-2 border-b border-gray-200 pb-3 overflow-x-auto" id="teacher-tabs-nav" role="tablist" aria-label="Teacher portal sections" onscroll="this.parentElement.classList.toggle('sb-at-end', this.scrollLeft + this.clientWidth >= this.scrollWidth - 4)">
-      <button type="button" role="tab" aria-selected="true" id="tab-btn-today" onclick="switchTeacherTab('today')" class="teacher-nav-tab active px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-purple-600 text-white shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
+      <button type="button" role="tab" aria-selected="true" id="tab-btn-today" onclick="switchTeacherTab('today')" class="teacher-nav-tab active px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-purple-600 text-white shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
         <i data-lucide="calendar" class="w-4 h-4"></i>
         <span>Today's Classes</span>
-        <span id="tab-today-badge" class="px-2 py-0.5 bg-purple-700/60 text-white text-xs rounded-full">0</span>
+        <span id="tab-today-badge" class="sb-badge px-2 py-0.5 bg-purple-700/60 text-white text-xs rounded-full" aria-label="Loading">…</span>
       </button>
-      <button type="button" role="tab" aria-selected="false" id="tab-btn-upcoming" onclick="switchTeacherTab('upcoming')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer">
+      <button type="button" role="tab" aria-selected="false" id="tab-btn-upcoming" onclick="switchTeacherTab('upcoming')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer">
         <i data-lucide="calendar" class="w-4 h-4"></i>
         <span>Upcoming</span>
-        <span id="tab-upcoming-badge" class="px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded-full">0</span>
+        <span id="tab-upcoming-badge" class="sb-badge px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded-full" aria-label="Loading">…</span>
       </button>
-      <button type="button" role="tab" aria-selected="false" id="tab-btn-history" onclick="switchTeacherTab('history')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer">
+      <button type="button" role="tab" aria-selected="false" id="tab-btn-history" onclick="switchTeacherTab('history')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer">
         <i data-lucide="clock" class="w-4 h-4"></i>
         <span>History</span>
-        <span id="tab-history-badge" class="px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded-full">0</span>
+        <span id="tab-history-badge" class="sb-badge px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded-full" aria-label="Loading">…</span>
       </button>
-      <button type="button" role="tab" aria-selected="false" id="tab-btn-feedback" onclick="switchTeacherTab('feedback')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer relative">
+      <button type="button" role="tab" aria-selected="false" id="tab-btn-feedback" onclick="switchTeacherTab('feedback')" class="teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer relative">
         <i data-lucide="message-circle" class="w-4 h-4"></i>
         <span>Parent Feedback</span>
-        <span id="feedback-unread-badge" class="hidden px-2 py-0.5 bg-red-500 text-white font-bold text-xs rounded-full shadow-xs">0</span>
+        <span id="feedback-unread-badge" class="sb-badge hidden px-2 py-0.5 bg-red-500 text-white font-bold text-xs rounded-full shadow-xs">0</span>
       </button>
     </div>
     </div>
@@ -488,7 +538,7 @@ window.copyText=async function(text,btn){
     <section id="today-section">
       <h2 class="text-lg font-semibold text-gray-900 mb-3 flex items-center gap-2">
         <i data-lucide="calendar" class="w-5 h-5 text-purple-600"></i>
-        Today's Classes (<span id="today-count">0</span>)
+        Today's Classes (<span id="today-count">…</span>)
       </h2>
       <div id="today-classes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="col-span-full text-center py-8 text-gray-500">
@@ -503,7 +553,7 @@ window.copyText=async function(text,btn){
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
           <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>
-          Upcoming (<span id="upcoming-count">0</span>)
+          Upcoming (<span id="upcoming-count">…</span>)
         </h2>
         <div class="up-view-toggle" role="group" aria-label="Upcoming view">
           <button type="button" id="upcoming-view-list-btn" class="up-view-btn active" aria-pressed="true" onclick="setUpcomingView('list')"><i data-lucide="list" class="w-4 h-4"></i>List</button>
@@ -617,7 +667,7 @@ window.copyText=async function(text,btn){
 
 <!-- Milestone Report Modal -->
 <div id="milestone-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center z-50 p-3 sm:p-4">
- <div class="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-3xl max-h-[92vh] overflow-y-auto shadow-2xl border border-gray-100 flex flex-col">
+ <div class="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-3xl max-h-[92dvh] overflow-y-auto shadow-2xl flex flex-col">
   <!-- Milestone Banner -->
   <div id="milestone-banner" class="rounded-xl p-4 mb-3 text-center text-white shadow-sm flex flex-col items-center justify-center">
     <div id="ms-banner-title" class="text-lg sm:text-xl font-black tracking-wide"></div>
@@ -678,11 +728,11 @@ window.copyText=async function(text,btn){
           <span>AI draft</span>
         </div>
         <p class="sb-ai-desc text-[11px] text-purple-800/80 mt-0.5 leading-relaxed">
-          AI draft — check the scores and wording, then publish.
+          Check the scores and wording, then publish.
         </p>
       </div>
     </div>
-    <button type="button" id="ms-ai-generate-btn" onclick="generateMilestoneWithAI()" class="sb-ai-btn cursor-pointer px-3.5 py-2 min-h-[44px] text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0">
+    <button type="button" id="ms-ai-generate-btn" onclick="generateMilestoneWithAI()" class="sb-ai-btn cursor-pointer px-3.5 py-2 min-h-[44px] text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-colors flex items-center justify-center gap-1.5 shrink-0">
       <span id="ms-ai-btn-icon" class="inline-flex"><i data-lucide="zap" class="w-4 h-4"></i></span>
       <span id="ms-ai-btn-text">Regenerate draft</span>
     </button>
@@ -694,10 +744,10 @@ window.copyText=async function(text,btn){
   <!-- Mode Switcher Tabs -->
   <div class="flex items-center justify-between border-b border-gray-200 pb-2.5 mb-3.5">
     <div class="flex items-center gap-2">
-      <button type="button" id="ms-tab-preview" onclick="switchMilestoneTab('preview')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5">
+      <button type="button" id="ms-tab-preview" onclick="switchMilestoneTab('preview')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-colors bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5">
         <i data-lucide="file-text" class="w-4 h-4"></i> Report Preview
       </button>
-      <button type="button" id="ms-tab-edit" onclick="switchMilestoneTab('edit')" class="px-3 py-1.5 text-xs font-medium rounded-lg transition-all bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5">
+      <button type="button" id="ms-tab-edit" onclick="switchMilestoneTab('edit')" class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5">
         <i data-lucide="pencil" class="w-4 h-4"></i> Edit Comments
       </button>
     </div>
@@ -855,13 +905,13 @@ window.copyText=async function(text,btn){
       <button type="button" onclick="closeMilestoneModal()" class="px-4 py-2.5 border rounded-xl hover:bg-gray-50 text-xs sm:text-sm font-medium text-gray-700 cursor-pointer">
         Close
       </button>
-      <button type="button" onclick="switchMilestoneTab('edit')" class="px-4 py-2.5 border border-purple-200 text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-xl font-bold transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="button" onclick="switchMilestoneTab('edit')" class="px-4 py-2.5 border border-purple-200 text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-xl font-bold transition-colors text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="pencil" class="w-4 h-4"></i> Edit Comments
       </button>
-      <button type="submit" id="ms-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="submit" id="ms-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-colors text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="save" class="w-4 h-4"></i> Save draft
       </button>
-      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-preview-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-preview-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-colors text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="send" class="w-4 h-4"></i> Publish
       </button>
     </div>
@@ -871,10 +921,10 @@ window.copyText=async function(text,btn){
       <button type="button" onclick="switchMilestoneTab('preview')" class="px-4 py-2.5 border rounded-xl hover:bg-gray-50 text-xs sm:text-sm font-medium text-gray-700 cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="eye" class="w-4 h-4"></i> Back to Preview
       </button>
-      <button type="submit" id="ms-edit-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="submit" id="ms-edit-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-colors text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="save" class="w-4 h-4"></i> Save draft
       </button>
-      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-edit-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-edit-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-colors text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="send" class="w-4 h-4"></i> Publish
       </button>
     </div>
@@ -902,7 +952,7 @@ window.copyText=async function(text,btn){
       <button type="button" id="ms-prompt-later-btn" onclick="closeMilestonePromptModal(true)" class="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl hover:bg-gray-50 text-sm font-semibold text-gray-700 transition-colors cursor-pointer">
         ⏰ Write Later
       </button>
-      <button type="button" id="ms-prompt-now-btn" onclick="proceedToMilestoneReportNow()" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer">
+      <button type="button" id="ms-prompt-now-btn" onclick="proceedToMilestoneReportNow()" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl text-sm font-bold shadow-md transition-colors cursor-pointer">
         <i data-lucide="pen-line" class="w-4 h-4 inline-block align-[-2px]"></i> Write Now
       </button>
     </div>
@@ -911,7 +961,7 @@ window.copyText=async function(text,btn){
 
 <!-- View Modal -->
 <div id="view-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50" onclick="if(event.target===this)closeViewModal()">
- <div class="bg-white rounded-lg p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+ <div class="bg-white rounded-lg p-6 w-full max-w-2xl mx-4 max-h-[90dvh] overflow-y-auto" onclick="event.stopPropagation()">
 <h3 class="text-lg font-semibold mb-4">Feedback Details</h3>
  <div id="view-class-info" class="bg-blue-50 rounded-lg p-3 mb-4 text-sm"></div>
  <div id="view-feedback-content" class="space-y-3"></div>
@@ -941,7 +991,7 @@ window.copyText=async function(text,btn){
 
 <!-- Feedback Modal -->
 <div id="feedback-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
- <div class="bg-white rounded-xl w-full max-w-6xl mx-4 max-h-[92vh] overflow-y-auto fb-modal">
+ <div class="bg-white rounded-xl w-full max-w-6xl mx-4 max-h-[92dvh] overflow-y-auto fb-modal">
   <div class="fb-header"><h2 class="text-xl font-bold">Lesson Feedback</h2>
   <div id="class-info" class="text-sm fb-class-info"></div></div>
   <div class="fb-body">
@@ -1017,7 +1067,7 @@ window.copyText=async function(text,btn){
   </div>
   <!-- Key Points modal picker (desktop centered, mobile bottom sheet) -->
   <div id="fb-kp-modal" class="hidden fixed inset-0 z-[60] bg-black/50 items-end sm:items-center justify-center" onclick="if(event.target===this)cancelKeyPointsModal()">
-    <div role="dialog" aria-modal="true" aria-labelledby="fb-kp-modal-title" class="bg-white w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+    <div role="dialog" aria-modal="true" aria-labelledby="fb-kp-modal-title" class="bg-white w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
       <div class="shrink-0 px-4 py-3 flex items-start justify-between gap-3" style="background:#1D6FB8">
         <div class="min-w-0">
           <h3 id="fb-kp-modal-title" class="text-white font-bold text-base leading-tight">Key Points</h3>
@@ -1572,7 +1622,7 @@ function showViewFeedback(idx) {
     }
     currentViewClass = cls;
 
-    var info = '<b>' + escapeHtml(formatStudentName(cls)) + '</b> - ' + safeDate(cls.date) + ' ' + formatTime(cls.start_time);
+    var info = '<b>' + escapeHtml(formatStudentName(cls)) + '</b> - ' + escapeHtml(fmtShortDate(cls.date)) + ' ' + formatTime(cls.start_time);
     if (cls.subject) info += ' · ' + escapeHtml(cls.subject);
     var infoEl = document.getElementById('view-class-info');
     if (infoEl) infoEl.innerHTML = info;
@@ -1625,7 +1675,7 @@ function showViewFeedback(idx) {
       for (var p = parseInt(cls.page_from); p <= parseInt(cls.page_to); p++) {
         var url = API_BASE + '/textbooks/page-img/' + encodeURIComponent(cls.textbook_code) + '/' + encodeURIComponent(cls.unit_number || '0') + '/' + p;
         html += '<a href=\"#\" data-page-open=\"' + url + '\" target="_blank" rel="noopener noreferrer" class="block border rounded overflow-hidden hover:shadow-md" title="Page ' + p + ' (click to enlarge)">';
-        html += '<img data-page-img="' + url + '" alt="Page ' + p + '" class="w-full h-auto" loading="lazy">';
+        html += '<img data-page-img="' + url + '" alt="Page ' + p + '" class="sb-page-img w-full" loading="lazy">';
         html += '<div class="text-xs text-center text-gray-600 bg-white py-0.5">P' + p + '</div>';
         html += '</a>';
       }
@@ -1667,7 +1717,7 @@ function showViewFeedback(idx) {
       html += '<p class="text-xs text-gray-500">HD cloud recording ready for playback and review</p>';
       html += '</div>';
       html += '<div class="flex items-center gap-2">';
-      html += '<button type="button" data-video-class-id="' + escapeAttr(cls.id) + '" data-video-title="Lesson ' + escapeAttr(safeDate(cls.date)) + ' Recording" class="js-open-video inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer">';
+      html += '<button type="button" data-video-class-id="' + escapeAttr(cls.id) + '" data-video-title="Lesson ' + escapeAttr(safeDate(cls.date)) + ' Recording" class="js-open-video inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer">';
       html += '▶️ Play Video';
       html += '</button>';
       html += '<a href="' + API_BASE + '/classes/video/' + encodeURIComponent(cls.id) + '" target="_blank" rel="noopener noreferrer" download="lesson_' + escapeAttr(cls.id) + '.mp4" class="text-xs text-blue-600 hover:underline px-2 py-1">';
@@ -1686,7 +1736,7 @@ function showViewFeedback(idx) {
         }
         html += '</div>';
         if (rec.url) {
-          html += '<div class="mb-2"><a href="' + escapeAttr(safeUrl(rec.url)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all">▶️ Play Recording</a></div>';
+          html += '<div class="mb-2"><a href="' + escapeAttr(safeUrl(rec.url)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors">▶️ Play Recording</a></div>';
         }
         if (rec.startedBy || rec.date) {
           html += '<div class="text-xs text-gray-600 space-y-0.5">';
@@ -2838,7 +2888,7 @@ function practiceLineHtml(studentId) {
     html += '<div class="flex items-start gap-2 mt-1">';
     html += '<i data-lucide="book" class="w-4 h-4 text-gray-600 mt-0.5"></i>';
     html += '<span>Recent reading: ' + escapeHtml(reading.book_title || reading.book_id || '')
-      + ' (' + escapeHtml(reading.practice_date || '') + (reading.completed ? ', finished' : ', in progress') + ')</span>';
+      + ' (' + escapeHtml(fmtShortDate(reading.practice_date || '')) + (reading.completed ? ', finished' : ', in progress') + ')</span>';
     html += '</div>';
   }
   return html;
@@ -3124,7 +3174,7 @@ if (c.is_trial) {
       html += '  <button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer text-purple-600 hover:underline font-bold">View / Edit</button>';
       html += '</div>';
     } else if (!isGrad) {
-      html += '<button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer mt-2 w-full py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-all">';
+      html += '<button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer mt-2 w-full py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-colors">';
       html += '  <i data-lucide="award" class="w-4 h-4 shrink-0"></i><span>Review Milestone Assessment (' + formatMilestoneShortLabel(c.milestone_type) + ')</span>';
       html += '</button>';
     }
@@ -3497,7 +3547,7 @@ function goHistoryPage(p) {
   if (p < 1 || p > totalPages) return;
   window_historyPage = p;
   renderHistory();
-  document.getElementById('history-section').scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('history-section').scrollIntoView({ behavior: window.__scrollBehavior() });
 }
 
 // ===== Milestone Report =====
@@ -3623,7 +3673,7 @@ function renderMilestoneReminderBanner(pendingList) {
              : c.milestone_type === 'milestone_60' ? '🥇'
              : c.milestone_type === 'milestone_100' ? '💎' : '🏅';
 
-    html += '<div class="bg-white/15 backdrop-blur-md rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-white/20 hover:bg-white/25 transition-all">';
+    html += '<div class="bg-white/15 backdrop-blur-md rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-white/20 hover:bg-white/25 transition-colors">';
     html += '  <div class="flex items-center gap-3">';
     html += '    <span class="text-2xl shrink-0">' + icon + '</span>';
     html += '    <div>';
@@ -3818,16 +3868,16 @@ function switchMilestoneTab(tab) {
   var eActions = document.getElementById('ms-edit-actions');
 
   if (tab === 'edit') {
-    if (pTab) pTab.className = 'px-3 py-1.5 text-xs font-medium rounded-lg transition-all bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5';
-    if (eTab) eTab.className = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-all bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5';
+    if (pTab) pTab.className = 'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5';
+    if (eTab) eTab.className = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-colors bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5';
     if (pPane) pPane.classList.add('hidden');
     if (ePane) ePane.classList.remove('hidden');
     if (pActions) pActions.classList.add('hidden');
     if (eActions) eActions.classList.remove('hidden');
   } else {
     syncPreviewFromForm();
-    if (pTab) pTab.className = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-all bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5';
-    if (eTab) eTab.className = 'px-3 py-1.5 text-xs font-medium rounded-lg transition-all bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5';
+    if (pTab) pTab.className = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-colors bg-purple-600 text-white shadow-xs cursor-pointer flex items-center gap-1.5';
+    if (eTab) eTab.className = 'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer flex items-center gap-1.5';
     if (pPane) pPane.classList.remove('hidden');
     if (ePane) ePane.classList.add('hidden');
     if (pActions) pActions.classList.remove('hidden');
@@ -4655,8 +4705,8 @@ function renderPagesPreview() {
     html += '<div class="grid grid-cols-4 sm:grid-cols-6 gap-1.5">';
     for (var p = from; p <= to; p++) {
       var url = API_BASE + '/textbooks/page-img/' + encodeURIComponent(code) + '/' + encodeURIComponent(unit || '0') + '/' + p;
-      html += '<a href=\"#\" data-page-open=\"' + url + '\" target="_blank" rel="noopener noreferrer" class="block border rounded-lg overflow-hidden hover:shadow-md bg-white text-center transition-all group" title="Page ' + p + ' (click to enlarge)">';
-      html += '<div class="h-20 sm:h-24 overflow-hidden bg-gray-50 flex items-center justify-center p-0.5">';
+      html += '<a href=\"#\" data-page-open=\"' + url + '\" target="_blank" rel="noopener noreferrer" class="block border rounded-lg overflow-hidden hover:shadow-md bg-white text-center transition-shadow group" title="Page ' + p + ' (click to enlarge)">';
+      html += '<div class="sb-page-thumb overflow-hidden bg-gray-50 flex items-center justify-center p-0.5">';
       html += '<img data-page-img="' + url + '" alt="P' + p + '" class="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform" loading="lazy">';
       html += '</div>';
       html += '<div class="text-[11px] font-bold text-gray-600 bg-gray-50 py-0.5 border-t border-gray-100">P' + p + '</div>';
@@ -5570,9 +5620,9 @@ function switchTeacherTab(tab) {
     if (!btn) return;
     btn.setAttribute('aria-selected', k === tab ? 'true' : 'false');
     if (k === tab) {
-      btn.className = 'teacher-nav-tab active px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-purple-600 text-white shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer';
+      btn.className = 'teacher-nav-tab active px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-purple-600 text-white shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer';
     } else {
-      btn.className = 'teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer';
+      btn.className = 'teacher-nav-tab px-4 py-2 text-sm font-semibold rounded-xl transition-colors bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-2 whitespace-nowrap cursor-pointer';
     }
   });
 
@@ -5820,7 +5870,7 @@ function renderFeedbackConversations(convs) {
     // Last message timestamp
     var timeStr = formatDateTime(conv.last_message_at);
 
-    html += '<div class="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden transition-all duration-200" id="conv-card-' + conv.id + '">';
+    html += '<div class="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden transition-colors duration-200" id="conv-card-' + conv.id + '">';
     
     // Card header
     html += '<button type="button" onclick="toggleConversation(' + conv.id + ')" aria-expanded="' + !!isExpanded + '" aria-controls="conv-thread-' + conv.id + '" class="w-full text-left p-4 sm:p-5 cursor-pointer hover:bg-gray-50/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 select-none">';
@@ -5853,7 +5903,7 @@ function renderFeedbackConversations(convs) {
     html += '      <label for="reply-input-' + conv.id + '" class="text-xs font-semibold text-gray-700">Reply in English to ' + studentRefName + '\'s parent:</label>';
     html += '      <span id="reply-count-' + conv.id + '" class="text-xs text-gray-600 font-mono">0 / 3000</span>';
     html += '    </div>';
-    html += '    <textarea id="reply-input-' + conv.id + '" rows="3" maxlength="3000" oninput="updateReplyCount(' + conv.id + ')" placeholder="Type your detailed pedagogical feedback in English (up to 3000 characters)..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all resize-y min-h-[85px]"></textarea>';
+    html += '    <textarea id="reply-input-' + conv.id + '" rows="3" maxlength="3000" oninput="updateReplyCount(' + conv.id + ')" placeholder="Type your detailed pedagogical feedback in English (up to 3000 characters)..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors resize-y min-h-[85px]"></textarea>';
     html += '    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mt-2.5">';
     html += '      <p class="text-xs text-amber-700 flex items-center gap-1.5">';
     html += '        <span>⚠️</span>';
@@ -5895,7 +5945,7 @@ function toggleConversation(convId) {
   if (window_expandedConvId) {
     var cardEl = document.getElementById('conv-card-' + convId);
     if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      cardEl.scrollIntoView({ behavior: window.__scrollBehavior(), block: 'nearest' });
     }
   }
 }

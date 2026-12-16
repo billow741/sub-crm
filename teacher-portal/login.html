@@ -12,7 +12,7 @@
     /* 包三品牌令牌层 (2026-12-16): logo 蓝为唯一主色, 琥珀为强调, 紫只留 AI (.sb-ai-*)。
        purple/indigo 为历史类名别名, 色阶整体映射到 logo 蓝, 类名/逻辑/id 不动。
        600=#1D6FB8 白字对比 5.23:1 (AA), 700=#175A94, 500=#2E7FC2 仅作非文字/大字。 */
-    tailwind.config = { theme: { extend: {
+    tailwind.config = { future: { hoverOnlyWhenSupported: true }, theme: { extend: {
       colors: {
         brand: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
         purple: {50:'#EFF6FC',100:'#DCEFF9',200:'#BFE0F3',300:'#93C9E9',400:'#5BAADE',500:'#2E7FC2',600:'#1D6FB8',700:'#175A94',800:'#144E7E',900:'#0F4066',950:'#0A2E4A'},
@@ -26,9 +26,16 @@
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: linear-gradient(135deg, #5BAADE 0%, #2E7FC2 55%, #1D6FB8 100%);
             min-height: 100vh;
+            min-height: 100dvh;
         }
         .teacher-card {
-            transition: all 0.2s ease;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        * { -webkit-tap-highlight-color: transparent; }
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
+            .animate-spin { animation: sb-pulse 1.2s ease-in-out infinite !important; }
+            @keyframes sb-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
         }
         .teacher-card:hover {
             transform: translateY(-2px);
