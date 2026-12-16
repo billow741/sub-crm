@@ -40,25 +40,26 @@ const getStatusStyle = (status) => {
         icon: <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" /> 
       };
     case 'scheduled':
-      return { 
-        bg: 'bg-primary-50 border-primary-200 hover:bg-primary-100/80', 
-        text: 'text-primary-900', 
-        subtext: 'text-primary-600',
-        icon: <Clock className="w-3.5 h-3.5 text-primary-600 flex-shrink-0" /> 
+      // 待上课用饱和 logo 蓝，与已完成的浅绿拉开色相+明度双重对比
+      return {
+        bg: 'bg-primary-200 border-primary-500 border-l-4 border-l-primary-600 hover:bg-primary-300/70',
+        text: 'text-primary-950',
+        subtext: 'text-primary-800',
+        icon: <Clock className="w-3.5 h-3.5 text-primary-700 flex-shrink-0" />
       };
     case 'cancelled':
-      return { 
-        bg: 'bg-rose-50 border-rose-200 hover:bg-rose-100/80', 
-        text: 'text-rose-800', 
-        subtext: 'text-rose-600',
-        icon: <XCircle className="w-3.5 h-3.5 text-rose-500 flex-shrink-0" /> 
+      return {
+        bg: 'bg-rose-100 border-rose-400 border-l-4 border-l-rose-500 hover:bg-rose-200/80',
+        text: 'text-rose-900',
+        subtext: 'text-rose-700',
+        icon: <XCircle className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
       };
     default:
-      return { 
-        bg: 'bg-gray-50 border-gray-200 hover:bg-gray-100', 
-        text: 'text-gray-800', 
-        subtext: 'text-gray-500',
-        icon: <Clock className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" /> 
+      return {
+        bg: 'bg-violet-100 border-violet-400 border-l-4 border-l-violet-500 hover:bg-violet-200/80',
+        text: 'text-violet-900',
+        subtext: 'text-violet-700',
+        icon: <Clock className="w-3.5 h-3.5 text-violet-600 flex-shrink-0" />
       };
   }
 };
