@@ -888,15 +888,37 @@
       .portal-col { display: flex; flex-direction: column; }
       .compact-card { background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 14px; padding: 12px 14px; border: 1px solid rgba(75,159,224,0.16); box-shadow: 0 2px 10px rgba(28,36,75,0.04); height: 100%; box-sizing: border-box; }
       .compact-card__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-      /* 账号与登录合并卡：两行入口手风琴（2026-12-16 简化，原两张折叠大卡） */
-      #account-login-card { padding: 4px 14px; }
-      .acct-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 2px; background: none; border: none; cursor: pointer; text-align: left; font: inherit; box-sizing: border-box; }
-      .acct-row__label { font-size: 13px; font-weight: 700; color: #1E293B; white-space: nowrap; }
-      .acct-row__status { margin-left: auto; font-size: 12px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .acct-chev { flex: none; font-size: 16px; line-height: 1; color: #94A3B8; transition: transform 0.2s ease; }
-      .acct-row[aria-expanded="true"] .acct-chev { transform: rotate(90deg); }
-      .acct-panel { padding: 2px 2px 12px; }
-      #credentials-card { border-top: 1px dashed #E2E8F0; }
+      /* 账号与登录合并卡：两行入口手风琴（2026-12-16 视觉重设计：图标色块+状态胶囊） */
+      #account-login-card { padding: 6px; border-radius: 16px; box-shadow: 0 2px 14px rgba(28,36,75,0.05), 0 0 0 1px rgba(28,36,75,0.04); }
+      .acct-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; background: none; border: none; border-radius: 10px; cursor: pointer; text-align: left; font: inherit; box-sizing: border-box; -webkit-tap-highlight-color: transparent; transition: background 0.18s ease; }
+      @media (hover: hover) { .acct-row:hover { background: #F5F9FD; } .acct-row:hover .acct-chev { background: #E3EEF9; color: var(--sb-blue-dark); } }
+      .acct-row:active { background: #EDF4FB; }
+      .acct-row:focus { outline: none; }
+      .acct-row:focus-visible { outline: 2px solid rgba(29,111,184,0.55); outline-offset: -2px; background: #F5F9FD; }
+      .acct-row__icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; }
+      .acct-row__icon--device { background: linear-gradient(135deg, rgba(75,159,224,0.18), rgba(75,159,224,0.08)); box-shadow: inset 0 0 0 1px rgba(75,159,224,0.22); }
+      .acct-row__icon--cred { background: linear-gradient(135deg, rgba(245,166,35,0.22), rgba(245,166,35,0.10)); box-shadow: inset 0 0 0 1px rgba(245,166,35,0.30); }
+      .acct-row__label { font-size: 14px; font-weight: 700; color: var(--sb-dark); white-space: nowrap; letter-spacing: 0.2px; }
+      .acct-row__status { margin-left: auto; flex: none; max-width: 46%; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .acct-row__status--action { background: #EFF6FF; color: var(--sb-blue-dark); box-shadow: inset 0 0 0 1px rgba(75,159,224,0.25); }
+      .acct-row__status--ok { background: #ECFDF5; color: #047857; box-shadow: inset 0 0 0 1px rgba(16,185,129,0.28); }
+      .acct-row__status--todo { background: #FFFBEB; color: #B45309; box-shadow: inset 0 0 0 1px rgba(245,158,11,0.32); }
+      .acct-chev { flex: none; width: 24px; height: 24px; border-radius: 50%; background: rgba(28,36,75,0.05); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; line-height: 1; color: #7C8DA6; transition: transform 0.2s ease, background 0.18s ease, color 0.18s ease; }
+      .acct-row[aria-expanded="true"] .acct-chev { transform: rotate(90deg); background: #E3EEF9; color: var(--sb-blue-dark); }
+      .acct-panel { padding: 2px 12px 14px 60px; }
+      @media (max-width: 560px) { .acct-panel { padding-left: 12px; } .acct-row__label { font-size: 13.5px; } }
+      #credentials-card { border-top: 1px solid rgba(28,36,75,0.06); margin: 2px 6px 0; padding-top: 2px; }
+      /* 展开区按钮/输入框：与页面主次按钮体系统一 */
+      .acct-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: filter 0.18s ease, background 0.18s ease, transform 0.1s ease; }
+      .acct-btn:active { transform: translateY(1px); }
+      .acct-btn:focus { outline: none; }
+      .acct-btn:focus-visible { outline: 2px solid rgba(29,111,184,0.55); outline-offset: 2px; }
+      .acct-btn--primary { border: 1px solid transparent; background: linear-gradient(135deg, var(--sb-blue-dark), var(--sb-blue)); color: #fff; box-shadow: 0 2px 8px rgba(29,111,184,0.25); }
+      .acct-btn--secondary { border: 1px solid #BFDBFE; background: #EFF6FF; color: var(--sb-blue-dark); }
+      @media (hover: hover) { .acct-btn--primary:hover { filter: brightness(1.07); } .acct-btn--secondary:hover { background: #DBEAFE; } }
+      .acct-btn:disabled { opacity: 0.55; cursor: default; }
+      .acct-input { padding: 11px 12px; border: 1px solid #DCE6F0; border-radius: 10px; font-size: 16px; color: #334155; box-sizing: border-box; background: #fff; transition: border-color 0.18s ease, box-shadow 0.18s ease; }
+      .acct-input:focus { outline: none; border-color: var(--sb-blue); box-shadow: 0 0 0 3px rgba(75,159,224,0.18); }
       .compact-badge { display: inline-flex; align-items: center; font-size:12px; font-weight: 700; padding: 1px 7px; border-radius: 100px; background: rgba(28,36,75,0.06); color: var(--sb-muted); }
       .compact-badge--accent { background: rgba(245,166,35,0.12); color: var(--sb-accent-dark); }
       .compact-badge--blue { background: #EFF6FF; color: #2563EB; }
@@ -1972,8 +1994,9 @@ return {ok:false};});})();
   <div class="compact-card" id="account-login-card" style="margin-bottom:14px;">
   <div id="new-device-card">
     <button type="button" class="acct-row" id="acct-row-device" aria-expanded="false" aria-controls="acct-panel-device" title="换手机、加平板时生成绑定码，在新设备登录页输入（7 天有效，只能用一次）">
-      <span class="acct-row__label">📱 在新设备登录</span>
-      <span class="acct-row__status">生成绑定码</span>
+      <span class="acct-row__icon acct-row__icon--device" aria-hidden="true">📱</span>
+      <span class="acct-row__label">在新设备登录</span>
+      <span class="acct-row__status acct-row__status--action">生成绑定码</span>
       <span class="acct-chev" aria-hidden="true">›</span>
     </button>
     <div class="acct-panel" id="acct-panel-device" style="display:none;">
@@ -1981,16 +2004,16 @@ return {ok:false};});})();
     <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
     <div id="new-device-result" style="display:none;margin-top:10px;">
       <div style="display:flex;gap:8px;align-items:stretch;">
-        <input id="new-device-code" readonly style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
-        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">复制绑定码</button>
+        <input id="new-device-code" readonly class="acct-input" style="flex:1;min-width:0;padding:10px 12px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
+        <button type="button" id="new-device-copy" class="acct-btn acct-btn--primary">复制绑定码</button>
       </div>
       <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成（7 天有效，只能用一次）</p>
     </div>
     <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
-    <div style="border-top:1px dashed #E2E8F0;margin-top:12px;padding-top:12px;">
+    <div style="border-top:1px solid rgba(28,36,75,0.06);margin-top:12px;padding-top:12px;">
       <div style="display:flex;gap:8px;">
-        <input id="merge-bind-code" type="text" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
-        <button type="button" id="merge-bind-btn" title="把该孩子合并到当前账号" style="padding:10px 16px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">合并绑定</button>
+        <input id="merge-bind-code" type="text" class="acct-input" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" />
+        <button type="button" id="merge-bind-btn" class="acct-btn acct-btn--secondary" title="把该孩子合并到当前账号">合并绑定</button>
       </div>
       <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     </div>
@@ -1999,30 +2022,31 @@ return {ok:false};});})();
 
   <div id="credentials-card">
     <button type="button" class="acct-row" id="acct-row-cred" aria-expanded="false" aria-controls="acct-panel-cred" title="设置后换手机、换浏览器可直接用账号密码登录">
-      <span class="acct-row__label">🔑 账号密码登录</span>
-      <span class="acct-row__status" id="cred-row-status"></span>
+      <span class="acct-row__icon acct-row__icon--cred" aria-hidden="true">🔑</span>
+      <span class="acct-row__label">账号密码登录</span>
+      <span class="acct-row__status acct-row__status--todo" id="cred-row-status"></span>
       <span class="acct-chev" aria-hidden="true">›</span>
     </button>
     <div class="acct-panel" id="acct-panel-cred" style="display:none;">
     <div id="credentials-form" style="display:none;">
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <input id="cred-username" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+        <input id="cred-username" class="acct-input" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="width:100%;" />
         <div id="cred-old-wrap" style="display:none;position:relative;">
-          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码" title="修改时必填；忘记密码时用绑定码登录，30 分钟内可不填旧密码直接设新密码" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <input id="cred-old-password" class="acct-input" type="password" autocomplete="current-password" placeholder="旧密码" title="修改时必填；忘记密码时用绑定码登录，30 分钟内可不填旧密码直接设新密码" style="width:100%;padding-right:40px;" />
           <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
-          <input id="cred-password" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <input id="cred-password" class="acct-input" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="width:100%;padding-right:40px;" />
           <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
-          <input id="cred-password2" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <input id="cred-password2" class="acct-input" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="width:100%;padding-right:40px;" />
           <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
-        <button type="button" id="cred-submit" style="padding:11px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">保存</button>
+        <button type="button" id="cred-submit" class="acct-btn acct-btn--primary" style="width:100%;">保存</button>
       </div>
     </div>
-    <button type="button" id="cred-toggle" title="修改后换浏览器用新用户名和密码登录" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
+    <button type="button" id="cred-toggle" class="acct-btn acct-btn--secondary" title="修改后换浏览器用新用户名和密码登录" style="display:none;">修改用户名 / 密码</button>
     <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     </div>
@@ -2702,7 +2726,7 @@ async function apiPost(endpoint, body) {
     btn.type = 'button';
     btn.textContent = '为' + label + '生成绑定码';
     btn.title = '在新设备登录页输入此绑定码登录（7 天有效，只能用一次，本设备不受影响）';
-    btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;';
+    btn.className = 'acct-btn acct-btn--secondary';
     btn.onclick = async function () {
       // 点击即清空并隐藏旧码：生成失败时绝不留旧码冒充新生成（2026-12-16 Roger 实测 429 时旧链接仍在）
       var allBtns = wrap.querySelectorAll('button');
@@ -2816,7 +2840,7 @@ async function apiPost(endpoint, body) {
       toggle.style.display = 'none';
     }
     var rowStatus = document.getElementById('cred-row-status');
-    if (rowStatus) rowStatus.textContent = (state.hasPassword && state.usernameCustom) ? ('已设置（' + state.username + '）') : '未设置 · 点击设置';
+    if (rowStatus) { var _set = state.hasPassword && state.usernameCustom; rowStatus.textContent = _set ? ('已设置（' + state.username + '）') : '未设置 · 点击设置'; rowStatus.className = 'acct-row__status ' + (_set ? 'acct-row__status--ok' : 'acct-row__status--todo'); }
     document.getElementById('cred-old-wrap').style.display = state.hasPassword ? 'block' : 'none';
     if (state.usernameCustom) document.getElementById('cred-username').value = state.username;
   }
