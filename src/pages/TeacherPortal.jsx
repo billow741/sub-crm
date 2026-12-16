@@ -226,10 +226,10 @@ export default function TeacherPortal() {
     total: dayClasses.length,
     done: dayClasses.filter(c=>feedbackState(c)==='done').length,
     pending: dayClasses.filter(c=>feedbackState(c)==='pending').length,
-    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!extractUrl(c.class_link)).length,
+    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!String(c.class_link||'').trim()).length,
   };
   const copyLink = async (cls) => {
-    const url = extractUrl(cls.class_link);
+    const url = extractUrl(cls.class_link) || String(cls.class_link||'').trim();
     if (!url) return;
     try { await navigator.clipboard.writeText(url); } catch {
       const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
@@ -310,6 +310,7 @@ export default function TeacherPortal() {
             <div className="space-y-3">
               {dayClasses.map(cls => {
                 const url = extractUrl(cls.class_link);
+                const rawLink = String(cls.class_link||'').trim();
                 const pending = feedbackState(cls)==='pending';
                 return (
                 <Card key={cls.id} className={`hover:shadow-md transition-shadow ${pending?'border-l-4 border-l-red-500':''}`}>
@@ -323,9 +324,11 @@ export default function TeacherPortal() {
                       <div className="text-xs text-gray-500 mt-0.5 truncate">{cls.subject}{cls.textbook_code?` · ${cls.textbook_code}`:''}{cls.unit_number?` Unit ${cls.unit_number}`:''}</div>
                     </div>
                     <div className="flex-1 min-w-0 flex items-center gap-2">
-                      {url ? (<>
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate flex items-center gap-1"><Link2 className="w-3.5 h-3.5 shrink-0" />{url}</a>
-                        <button type="button" onClick={()=>copyLink(cls)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Copy className="w-3 h-3" />{copiedId===cls.id?'已复制':'复制链接'}</button>
+                      {rawLink ? (<>
+                        {url
+                          ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate flex items-center gap-1"><Link2 className="w-3.5 h-3.5 shrink-0" />{rawLink}</a>
+                          : <span className="text-sm text-gray-800 truncate flex items-center gap-1"><Link2 className="w-3.5 h-3.5 shrink-0 text-gray-400" />{rawLink}</span>}
+                        <button type="button" onClick={()=>copyLink(cls)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Copy className="w-3 h-3" />{copiedId===cls.id?'已复制':'复制'}</button>
                       </>) : (cls.status==='cancelled'||cls.status==='absent'
                         ? <span className="text-sm text-gray-400">{STATUS_LABELS[cls.status]}</span>
                         : <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600"><AlertTriangle className="w-4 h-4" />未填上课链接</span>)}
