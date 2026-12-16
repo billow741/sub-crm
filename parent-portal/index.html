@@ -2458,7 +2458,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
     if(!cur||ids.indexOf(String(cur))<0){cur=ids[0];localStorage.setItem('sb_student_id',cur);}
     window.__boundStudentIds=ids;window.__currentStudentId=String(cur);window.__currentStudentName='';
     var title=document.getElementById('child-switcher-title');
-    if(title)title.textContent=ids.length>1?'👨‍👩‍👧‍👦 切换孩子':'👨‍👩‍👧‍👦 我的孩子';
+    if(title)title.textContent='👨‍👩‍👧‍👦 切换孩子';
     var ub=document.getElementById('unbind-btn');
     if(ub)ub.style.display=ids.length>1?'':'none'; // 只剩一个孩子不能解绑，隐藏按钮
     var wrap=document.getElementById('child-switcher'),btns=document.getElementById('child-switcher-buttons');
@@ -2481,7 +2481,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
         if(stu&&stu.name){label.textContent=stu.name;av.textContent=stu.name.substring(0,1);
           if(String(sid)===String(cur))window.__currentStudentName=stu.name;}}).catch(function(){});
     })(ids[i]);}
-    wrap.style.display='block';
+    wrap.style.display=ids.length>1?'block':'none'; // 只绑定一个学生时整块切换区不显示，档案卡照常
   }).catch(function(){}); })();
 
 // ===== 解绑当前孩子（多孩才显示按钮）：二次确认 -> POST /auth/parent/unbind -> 切剩余孩子 =====
