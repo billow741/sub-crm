@@ -888,26 +888,41 @@
       .portal-col { display: flex; flex-direction: column; }
       .compact-card { background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 14px; padding: 12px 14px; border: 1px solid rgba(75,159,224,0.16); box-shadow: 0 2px 10px rgba(28,36,75,0.04); height: 100%; box-sizing: border-box; }
       .compact-card__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-      /* 账号与登录合并卡：两行入口手风琴（2026-12-16 视觉重设计：图标色块+状态胶囊） */
-      #account-login-card { padding: 6px; border-radius: 16px; box-shadow: 0 2px 14px rgba(28,36,75,0.05), 0 0 0 1px rgba(28,36,75,0.04); }
-      .acct-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; background: none; border: none; border-radius: 10px; cursor: pointer; text-align: left; font: inherit; box-sizing: border-box; -webkit-tap-highlight-color: transparent; transition: background 0.18s ease; }
-      @media (hover: hover) { .acct-row:hover { background: #F5F9FD; } .acct-row:hover .acct-chev { background: #E3EEF9; color: var(--sb-blue-dark); } }
-      .acct-row:active { background: #EDF4FB; }
-      .acct-row:focus { outline: none; }
-      .acct-row:focus-visible { outline: 2px solid rgba(29,111,184,0.55); outline-offset: -2px; background: #F5F9FD; }
-      .acct-row__icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; }
-      .acct-row__icon--device { background: linear-gradient(135deg, rgba(75,159,224,0.18), rgba(75,159,224,0.08)); box-shadow: inset 0 0 0 1px rgba(75,159,224,0.22); }
-      .acct-row__icon--cred { background: linear-gradient(135deg, rgba(245,166,35,0.22), rgba(245,166,35,0.10)); box-shadow: inset 0 0 0 1px rgba(245,166,35,0.30); }
-      .acct-row__label { font-size: 14px; font-weight: 700; color: var(--sb-dark); white-space: nowrap; letter-spacing: 0.2px; }
-      .acct-row__status { margin-left: auto; flex: none; max-width: 46%; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .acct-row__status--action { background: #EFF6FF; color: var(--sb-blue-dark); box-shadow: inset 0 0 0 1px rgba(75,159,224,0.25); }
-      .acct-row__status--ok { background: #ECFDF5; color: #047857; box-shadow: inset 0 0 0 1px rgba(16,185,129,0.28); }
-      .acct-row__status--todo { background: #FFFBEB; color: #B45309; box-shadow: inset 0 0 0 1px rgba(245,158,11,0.32); }
-      .acct-chev { flex: none; width: 24px; height: 24px; border-radius: 50%; background: rgba(28,36,75,0.05); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; line-height: 1; color: #7C8DA6; transition: transform 0.2s ease, background 0.18s ease, color 0.18s ease; }
-      .acct-row[aria-expanded="true"] .acct-chev { transform: rotate(90deg); background: #E3EEF9; color: var(--sb-blue-dark); }
-      .acct-panel { padding: 2px 12px 14px 60px; }
-      @media (max-width: 560px) { .acct-panel { padding-left: 12px; } .acct-row__label { font-size: 13.5px; } }
-      #credentials-card { border-top: 1px solid rgba(28,36,75,0.06); margin: 2px 6px 0; padding-top: 2px; }
+      /* 账号入口 B 方案：顶部栏图标按钮 + 弹窗（2026-12-16 Roger 选定，首页零占位） */
+      .sb-header__left { min-width: 0; flex: 1 1 auto; }
+      .sb-header__info { min-width: 0; }
+      .sb-header__info h1, .sb-header__info p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .acct-icon-wrap { position: relative; flex: none; margin-left: 6px; }
+      .acct-icon-btn { position: relative; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid rgba(28,36,75,0.08); border-radius: 50%; background: rgba(255,255,255,0.85); box-shadow: 0 1px 6px rgba(28,36,75,0.06); font-size: 19px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; transition: background 0.18s ease, transform 0.1s ease; }
+      @media (hover: hover) { .acct-icon-btn:hover { background: #EFF6FF; } }
+      .acct-icon-btn:active { transform: translateY(1px); background: #E3EEF9; }
+      .acct-icon-btn:focus { outline: none; }
+      .acct-icon-btn:focus-visible { outline: 2px solid rgba(29,111,184,0.55); outline-offset: 2px; }
+      .acct-icon-dot { position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #F97316; border: 2px solid #fff; box-sizing: border-box; }
+      .acct-guide-bubble { position: absolute; top: calc(100% + 10px); right: -6px; width: 210px; background: #1E293B; color: #fff; font-size: 12.5px; font-weight: 600; line-height: 1.55; padding: 10px 30px 10px 12px; border-radius: 12px; box-shadow: 0 10px 28px rgba(15,23,42,0.28); cursor: pointer; z-index: 120; box-sizing: border-box; }
+      .acct-guide-bubble::before { content: ''; position: absolute; top: -6px; right: 22px; width: 12px; height: 12px; background: #1E293B; transform: rotate(45deg); border-radius: 2px; }
+      .acct-guide-close { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; border: none; background: none; color: rgba(255,255,255,0.75); font-size: 15px; line-height: 1; cursor: pointer; }
+      .acct-modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 9999; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
+      .acct-modal.open { display: flex; }
+      .acct-modal__card { background: #fff; border-radius: 18px; max-width: 420px; width: 100%; max-height: calc(100dvh - 40px); overflow-y: auto; padding: 20px; box-sizing: border-box; box-shadow: 0 24px 60px rgba(15,23,42,0.28); }
+      .acct-modal__head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+      .acct-modal__icon { flex: none; width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
+      .acct-modal__icon--device { background: linear-gradient(135deg, rgba(75,159,224,0.20), rgba(75,159,224,0.08)); box-shadow: inset 0 0 0 1px rgba(75,159,224,0.24); }
+      .acct-modal__icon--cred { background: linear-gradient(135deg, rgba(245,166,35,0.24), rgba(245,166,35,0.10)); box-shadow: inset 0 0 0 1px rgba(245,166,35,0.32); }
+      .acct-modal__title { font-size: 16px; font-weight: 800; color: #1E293B; }
+      .acct-modal__status { margin-left: auto; flex: none; max-width: 52%; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .acct-modal__status--ok { background: #ECFDF5; color: #047857; box-shadow: inset 0 0 0 1px rgba(16,185,129,0.28); }
+      .acct-modal__status--todo { background: #FFFBEB; color: #B45309; box-shadow: inset 0 0 0 1px rgba(245,158,11,0.32); }
+      .acct-modal__close { flex: none; width: 36px; height: 36px; margin-left: auto; padding: 0; border: none; border-radius: 50%; background: rgba(28,36,75,0.05); color: #64748B; font-size: 17px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+      .acct-modal__head .acct-modal__status + .acct-modal__close { margin-left: 8px; }
+      .acct-modal__close:focus { outline: none; }
+      .acct-modal__close:focus-visible { outline: 2px solid rgba(29,111,184,0.55); outline-offset: 2px; }
+      @media (max-width: 560px) {
+        .acct-modal { align-items: flex-end; padding: 0; }
+        .acct-modal__card { max-width: none; max-height: calc(100dvh - 24px); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+        .acct-icon-wrap { margin-left: 2px; }
+        #logout-btn { margin-left: 4px !important; padding: 11px 10px !important; }
+      }
       /* 展开区按钮/输入框：与页面主次按钮体系统一 */
       .acct-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: filter 0.18s ease, background 0.18s ease, transform 0.1s ease; }
       .acct-btn:active { transform: translateY(1px); }
@@ -1872,6 +1887,13 @@ return {ok:false};});})();
     </div>
   </div>
   <div id="today-date" class="sb-header__date"></div>
+  <div class="acct-icon-wrap" id="acct-device-wrap" style="display:none;">
+    <button type="button" class="acct-icon-btn" id="acct-icon-device" aria-label="在新设备登录" aria-haspopup="dialog" title="在新设备登录：生成绑定码，在新设备登录页输入（7 天有效，只能用一次）">📱</button>
+  </div>
+  <div class="acct-icon-wrap" id="acct-cred-wrap" style="display:none;">
+    <button type="button" class="acct-icon-btn" id="acct-icon-cred" aria-label="账号密码登录" aria-haspopup="dialog" title="账号密码登录：设置后换手机、换浏览器可直接登录">🔑<span class="acct-icon-dot" id="cred-icon-dot" style="display:none;" aria-hidden="true"></span></button>
+    <div class="acct-guide-bubble" id="cred-guide-bubble" style="display:none;" role="button" tabindex="0">设置账号密码，换手机、换浏览器直接登录<button type="button" class="acct-guide-close" id="cred-guide-close" aria-label="关闭提示">&times;</button></div>
+  </div>
   <div style="position:relative; margin-left:12px;">
     <button id="notify-bell-btn" aria-label="通知" style="background:transparent; border:none; color:white; font-size:22px; cursor:pointer; position:relative; padding:10px; min-width:44px; min-height:44px;">
       🔔
@@ -1924,6 +1946,69 @@ return {ok:false};});})();
       </div>
     </div>
   </div>
+  <!-- ===== 账号入口弹窗（B 方案：顶部栏图标打开，首页零占位） ===== -->
+  <div class="acct-modal" id="acct-modal-device" role="dialog" aria-modal="true" aria-labelledby="acct-modal-device-title">
+    <div class="acct-modal__card">
+      <div class="acct-modal__head">
+        <span class="acct-modal__icon acct-modal__icon--device" aria-hidden="true">📱</span>
+        <span class="acct-modal__title" id="acct-modal-device-title">在新设备登录</span>
+        <button type="button" class="acct-modal__close" data-acct-close aria-label="关闭">&times;</button>
+      </div>
+      <div id="new-device-card">
+    <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
+    <div id="new-device-result" style="display:none;margin-top:10px;">
+      <div style="display:flex;gap:8px;align-items:stretch;">
+        <input id="new-device-code" readonly class="acct-input" style="flex:1;min-width:0;padding:10px 12px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
+        <button type="button" id="new-device-copy" class="acct-btn acct-btn--primary">复制绑定码</button>
+      </div>
+      <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成（7 天有效，只能用一次）</p>
+    </div>
+    <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    <div style="border-top:1px solid rgba(28,36,75,0.06);margin-top:12px;padding-top:12px;">
+      <div style="display:flex;gap:8px;">
+        <input id="merge-bind-code" type="text" class="acct-input" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" />
+        <button type="button" id="merge-bind-btn" class="acct-btn acct-btn--secondary" title="把该孩子合并到当前账号">合并绑定</button>
+      </div>
+      <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    </div>
+      </div>
+    </div>
+  </div>
+  <div class="acct-modal" id="acct-modal-cred" role="dialog" aria-modal="true" aria-labelledby="acct-modal-cred-title">
+    <div class="acct-modal__card">
+      <div class="acct-modal__head">
+        <span class="acct-modal__icon acct-modal__icon--cred" aria-hidden="true">🔑</span>
+        <span class="acct-modal__title" id="acct-modal-cred-title">账号密码登录</span>
+        <span class="acct-modal__status acct-modal__status--todo" id="cred-row-status"></span>
+        <button type="button" class="acct-modal__close" data-acct-close aria-label="关闭">&times;</button>
+      </div>
+      <div id="credentials-card">
+    <div id="credentials-form" style="display:none;">
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <input id="cred-username" class="acct-input" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="width:100%;" />
+        <div id="cred-old-wrap" style="display:none;position:relative;">
+          <input id="cred-old-password" class="acct-input" type="password" autocomplete="current-password" placeholder="旧密码" title="修改时必填；忘记密码时用绑定码登录，30 分钟内可不填旧密码直接设新密码" style="width:100%;padding-right:40px;" />
+          <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
+        </div>
+        <div style="position:relative;">
+          <input id="cred-password" class="acct-input" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="width:100%;padding-right:40px;" />
+          <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
+        </div>
+        <div style="position:relative;">
+          <input id="cred-password2" class="acct-input" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="width:100%;padding-right:40px;" />
+          <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
+        </div>
+        <button type="button" id="cred-submit" class="acct-btn acct-btn--primary" style="width:100%;">保存</button>
+      </div>
+    </div>
+    <button type="button" id="cred-toggle" class="acct-btn acct-btn--secondary" title="修改后换浏览器用新用户名和密码登录" style="display:none;">修改用户名 / 密码</button>
+    <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== 1. 学员核心档案卡片 (Compact Student Profile Card) ===== -->
   <div class="sp-info-card">
     <div class="sp-info-top">
@@ -1988,69 +2073,6 @@ return {ok:false};});})();
         <div style="margin-top:4px;font-size:12px;color:var(--sb-muted);" id="sp-milestone-desc">正在加载成长进度...</div>
       </div>
     </div>
-  </div>
-
-  <!-- ===== 账号与登录：新设备绑定码 + 账号密码，合并为一张紧凑卡两行手风琴 ===== -->
-  <div class="compact-card" id="account-login-card" style="margin-bottom:14px;">
-  <div id="new-device-card">
-    <button type="button" class="acct-row" id="acct-row-device" aria-expanded="false" aria-controls="acct-panel-device" title="换手机、加平板时生成绑定码，在新设备登录页输入（7 天有效，只能用一次）">
-      <span class="acct-row__icon acct-row__icon--device" aria-hidden="true">📱</span>
-      <span class="acct-row__label">在新设备登录</span>
-      <span class="acct-row__status acct-row__status--action">生成绑定码</span>
-      <span class="acct-chev" aria-hidden="true">›</span>
-    </button>
-    <div class="acct-panel" id="acct-panel-device" style="display:none;">
-    <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-    <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
-    <div id="new-device-result" style="display:none;margin-top:10px;">
-      <div style="display:flex;gap:8px;align-items:stretch;">
-        <input id="new-device-code" readonly class="acct-input" style="flex:1;min-width:0;padding:10px 12px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
-        <button type="button" id="new-device-copy" class="acct-btn acct-btn--primary">复制绑定码</button>
-      </div>
-      <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成（7 天有效，只能用一次）</p>
-    </div>
-    <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
-    <div style="border-top:1px solid rgba(28,36,75,0.06);margin-top:12px;padding-top:12px;">
-      <div style="display:flex;gap:8px;">
-        <input id="merge-bind-code" type="text" class="acct-input" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" />
-        <button type="button" id="merge-bind-btn" class="acct-btn acct-btn--secondary" title="把该孩子合并到当前账号">合并绑定</button>
-      </div>
-      <p id="merge-bind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
-    </div>
-    </div>
-  </div>
-
-  <div id="credentials-card">
-    <button type="button" class="acct-row" id="acct-row-cred" aria-expanded="false" aria-controls="acct-panel-cred" title="设置后换手机、换浏览器可直接用账号密码登录">
-      <span class="acct-row__icon acct-row__icon--cred" aria-hidden="true">🔑</span>
-      <span class="acct-row__label">账号密码登录</span>
-      <span class="acct-row__status acct-row__status--todo" id="cred-row-status"></span>
-      <span class="acct-chev" aria-hidden="true">›</span>
-    </button>
-    <div class="acct-panel" id="acct-panel-cred" style="display:none;">
-    <div id="credentials-form" style="display:none;">
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <input id="cred-username" class="acct-input" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="width:100%;" />
-        <div id="cred-old-wrap" style="display:none;position:relative;">
-          <input id="cred-old-password" class="acct-input" type="password" autocomplete="current-password" placeholder="旧密码" title="修改时必填；忘记密码时用绑定码登录，30 分钟内可不填旧密码直接设新密码" style="width:100%;padding-right:40px;" />
-          <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
-        </div>
-        <div style="position:relative;">
-          <input id="cred-password" class="acct-input" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="width:100%;padding-right:40px;" />
-          <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
-        </div>
-        <div style="position:relative;">
-          <input id="cred-password2" class="acct-input" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="width:100%;padding-right:40px;" />
-          <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
-        </div>
-        <button type="button" id="cred-submit" class="acct-btn acct-btn--primary" style="width:100%;">保存</button>
-      </div>
-    </div>
-    <button type="button" id="cred-toggle" class="acct-btn acct-btn--secondary" title="修改后换浏览器用新用户名和密码登录" style="display:none;">修改用户名 / 密码</button>
-    <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
-    <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
-    </div>
-  </div>
   </div>
 
   <!-- ===== 2. 近期排课 & 课前预习并排双栏 (Schedule & Preview Dashboard Grid) ===== -->
@@ -2768,7 +2790,8 @@ async function apiPost(endpoint, body) {
   };
   window.__getMe().then(async function (d) {
     var ids = (d.data || d).student_ids || [];
-    if (!ids.length) { document.getElementById('new-device-card').style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); return; }
+    if (!ids.length) { document.getElementById('acct-device-wrap').style.display = 'none'; return; }
+    document.getElementById('acct-device-wrap').style.display = 'block';
     for (var i = 0; i < ids.length; i++) {
       var label = '学员';
       try {
@@ -2778,7 +2801,7 @@ async function apiPost(endpoint, body) {
       } catch (e) { /* 名字拉不到用通用标签，生成仍按 id */ }
       makeButton(ids[i], label);
     }
-  }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); });
+  }).catch(function () { document.getElementById('acct-device-wrap').style.display = 'none'; });
 })();
 
 // ===== 输入绑定码绑定/合并（多孩合并、无学员重新绑定；带当前会话兑换并入同一账号）=====
@@ -2840,7 +2863,23 @@ async function apiPost(endpoint, body) {
       toggle.style.display = 'none';
     }
     var rowStatus = document.getElementById('cred-row-status');
-    if (rowStatus) { var _set = state.hasPassword && state.usernameCustom; rowStatus.textContent = _set ? ('已设置（' + state.username + '）') : '未设置 · 点击设置'; rowStatus.className = 'acct-row__status ' + (_set ? 'acct-row__status--ok' : 'acct-row__status--todo'); }
+    var _set = state.hasPassword && state.usernameCustom;
+    if (rowStatus) { rowStatus.textContent = _set ? ('已设置（' + state.username + '）') : '未设置'; rowStatus.className = 'acct-modal__status ' + (_set ? 'acct-modal__status--ok' : 'acct-modal__status--todo'); }
+    var dot = document.getElementById('cred-icon-dot');
+    if (dot) dot.style.display = _set ? 'none' : 'block';
+    var bubble = document.getElementById('cred-guide-bubble');
+    if (bubble) {
+      if (_set) bubble.style.display = 'none';
+      else {
+        // 首次未设账号：钥匙旁气泡引导一次（橙点常驻提醒），之后不再弹气泡
+        try {
+          if (!localStorage.getItem('sb_cred_guide_shown')) {
+            localStorage.setItem('sb_cred_guide_shown', '1');
+            bubble.style.display = 'block';
+          }
+        } catch (e) { bubble.style.display = 'block'; }
+      }
+    }
     document.getElementById('cred-old-wrap').style.display = state.hasPassword ? 'block' : 'none';
     if (state.usernameCustom) document.getElementById('cred-username').value = state.username;
   }
@@ -2894,56 +2933,68 @@ async function apiPost(endpoint, body) {
   };
   window.__getMe().then(function (d) {
     var me = d.data || d;
-    if (me.role !== 'parent') { card.style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); return; }
+    if (me.role !== 'parent') { document.getElementById('acct-cred-wrap').style.display = 'none'; return; }
+    document.getElementById('acct-cred-wrap').style.display = 'block';
     state.hasPassword = !!me.has_password;
     state.usernameCustom = !!me.username_custom;
     state.username = me.username || '';
     render();
-  }).catch(function () { card.style.display = 'none'; if (window.__acctSyncVisibility) window.__acctSyncVisibility(); });
+  }).catch(function () { document.getElementById('acct-cred-wrap').style.display = 'none'; });
 })();
 
-// ===== 信息架构：课表上移首屏；账号与登录合并卡两行手风琴（一次只展开一个）=====
+// ===== 账号入口 B 方案：顶部栏图标 + 弹窗（首页零占位；课表紧跟档案卡）=====
 (function () {
-  var grid = document.getElementById('portal-grid');
-  var acct = document.getElementById('account-login-card');
-  if (grid && acct && acct.parentNode) acct.parentNode.insertBefore(grid, acct); // 近期课表紧跟档案卡
-  var rows = [
-    { row: document.getElementById('acct-row-device'), panel: document.getElementById('acct-panel-device') },
-    { row: document.getElementById('acct-row-cred'), panel: document.getElementById('acct-panel-cred') }
-  ].filter(function (x) { return x.row && x.panel; });
-  function setOpen(item, open) {
-    item.panel.style.display = open ? 'block' : 'none';
-    item.row.setAttribute('aria-expanded', open ? 'true' : 'false');
+  var pairs = [
+    { btn: document.getElementById('acct-icon-device'), modal: document.getElementById('acct-modal-device') },
+    { btn: document.getElementById('acct-icon-cred'), modal: document.getElementById('acct-modal-cred') }
+  ].filter(function (x) { return x.btn && x.modal; });
+  var lastTrigger = null;
+  function focusables(modal) {
+    return Array.prototype.filter.call(
+      modal.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      function (el) { return el.offsetParent !== null; });
   }
-  rows.forEach(function (item) {
-    item.row.onclick = function () {
-      var willOpen = item.panel.style.display === 'none';
-      rows.forEach(function (x) { setOpen(x, false); });
-      if (willOpen) setOpen(item, true);
-    };
+  function openModal(item) {
+    pairs.forEach(function (x) { x.modal.classList.remove('open'); });
+    lastTrigger = item.btn;
+    item.modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    var bubble = document.getElementById('cred-guide-bubble');
+    if (bubble) bubble.style.display = 'none';
+    var close = item.modal.querySelector('[data-acct-close]');
+    if (close) close.focus();
+  }
+  function closeModal(modal) {
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+    if (lastTrigger) lastTrigger.focus();
+  }
+  pairs.forEach(function (item) {
+    item.btn.onclick = function () { openModal(item); };
+    item.modal.addEventListener('click', function (e) { if (e.target === item.modal) closeModal(item.modal); });
+    item.modal.querySelectorAll('[data-acct-close]').forEach(function (b) {
+      b.onclick = function () { closeModal(item.modal); };
+    });
+    item.modal.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeModal(item.modal); return; }
+      if (e.key !== 'Tab') return;
+      var f = focusables(item.modal);
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
   });
-  // 两行都隐藏（如无学员+非家长）时整卡不留空壳；只剩账号行时去掉分隔线
-  window.__acctSyncVisibility = function () {
-    var nd = document.getElementById('new-device-card');
-    var cred = document.getElementById('credentials-card');
-    var ndVisible = nd && nd.style.display !== 'none';
-    var credVisible = cred && cred.style.display !== 'none';
-    if (acct) acct.style.display = (ndVisible || credVisible) ? '' : 'none';
-    if (cred) cred.style.borderTop = ndVisible ? '' : 'none';
-  };
-  if (window.__getMe) window.__getMe().then(function (d) {
-    var me = (d && d.data) ? d.data : d;
-    if (!me || me.role !== 'parent') return;
-    if (!(me.has_password && me.username_custom)) {
-      // 首次未设账号：引导展开账号行一次，之后默认收起
-      try {
-        if (!localStorage.getItem('sb_cred_guide_shown')) {
-          localStorage.setItem('sb_cred_guide_shown', '1');
-          if (rows[1]) setOpen(rows[1], true);
-        }
-      } catch (e) { if (rows[1]) setOpen(rows[1], true); }
-    }
-  }).catch(function () {});
+  var bubble = document.getElementById('cred-guide-bubble');
+  if (bubble && pairs[1]) {
+    bubble.onclick = function (e) {
+      if (e.target.id === 'cred-guide-close') { bubble.style.display = 'none'; return; }
+      openModal(pairs[1]);
+    };
+    bubble.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(pairs[1]); }
+    });
+  }
 })();
 
 // ===== 主流程 =====
