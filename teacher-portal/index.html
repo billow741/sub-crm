@@ -64,14 +64,14 @@
       if (emptyMsg) emptyMsg.style.display = 'none';
       canvas.style.display = 'block';
       
-      if (typeof window.Chart !== 'undefined') {
+      if (false) { // teacher view: dimension bars only (rescan N10); canvas kept for id stability
       const ctx = canvas.getContext('2d');
       window.msRadarChart = new Chart(ctx, {
         type: 'radar',
         data: {
-          labels: ['自然拼读\nPhonics', '词汇留存\nVocab', '自发表达\nSpeaking', '听力理解\nListening', '课堂参与\nEngagement'],
+          labels: ['Phonics', 'Vocab', 'Speaking', 'Listening', 'Engagement'],
           datasets: [{
-            label: '能力得分',
+            label: 'Score',
             data: [
               scores.phonics || 0,
               scores.vocabulary_retention || 0,
@@ -92,6 +92,7 @@
           }]
         },
         options: {
+          animation: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? false : false,
           responsive: true,
           maintainAspectRatio: true,
           scales: {
@@ -119,28 +120,31 @@
           plugins: { legend: { display: false } }
         }
       });
-      } else {
-        canvas.style.display = 'none';
       }
+      canvas.style.display = 'none';
+      var __radarWrap = canvas.closest('.sb-radar-canvas-wrap');
+      if (__radarWrap) __radarWrap.style.display = 'none';
 
       // 5-Dimension score bars
       const radarDims = [
-        { key: 'phonics', label: '自然拼读', en: 'Phonics', icon: 'type', val: Number(scores.phonics) || 0, color: '#1D6FB8' },
-        { key: 'vocabulary_retention', label: '词汇留存', en: 'Vocab', icon: 'book-open', val: Number(scores.vocabulary_retention) || 0, color: '#3B82F6' },
-        { key: 'spontaneous_speaking', label: '自发表达', en: 'Speaking', icon: 'mic', val: Number(scores.spontaneous_speaking) || 0, color: '#10B981' },
-        { key: 'listening_comprehension', label: '听力理解', en: 'Listening', icon: 'headphones', val: Number(scores.listening_comprehension) || 0, color: '#B45309' },
-        { key: 'classroom_engagement', label: '课堂参与', en: 'Engagement', icon: 'star', val: Number(scores.classroom_engagement) || 0, color: '#EC4899' }
+        { key: 'phonics', label: 'Phonics', en: 'Phonics', icon: 'type', val: Number(scores.phonics) || 0, color: '#1D6FB8' },
+        { key: 'vocabulary_retention', label: 'Vocabulary', en: 'Vocab', icon: 'book-open', val: Number(scores.vocabulary_retention) || 0, color: '#3B82F6' },
+        { key: 'spontaneous_speaking', label: 'Speaking', en: 'Speaking', icon: 'mic', val: Number(scores.spontaneous_speaking) || 0, color: '#10B981' },
+        { key: 'listening_comprehension', label: 'Listening', en: 'Listening', icon: 'headphones', val: Number(scores.listening_comprehension) || 0, color: '#B45309' },
+        { key: 'classroom_engagement', label: 'Engagement', en: 'Engagement', icon: 'star', val: Number(scores.classroom_engagement) || 0, color: '#EC4899' }
       ];
       if (barContainer) {
+        barContainer.setAttribute('role', 'img');
+        barContainer.setAttribute('aria-label', 'Dimension scores out of 100: ' + radarDims.map(function(d){ return d.label + ' ' + d.val; }).join(', '));
         let bHtml = '';
         radarDims.forEach(function(d) {
           bHtml += '<div class="bg-white p-2 px-2.5 rounded-lg border border-purple-100/90 shadow-2xs">';
           bHtml += '  <div class="flex justify-between items-center mb-1">';
-          bHtml += '    <span class="text-slate-700 font-bold text-[11px] flex items-center gap-1.5"><i data-lucide="' + d.icon + '" class="w-3.5 h-3.5" style="color:' + d.color + '"></i> ' + d.label + ' <span class="text-slate-600 font-normal text-[10px]">(' + d.en + ')</span></span>';
-          bHtml += '    <b style="color:' + d.color + ';" class="text-xs font-black">' + d.val + ' <span class="text-[10px] font-normal text-slate-600">分</span></b>';
+          bHtml += '    <span class="text-slate-700 font-bold text-[11px] flex items-center gap-1.5"><i data-lucide="' + d.icon + '" class="w-3.5 h-3.5" style="color:' + d.color + '"></i> ' + d.label + '</span>';
+          bHtml += '    <b style="color:' + d.color + ';" class="text-xs font-black sb-num">' + d.val + '<span class="text-[10px] font-normal text-slate-600"> / 100</span></b>';
           bHtml += '  </div>';
           bHtml += '  <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">';
-          bHtml += '    <div class="h-full rounded-full transition-all duration-500" style="width:' + Math.min(100, Math.max(0, d.val)) + '%;background:' + d.color + ';"></div>';
+          bHtml += '    <div class="h-full rounded-full transition-[width] duration-500" style="width:' + Math.min(100, Math.max(0, d.val)) + '%;background:' + d.color + ';"></div>';
           bHtml += '  </div>';
           bHtml += '</div>';
         });
@@ -151,12 +155,12 @@
   </script>
   <style>
     :root{--sb-brand:#5BAADE;--sb-brand-strong:#2E7FC2;--sb-brand-deep:#1D6FB8;--sb-brand-ink:#144E7E;--sb-accent:#B45309;--sb-ai:#7C3AED;--sb-ai-deep:#4F46E5;--sb-border:#DBEAFE;--sb-surface:#fff;--sb-fs-meta:11px;--sb-fs-body:13px;--sb-fs-base:14px;--sb-fs-title:18px}
-    .sb-ai-bar{background:linear-gradient(90deg,#F5F3FF,#EEF2FF 55%,#FFFBEB)!important;border-color:#DDD6FE!important}
-    .sb-ai-icon{background:linear-gradient(135deg,var(--sb-ai),var(--sb-ai-deep))!important;color:#fff}
+    .sb-ai-bar{background:#F9FAFB!important;border-color:#E5E7EB!important}
+    .sb-ai-icon{background:var(--sb-ai)!important;color:#fff}
     .sb-ai-badge{background:#DDD6FE!important;color:#5B21B6!important}
     .sb-ai-title{color:#2E1065!important}.sb-ai-desc{color:rgba(76,29,149,.85)!important}
-    .sb-ai-btn{background:linear-gradient(90deg,var(--sb-ai),var(--sb-ai-deep))!important;color:#fff}
-    .sb-ai-btn:hover{background:linear-gradient(90deg,#6D28D9,#4338CA)!important}
+    .sb-ai-btn{background:var(--sb-ai)!important;color:#fff}
+    .sb-ai-btn:hover{background:#6D28D9!important}
     .teacher-nav-tab{min-height:44px}
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     .spinner { border: 3px solid #f3f3f3; border-top: 3px solid #2E7FC2; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
@@ -252,6 +256,43 @@
     .upcal-class-meta{font-size:13px;color:#43586C;margin-top:4px;line-height:1.55}
     .upcal-detail-hint{font-size:13px;color:#7A8CA0;line-height:1.6}
     @media(max-width:900px){.upcal-layout{flex-direction:column}.upcal-detail{width:100%;margin-top:0}.upcal-month{min-width:0;font-size:15px}}
+
+    /* ── Rescan C: workbench info layer (2026-12-16) ── */
+    .sb-num,#upcoming-body td,#history-body td,.teacher-nav-tab span,#today-count,#upcoming-count,#history-count{font-variant-numeric:tabular-nums}
+    .sb-tabs-wrap{position:relative}
+    .sb-tabs-wrap::after{content:"";position:absolute;top:0;right:0;bottom:12px;width:36px;pointer-events:none;background:linear-gradient(to right,rgba(249,250,251,0),#F9FAFB 75%)}
+    .sb-tabs-wrap.sb-at-end::after{display:none}
+    #teacher-tabs-nav{scrollbar-width:none}
+    #teacher-tabs-nav::-webkit-scrollbar{display:none}
+    .sb-avatar-menu{position:absolute;right:0;top:calc(100% + 8px);width:220px;background:#fff;border:1px solid #E5E7EB;border-radius:12px;box-shadow:0 12px 32px rgba(15,40,70,.16);padding:6px;z-index:60}
+    .sb-avatar-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;min-height:44px;border:none;background:transparent;border-radius:8px;font-size:14px;color:#374151;cursor:pointer}
+    .sb-avatar-menu button:hover{background:#F3F4F6}
+    .sb-avatar-menu button.sb-menu-danger{color:#B91C1C}
+    .sb-next-bar{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;border-radius:8px;padding:7px 10px;margin-bottom:12px}
+    .sb-next-bar.sb-next-soon{background:#EFF6FC;color:#144E7E}
+    .sb-next-bar.sb-next-live{background:#ECFDF5;color:#065F46}
+    .sb-next-bar.sb-next-overdue{background:#FEF2F2;color:#991B1B}
+    .sb-practice-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+    .sb-practice-cell{background:#F9FAFB;border:1px solid #EEF2F7;border-radius:8px;padding:6px 8px}
+    .sb-practice-cell .sb-pc-label{display:block;font-size:11px;color:#6B7280}
+    .sb-practice-cell .sb-pc-value{display:block;font-size:14px;font-weight:700;color:#111827;font-variant-numeric:tabular-nums}
+    .sb-student-link{background:none;border:none;padding:0;font:inherit;font-weight:600;color:#144E7E;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;text-align:left}
+    .sb-student-link:hover{color:#1D6FB8}
+    #student-drawer-overlay{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:70}
+    #student-drawer{position:fixed;top:0;right:0;bottom:0;width:min(360px,92vw);background:#fff;z-index:71;box-shadow:-12px 0 32px rgba(15,40,70,.18);overflow-y:auto;padding:20px}
+    .sb-drawer-sec{border-top:1px solid #E5E7EB;padding:14px 0}
+    .sb-drawer-sec h3{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B7280;margin-bottom:8px}
+    /* Milestone preview = report paper: white, sections by heading + hairline, no tint wall */
+    #ms-preview-pane>div{background:#fff!important;border:none!important;border-top:1px solid #E5E7EB!important;border-radius:0!important;box-shadow:none!important;padding:14px 2px!important}
+    #ms-preview-pane>div:first-child{border-top:none!important}
+    #ms-preview-pane .shadow-2xs,#ms-preview-pane .shadow-xs{box-shadow:none!important}
+    #ms-pv-insights,#ms-pv-summary,#ms-pv-strengths,#ms-pv-improvements,#ms-pv-recommendation,#ms-pv-message{max-width:65ch;color:#1F2937!important}
+    #ms-preview-pane [id^="ms-pv-"]{color:#1F2937}
+    .sb-ai-bar{background:#F9FAFB!important;border-color:#E5E7EB!important}
+    .sb-ai-icon{background:var(--sb-ai)!important}
+    .sb-ai-btn{background:var(--sb-ai)!important}
+    .sb-ai-btn:hover{background:#6D28D9!important}
+    .sb-ai-title{color:#111827!important}.sb-ai-desc{color:#4B5563!important}
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
 <script>
@@ -357,17 +398,17 @@ window.copyText=async function(text,btn){
   <!-- Top Navigation -->
   <div class="bg-white shadow-sm">
     <div class="max-w-5xl mx-auto px-4 py-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="w-11 h-11 sm:w-12 sm:h-12 bg-purple-100 rounded-full hidden sm:flex items-center justify-center shrink-0" aria-hidden="true">
             <i data-lucide="user" class="w-6 h-6 text-purple-600"></i>
           </div>
-          <div>
-            <h1 id="teacher-name" class="text-xl font-bold text-gray-900">Loading...</h1>
-            <p id="teacher-subjects" class="text-sm text-gray-500"></p>
+          <div class="min-w-0">
+            <h1 id="teacher-name" class="text-lg sm:text-xl font-bold text-gray-900 truncate">Loading...</h1>
+            <p id="teacher-subjects" class="text-sm text-gray-500 truncate hidden sm:block"></p>
           </div>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1 sm:gap-3 shrink-0">
           <div id="today-date" class="text-sm text-gray-500 hidden sm:block"></div>
           <div style="position:relative; margin-right:8px;">
             <button id="notify-bell-btn" type="button" aria-label="Notifications" title="Notifications" style="background:transparent; border:none; color:#175A94; cursor:pointer; position:relative; padding:10px; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center;">
@@ -375,15 +416,19 @@ window.copyText=async function(text,btn){
               <span id="notify-badge" style="display:none; position:absolute; top:-2px; right:-2px; background:#ef4444; color:white; font-size:10px; font-weight:bold; padding:2px 5px; border-radius:100px; line-height:1;"></span>
             </button>
           </div>
-          <button type="button" id="logout-btn" onclick="logoutTeacher()" title="Log out"
-            class="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm text-gray-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors">
-            <i data-lucide="log-out" class="w-4 h-4"></i><span class="hidden sm:inline">Log out</span>
-          </button>
-          <button type="button" onclick="openChangePassword(false)" title="Change Password"
-            class="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sm text-gray-600 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-colors">
-            <i data-lucide="key-round" class="w-4 h-4"></i><span class="hidden sm:inline">Change Password</span>
-          </button>
-          <img src="sunblogo.webp" alt="SunnyBridge" class="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0">
+          <div class="relative">
+            <button type="button" id="teacher-avatar-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="teacher-avatar-menu" aria-label="Account menu" title="Account"
+              onclick="toggleTeacherMenu(event)"
+              class="w-11 h-11 rounded-full bg-purple-600 text-white flex items-center justify-center cursor-pointer">
+              <i data-lucide="user" class="w-5 h-5"></i>
+            </button>
+            <div id="teacher-avatar-menu" role="menu" aria-label="Account" class="sb-avatar-menu hidden">
+              <button type="button" role="menuitem" onclick="closeTeacherMenu();openChangePassword(false)"><i data-lucide="key-round" class="w-4 h-4"></i>Change Password</button>
+              <button type="button" role="menuitem" onclick="openPushSettings()"><i data-lucide="bell-ring" class="w-4 h-4"></i>Push notifications</button>
+              <button type="button" role="menuitem" id="logout-btn" onclick="logoutTeacher()" title="Log out" class="sb-menu-danger"><i data-lucide="log-out" class="w-4 h-4"></i>Log out</button>
+            </div>
+          </div>
+          <img src="sunblogo.webp" alt="SunnyBridge" class="w-9 h-9 object-contain shrink-0 hidden sm:block">
         </div>
       </div>
     </div>
@@ -391,7 +436,7 @@ window.copyText=async function(text,btn){
 
   <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
     <!-- 🏆 Pending Milestone Reminder Banner (Mode A) -->
-    <div id="milestone-reminder-banner" class="hidden bg-gradient-to-r from-amber-700 via-orange-700 to-amber-800 text-white rounded-2xl shadow-lg p-5 border border-amber-400/40 relative overflow-hidden">
+    <div id="milestone-reminder-banner" class="hidden bg-amber-800 text-white rounded-2xl shadow-lg p-5 border border-amber-400/40 relative overflow-hidden">
       <div class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
       <div class="flex items-start justify-between gap-4 relative z-10">
         <div class="flex items-start gap-3.5">
@@ -414,7 +459,8 @@ window.copyText=async function(text,btn){
     </div>
 
     <!-- Section Navigation Tabs -->
-    <div class="flex items-center gap-2 border-b border-gray-200 pb-3 overflow-x-auto" id="teacher-tabs-nav" role="tablist" aria-label="Teacher portal sections">
+    <div class="sb-tabs-wrap">
+    <div class="flex items-center gap-2 border-b border-gray-200 pb-3 overflow-x-auto" id="teacher-tabs-nav" role="tablist" aria-label="Teacher portal sections" onscroll="this.parentElement.classList.toggle('sb-at-end', this.scrollLeft + this.clientWidth >= this.scrollWidth - 4)">
       <button type="button" role="tab" aria-selected="true" id="tab-btn-today" onclick="switchTeacherTab('today')" class="teacher-nav-tab active px-4 py-2 text-sm font-semibold rounded-xl transition-all bg-purple-600 text-white shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
         <i data-lucide="calendar" class="w-4 h-4"></i>
         <span>Today's Classes</span>
@@ -435,6 +481,7 @@ window.copyText=async function(text,btn){
         <span>Parent Feedback</span>
         <span id="feedback-unread-badge" class="hidden px-2 py-0.5 bg-red-500 text-white font-bold text-xs rounded-full shadow-xs">0</span>
       </button>
+    </div>
     </div>
 
     <!-- Today's Classes -->
@@ -531,6 +578,7 @@ window.copyText=async function(text,btn){
           </h2>
           <span id="feedback-section-count" class="text-xs text-gray-500 font-normal"></span>
         </div>
+        <p class="w-full text-xs text-gray-500 -mt-1">Parent messages forwarded for your reply. Schedule changes appear under the bell icon.</p>
         <div class="flex items-center gap-2">
           <span id="feedback-refresh-status" class="text-xs text-gray-600 hidden sm:inline"></span>
           <button type="button" id="feedback-refresh-btn" onclick="refreshParentFeedback()" class="px-3 py-1.5 text-xs font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs">
@@ -550,6 +598,22 @@ window.copyText=async function(text,btn){
     </section>
   </div>
 </div>
+
+
+<!-- Student progress drawer (rescan N7: reuse practice/assignments data) -->
+<div id="student-drawer-overlay" class="hidden" onclick="closeStudentDrawer()"></div>
+<aside id="student-drawer" class="hidden" role="dialog" aria-modal="true" aria-labelledby="student-drawer-name">
+  <div class="flex items-start justify-between gap-3">
+    <div class="min-w-0">
+      <h2 id="student-drawer-name" class="text-lg font-bold text-gray-900 truncate">Student</h2>
+      <p id="student-drawer-sub" class="text-sm text-gray-500"></p>
+    </div>
+    <button type="button" id="student-drawer-close" onclick="closeStudentDrawer()" aria-label="Close student progress" class="w-11 h-11 shrink-0 rounded-full hover:bg-gray-100 flex items-center justify-center cursor-pointer">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+  </div>
+  <div id="student-drawer-body"></div>
+</aside>
 
 <!-- Milestone Report Modal -->
 <div id="milestone-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center z-50 p-3 sm:p-4">
@@ -598,30 +662,29 @@ window.copyText=async function(text,btn){
         <span class="text-[11px] text-amber-700 block sm:inline mt-0.5 sm:mt-0">(Review and fine-tune comments anytime before release)</span>
       </div>
     </div>
-    <button type="button" onclick="publishMilestoneNow()" id="ms-banner-publish-btn" class="cursor-pointer px-3.5 py-1.5 bg-gradient-to-r from-orange-700 to-amber-700 hover:from-orange-800 hover:to-amber-800 text-white font-bold text-xs rounded-lg shadow-xs shrink-0 flex items-center justify-center gap-1.5 transition">
+    <button type="button" onclick="publishMilestoneNow()" id="ms-banner-publish-btn" class="cursor-pointer px-3.5 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-lg shadow-xs shrink-0 flex items-center justify-center gap-1.5 transition">
       <i data-lucide="send" class="w-4 h-4"></i> Publish
     </button>
   </div>
 
   <!-- AI Milestone Assistant Bar -->
-  <div class="sb-ai-bar bg-gradient-to-r from-purple-50 via-indigo-50 to-amber-50 border border-purple-200/80 rounded-xl p-3 mb-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div class="sb-ai-bar border rounded-xl p-3 mb-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div class="flex items-start gap-2.5">
-      <div class="sb-ai-icon w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+      <div class="sb-ai-icon w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 shadow-xs">
         <i data-lucide="sparkles" class="w-4 h-4"></i>
       </div>
       <div>
         <div class="sb-ai-title font-extrabold text-xs sm:text-sm text-purple-950 flex items-center gap-2">
-          <span>AI Pedagogical Assessment Engine</span>
-          <span class="text-[10px] px-2 py-0.2 rounded-full sb-ai-badge bg-purple-200 text-purple-800 font-bold tracking-wide">Nemotron 550B Ultra</span>
+          <span>AI draft</span>
         </div>
         <p class="sb-ai-desc text-[11px] text-purple-800/80 mt-0.5 leading-relaxed">
-          Synthesizes multi-lesson academic data, 5-dimension capability radar scores, next-phase action plan, and personalized guidance.
+          AI draft — check the scores and wording, then publish.
         </p>
       </div>
     </div>
-    <button type="button" id="ms-ai-generate-btn" onclick="generateMilestoneWithAI()" class="sb-ai-btn cursor-pointer px-3.5 py-2 min-h-[44px] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0">
+    <button type="button" id="ms-ai-generate-btn" onclick="generateMilestoneWithAI()" class="sb-ai-btn cursor-pointer px-3.5 py-2 min-h-[44px] text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0">
       <span id="ms-ai-btn-icon" class="inline-flex"><i data-lucide="zap" class="w-4 h-4"></i></span>
-      <span id="ms-ai-btn-text">Regenerate Assessment</span>
+      <span id="ms-ai-btn-text">Regenerate draft</span>
     </button>
   </div>
 
@@ -647,7 +710,7 @@ window.copyText=async function(text,btn){
     <!-- PANE 1: Formal Assessment Preview -->
     <div id="ms-preview-pane" class="space-y-3.5">
       <!-- 🌟 Pedagogical Growth Insights -->
-      <div id="ms-pv-insights-box" class="p-4 rounded-xl bg-gradient-to-br from-indigo-50/70 to-purple-50/50 border border-indigo-100/90 shadow-2xs">
+      <div id="ms-pv-insights-box" class="p-4 rounded-xl bg-white border border-gray-200 shadow-2xs">
         <div class="flex items-center gap-2 mb-2">
           <i data-lucide="sparkles" class="w-4 h-4 text-purple-600"></i>
           <span class="text-xs font-bold text-indigo-900">Pedagogical Growth Insights</span>
@@ -656,16 +719,16 @@ window.copyText=async function(text,btn){
       </div>
 
       <!-- 📊 Capability Radar Chart & 5-Dimension Score Bars -->
-      <div id="ms-pv-radar-box" class="p-4 rounded-xl bg-purple-50/40 border border-purple-100 shadow-2xs">
+      <div id="ms-pv-radar-box" class="p-4 rounded-xl bg-white border border-gray-200">
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2">
             <i data-lucide="chart-column" class="w-4 h-4 text-purple-600"></i>
-            <span class="text-xs font-bold text-purple-900">5-Dimension Core Competency Radar</span>
+            <span class="text-xs font-bold text-gray-900">Dimension scores</span>
           </div>
           <span class="text-[11px] font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">Scored out of 100</span>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-          <div class="flex flex-col items-center justify-center p-2 bg-white rounded-xl border border-purple-100/60 shadow-2xs">
+        <div class="grid grid-cols-1 gap-4 items-center">
+          <div class="sb-radar-canvas-wrap flex flex-col items-center justify-center p-2 bg-white rounded-xl border border-gray-200">
             <div class="relative w-full aspect-square max-w-[210px] flex items-center justify-center">
               <canvas id="ms-radar-chart"></canvas>
             </div>
@@ -678,7 +741,7 @@ window.copyText=async function(text,btn){
       </div>
 
       <!-- 🎯 Next Phase Strategy Cards -->
-      <div id="ms-pv-strategy-box" class="p-4 rounded-xl bg-emerald-50/50 border border-emerald-100 shadow-2xs">
+      <div id="ms-pv-strategy-box" class="p-4 rounded-xl bg-white border border-gray-200">
         <div class="flex items-center gap-2 mb-3">
           <i data-lucide="target" class="w-4 h-4 text-purple-600"></i>
           <span class="text-xs font-bold text-emerald-900">Next-Phase Strategic Action Plan</span>
@@ -798,7 +861,7 @@ window.copyText=async function(text,btn){
       <button type="submit" id="ms-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="save" class="w-4 h-4"></i> Save draft
       </button>
-      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-preview-btn" class="flex-1 px-4 py-2.5 bg-gradient-to-r from-orange-700 to-amber-700 hover:from-orange-800 hover:to-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-preview-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="send" class="w-4 h-4"></i> Publish
       </button>
     </div>
@@ -811,7 +874,7 @@ window.copyText=async function(text,btn){
       <button type="submit" id="ms-edit-submit-btn" class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="save" class="w-4 h-4"></i> Save draft
       </button>
-      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-edit-btn" class="flex-1 px-4 py-2.5 bg-gradient-to-r from-orange-700 to-amber-700 hover:from-orange-800 hover:to-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
+      <button type="button" onclick="publishMilestoneNow()" id="ms-publish-edit-btn" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold shadow-md transition-all text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5">
         <i data-lucide="send" class="w-4 h-4"></i> Publish
       </button>
     </div>
@@ -822,7 +885,7 @@ window.copyText=async function(text,btn){
 <!-- Milestone Prompt Modal (Mode A: Fill Now or Later) -->
 <div id="milestone-prompt-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
   <div class="bg-white rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl text-center space-y-4 border border-purple-100">
-    <div class="w-16 h-16 bg-gradient-to-tr from-amber-400 to-orange-500 rounded-full flex items-center justify-center mx-auto text-3xl shadow-lg">
+    <div class="w-16 h-16 bg-amber-500 rounded-full flex items-center justify-center mx-auto text-3xl shadow-lg">
       🏆
     </div>
     <div>
@@ -839,7 +902,7 @@ window.copyText=async function(text,btn){
       <button type="button" id="ms-prompt-later-btn" onclick="closeMilestonePromptModal(true)" class="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl hover:bg-gray-50 text-sm font-semibold text-gray-700 transition-colors cursor-pointer">
         ⏰ Write Later
       </button>
-      <button type="button" id="ms-prompt-now-btn" onclick="proceedToMilestoneReportNow()" class="flex-1 px-4 py-2.5 bg-gradient-to-r from-amber-700 to-orange-700 hover:from-amber-800 hover:to-orange-800 text-white rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer">
+      <button type="button" id="ms-prompt-now-btn" onclick="proceedToMilestoneReportNow()" class="flex-1 px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer">
         <i data-lucide="pen-line" class="w-4 h-4 inline-block align-[-2px]"></i> Write Now
       </button>
     </div>
@@ -955,14 +1018,14 @@ window.copyText=async function(text,btn){
   <!-- Key Points modal picker (desktop centered, mobile bottom sheet) -->
   <div id="fb-kp-modal" class="hidden fixed inset-0 z-[60] bg-black/50 items-end sm:items-center justify-center" onclick="if(event.target===this)cancelKeyPointsModal()">
     <div role="dialog" aria-modal="true" aria-labelledby="fb-kp-modal-title" class="bg-white w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
-      <div class="shrink-0 px-4 py-3 flex items-start justify-between gap-3" style="background:linear-gradient(90deg,#5BAADE,#2E7FC2,#1D6FB8)">
+      <div class="shrink-0 px-4 py-3 flex items-start justify-between gap-3" style="background:#1D6FB8">
         <div class="min-w-0">
           <h3 id="fb-kp-modal-title" class="text-white font-bold text-base leading-tight">Key Points</h3>
           <p class="text-white/85 text-xs truncate"><span id="fb-suggest-unit-title">Unit Content</span> — tap to select, Done fills the form</p>
         </div>
         <button type="button" id="fb-kp-close-btn" onclick="cancelKeyPointsModal()" aria-label="Close key points picker" class="shrink-0 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-gray-700 font-bold flex items-center justify-center">✕</button>
       </div>
-      <div id="fb-suggestions-box" class="overflow-y-auto p-3 sm:p-4 space-y-3 bg-gradient-to-b from-purple-50/90 to-white">
+      <div id="fb-suggestions-box" class="overflow-y-auto p-3 sm:p-4 space-y-3 bg-white">
         <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-purple-100">
           <div class="text-xs font-bold text-purple-900 flex items-center gap-1.5">
             <i data-lucide="book" class="w-4 h-4 text-purple-600"></i> Textbook suggestions <button type="button" id="fb-suggest-retry-btn" onclick="refreshTextbookSuggestions()" class="hidden text-xs px-2 py-0.5 bg-blue-600 text-white font-semibold rounded-md">Retry</button>
@@ -1026,7 +1089,7 @@ window.copyText=async function(text,btn){
     <div id="fb-gram-errors" class="space-y-2"></div>
   </div>
   <!-- 📊 5-Dimension Core Competency Rating (Quick 20s Rating for Milestone Radar) -->
-  <div class="border rounded-lg fb-a-stars p-3.5 bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 border-purple-200 fb-card">
+  <div class="border rounded-lg fb-a-stars p-3.5 bg-white border-purple-200 fb-card">
     <div class="flex items-center justify-between mb-1">
       <h3 class="font-bold text-gray-800 text-sm flex items-center gap-1.5">
         <i data-lucide="chart-column" class="w-4 h-4 text-purple-600"></i> 5-Dimension Competency Rating
@@ -1299,6 +1362,16 @@ function getTeacherId() {
   .catch(function(){}); })();
 
 function formatTime(time) { return window.safeTime(time); }
+/* One date language site-wide (rescan N9): Wed 16 Dec */
+function fmtShortDate(dateStr) {
+  var m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return safeDate(dateStr);
+  var d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  if (isNaN(d.getTime())) return safeDate(dateStr);
+  var dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()];
+  var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+  return dow + ' ' + d.getDate() + ' ' + mon;
+}
 
 function formatStudentName(c) {
   var name = c.student_name || '';
@@ -2731,18 +2804,22 @@ function practiceLineHtml(studentId) {
   if (!window_practiceLoaded) return '';
   var sum = window_practiceSummaries[studentId] || window_practiceSummaries[String(studentId)];
   var latest = sum && sum.latest;
-  var html = '<div class="flex items-start gap-2 mt-1">';
-  html += '<i data-lucide="book-open" class="w-4 h-4 text-gray-600 mt-0.5"></i>';
+  var html = '<div class="mt-2">';
+  html += '<div class="flex items-center gap-2"><i data-lucide="target" class="w-4 h-4 text-gray-600"></i>';
   if (!latest) {
-    html += '<span class="text-gray-600">After-class practice: none yet</span>';
+    html += '<span class="text-gray-600">After-class practice: none yet</span></div>';
   } else {
-    var pass = (latest.pass_rate === null || latest.pass_rate === undefined)
-      ? '' : ' · Pass ' + Math.round(latest.pass_rate * 100) + '%';
     var days = sum.last7 ? sum.last7.days : 0;
-    html += '<span>After-class practice: ' + escapeHtml(latest.practice_date || '')
-      + ' · Vocab ' + (Number(latest.vocab_done) || 0) + '/' + (Number(latest.vocab_total) || 0)
-      + ' · Patterns ' + (Number(latest.pattern_done) || 0) + '/' + (Number(latest.pattern_total) || 0)
-      + pass + ' · ' + days + 'd/7d</span>';
+    var cell = function(label, value) {
+      return '<div class="sb-practice-cell"><span class="sb-pc-label">' + label + '</span><span class="sb-pc-value">' + value + '</span></div>';
+    };
+    html += '<span class="font-medium">After-class practice</span><span class="text-gray-500 text-xs">' + escapeHtml(fmtShortDate(latest.practice_date || '')) + '</span></div>';
+    html += '<div class="sb-practice-grid">'
+      + cell('Vocab', (Number(latest.vocab_done) || 0) + '/' + (Number(latest.vocab_total) || 0))
+      + cell('Patterns', (Number(latest.pattern_done) || 0) + '/' + (Number(latest.pattern_total) || 0))
+      + cell('Pass rate', (latest.pass_rate === null || latest.pass_rate === undefined) ? '—' : Math.round(latest.pass_rate * 100) + '%')
+      + cell('Active days (7d)', days + '/7')
+      + '</div>';
   }
   html += '</div>';
   // 学伴二期⑤纠音待复查 + ⑥最近阅读
@@ -2809,7 +2886,7 @@ function assignmentBlockHtml(c, idx) {
     html += '<div class="flex items-center justify-between gap-2">';
     html += '<span class="font-medium">' + escapeHtml(a.title || 'Homework') + '</span>';
     html += '<span class="text-xs px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 shrink-0">' + statusLabel
-      + (a.due_date ? ' · Due ' + escapeHtml(a.due_date) : '') + '</span>';
+      + (a.due_date ? ' · Due ' + escapeHtml(fmtShortDate(a.due_date)) : '') + '</span>';
     html += '</div>';
     if (parts.length) html += '<div class="text-gray-500 mt-1">' + parts.join(' · ') + '</div>';
     if (a.status === 'pending') {
@@ -2818,11 +2895,11 @@ function assignmentBlockHtml(c, idx) {
     html += '</div>';
   });
   html += '<div id="assignment-form-' + idx + '" class="hidden mt-2 space-y-2">';
-  html += '<input id="assignment-title-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Title (optional)">';
-  html += '<input id="assignment-vocab-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Vocab words, comma separated">';
-  html += '<textarea id="assignment-patterns-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" rows="2" placeholder="Patterns, one per line"></textarea>';
-  html += '<input id="assignment-reading-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Reading book title (optional)">';
-  html += '<input id="assignment-due-' + idx + '" type="date" class="w-full px-2 py-1 text-sm border rounded">';
+  html += '<div><label class="block text-xs text-gray-600 mb-0.5" for="assignment-title-' + idx + '">Title (optional)</label><input id="assignment-title-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="e.g. This week\'s homework"></div>';
+  html += '<div><label class="block text-xs text-gray-600 mb-0.5" for="assignment-vocab-' + idx + '">Vocab words</label><input id="assignment-vocab-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Comma separated"></div>';
+  html += '<div><label class="block text-xs text-gray-600 mb-0.5" for="assignment-patterns-' + idx + '">Sentence patterns</label><textarea id="assignment-patterns-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" rows="2" placeholder="One per line"></textarea></div>';
+  html += '<div><label class="block text-xs text-gray-600 mb-0.5" for="assignment-reading-' + idx + '">Reading book (optional)</label><input id="assignment-reading-' + idx + '" class="w-full px-2 py-1 text-sm border rounded" placeholder="Book title"></div>';
+  html += '<div><label class="block text-xs text-gray-600 mb-0.5" for="assignment-due-' + idx + '">Due date</label><input id="assignment-due-' + idx + '" type="date" class="w-full px-2 py-1 text-sm border rounded"></div>';
   html += '<div id="assignment-error-' + idx + '" class="hidden text-sm text-red-500"></div>';
   html += '<div class="flex justify-end gap-2">';
   html += '<button onclick="submitAssignment(' + idx + ', ' + (Number(c.student_id) || 0) + ')" class="px-3 py-1 bg-purple-600 text-white text-sm rounded hover:bg-purple-700">Assign to App</button>';
@@ -2876,11 +2953,14 @@ async function submitAssignment(idx, studentId) {
 }
 
 async function cancelAssignment(assignmentId, studentId) {
+  if (!window.confirm('Withdraw this homework? The student will no longer see it in the app.')) return;
   try {
     await apiPost('/bridge/assignments/' + assignmentId + '/cancel', {});
     await refreshAssignmentsFor(studentId);
+    toast('Homework withdrawn.', 'success');
   } catch (e) {
     console.warn('Failed to withdraw assignment:', e);
+    toast('Could not withdraw homework: ' + (e.message || 'please try again'), 'error');
   }
 }
 
@@ -2954,25 +3034,46 @@ function renderTodayClasses(classes) {
   }
 
 var html = '';
+var __nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+var __toMin = function(t) { var p = String(t || '').split(':'); var v = parseInt(p[0], 10) * 60 + parseInt(p[1], 10); return isNaN(v) ? null : v; };
+var __nextIdx = -1, __nextStart = Infinity;
+classes.forEach(function(cc, ii) {
+  if (cc.status === 'completed' || cc.status === 'cancelled' || cc.status === 'absent') return;
+  var st = __toMin(cc.start_time);
+  if (st !== null && st > __nowMin && st < __nextStart) { __nextStart = st; __nextIdx = ii; }
+});
 for (var i = 0; i < classes.length; i++) {
 var c = classes[i];
+var __st = __toMin(c.start_time), __en = __toMin(c.end_time);
+var __done = (c.status === 'completed' || c.status === 'cancelled' || c.status === 'absent');
+var __bar = '';
+if (!__done && __st !== null && __en !== null && __nowMin >= __st && __nowMin < __en) {
+  __bar = '<div class="sb-next-bar sb-next-live"><i data-lucide="radio" class="w-4 h-4"></i>In session now</div>';
+} else if (!__done && __en !== null && __nowMin >= __en) {
+  __bar = '<div class="sb-next-bar sb-next-overdue"><i data-lucide="alarm-clock" class="w-4 h-4"></i>Feedback overdue — class ended ' + formatTime(c.end_time) + '</div>';
+} else if (i === __nextIdx) {
+  var __diff = __st - __nowMin;
+  var __in = __diff >= 60 ? Math.floor(__diff / 60) + 'h ' + (__diff % 60) + 'm' : __diff + ' min';
+  __bar = '<div class="sb-next-bar sb-next-soon"><i data-lucide="timer" class="w-4 h-4"></i>Next class · Starts in ' + __in + '</div>';
+}
 var trialBadge = c.is_trial ? '<span class="trial-badge">Trial Class</span>' : '';
 var trialRing = c.is_trial ? 'trial-ring' : '';
-html += '<div class="bg-white rounded-lg shadow p-4 ' + trialRing + '">';
+html += '<div class="bg-white rounded-lg shadow p-4 flex flex-col h-full ' + trialRing + '">';
+html += __bar;
 html += '<div class="flex items-center justify-between mb-3">';
 html += '<div class="flex items-center gap-2">';
 html += '<i data-lucide="clock" class="w-4 h-4 text-gray-600"></i>';
-html += '<span class="font-medium">' + formatTime(c.start_time) + ' - ' + formatTime(c.end_time) + '</span>' + trialBadge;
+html += '<span class="font-medium sb-num">' + formatTime(c.start_time) + ' - ' + formatTime(c.end_time) + '</span>' + trialBadge;
 html += '</div>';
 html += '<span class="text-xs px-2 py-1 rounded-full ' + (STATUS_COLORS[c.status] || 'bg-gray-100 text-gray-800') + '">' + statusLabel(c.status) + '</span>';
 html += '</div>';
-html += '<div class="space-y-1 text-sm">';
+html += '<div class="space-y-1 text-sm flex-1">';
 html += '<div class="flex items-center gap-2">';
 html += '<i data-lucide="user" class="w-4 h-4 text-gray-600"></i>';
-html += '<span class="font-medium">' + escapeHtml(formatStudentName(c)) + '</span>';
+html += '<button type="button" class="sb-student-link" onclick="openStudentDrawer(' + i + ')" title="View student progress">' + escapeHtml(formatStudentName(c)) + '</button>';
 html += '</div>';
 html += '<div class="flex items-center gap-2">';
-html += '<i data-lucide="book-open" class="w-4 h-4 text-gray-600"></i>';
+html += '<i data-lucide="graduation-cap" class="w-4 h-4 text-gray-600"></i>';
 html += '<span>' + escapeHtml(c.subject || 'English') + '</span>';
 html += '</div>';
 html += practiceLineHtml(c.student_id);
@@ -3023,7 +3124,7 @@ if (c.is_trial) {
       html += '  <button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer text-purple-600 hover:underline font-bold">View / Edit</button>';
       html += '</div>';
     } else if (!isGrad) {
-      html += '<button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer mt-2 w-full py-2 bg-gradient-to-r from-amber-700 to-orange-700 hover:from-amber-800 hover:to-orange-800 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-all">';
+      html += '<button onclick="openMilestoneForTodayClass(' + i + ')" class="cursor-pointer mt-2 w-full py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-all">';
       html += '  <i data-lucide="award" class="w-4 h-4 shrink-0"></i><span>Review Milestone Assessment (' + formatMilestoneShortLabel(c.milestone_type) + ')</span>';
       html += '</button>';
     }
@@ -3269,7 +3370,7 @@ function renderUpcoming(classes) {
   for (var i = 0; i < classes.length; i++) {
     var c = classes[i];
     html += '<tr class="hover:bg-gray-50 focus-within:bg-blue-50">';
-    html += '<td class="px-4 py-3 text-sm">' + safeDate(c.date) + ' <span class="text-purple-700 font-medium">' + escapeHtml(getDayOfWeek(c.date)) + '</span></td>';
+    html += '<td class="px-4 py-3 text-sm whitespace-nowrap">' + escapeHtml(fmtShortDate(c.date)) + '</td>';
     html += '<td class="px-4 py-3 text-sm">' + formatTime(c.start_time) + '</td>';
     // Calculate minutes from end_time - start_time for best accuracy
     var durationMin = 0;
@@ -3281,7 +3382,7 @@ function renderUpcoming(classes) {
     }
     if (!durationMin) durationMin = c.duration || Math.round((c.hours || 0) * 60);
     var durationLabel = durationMin ? durationMin + ' min' : '-';
-    var durationColor = durationMin === 25 ? 'text-orange-600' : durationMin === 50 ? 'text-blue-600' : 'text-gray-600';
+    var durationColor = 'text-gray-700'; // duration is text, not colour-coded (rescan N9)
     if (c.is_trial) durationLabel = durationLabel + ' · Trial';
     html += '<td class="px-4 py-3 text-sm ' + durationColor + ' font-medium">' + durationLabel + '</td>';
     html += '<td class="px-4 py-3 text-sm font-medium">' + escapeHtml(formatStudentName(c)) + '</td>';
@@ -3341,7 +3442,7 @@ function renderHistory() {
     }
 
     html += '<tr class="hover:bg-gray-50 focus-within:bg-blue-50">';
-    html += '<td class="px-4 py-3 text-sm">' + safeDate(c.date) + '</td>';
+    html += '<td class="px-4 py-3 text-sm whitespace-nowrap">' + escapeHtml(fmtShortDate(c.date)) + '</td>';
     html += '<td class="px-4 py-3 text-sm">' + formatTime(c.start_time) + ' ' + (c.is_trial ? '<span class="trial-badge">Trial</span>' : '') + '</td>';
     html += '<td class="px-4 py-3 text-sm font-medium"><div class="flex items-center gap-1.5 flex-wrap">' + escapeHtml(formatStudentName(c)) + ' ' + msTag + '</div></td>';
     html += '<td class="px-4 py-3 text-sm">' + escapeHtml(c.subject || 'English') + '</td>';
@@ -3639,15 +3740,15 @@ function renderNextPhaseStrategyCards(strategyJson) {
   if (box) box.classList.remove('hidden');
   var html = '';
   list.forEach(function(st) {
-    html += '<div class="bg-white p-3 rounded-xl border border-emerald-100 shadow-2xs space-y-1.5">';
+    html += '<div class="bg-white p-3 rounded-xl border border-gray-200 space-y-1.5">';
     if (st.goal) {
-      html += '<div class="font-bold text-emerald-800 text-xs flex items-center gap-1.5"><span>🎯</span> ' + escapeHtml(st.goal) + '</div>';
+      html += '<div class="font-bold text-gray-900 text-xs flex items-center gap-1.5"><span>🎯</span> ' + escapeHtml(st.goal) + '</div>';
     }
     if (st.rationale) {
       html += '<div class="text-[11px] text-slate-600 leading-relaxed"><b class="text-slate-700">Rationale:</b> ' + escapeHtml(st.rationale) + '</div>';
     }
     if (st.action_plan) {
-      html += '<div class="text-[11px] text-emerald-900 bg-emerald-50/80 p-2 rounded-lg leading-relaxed"><b class="text-emerald-800">Action Plan:</b> ' + escapeHtml(st.action_plan) + '</div>';
+      html += '<div class="text-[11px] text-gray-800 bg-gray-50 p-2 rounded-lg leading-relaxed"><b class="text-gray-900">Action Plan:</b> ' + escapeHtml(st.action_plan) + '</div>';
     }
     html += '</div>';
   });
@@ -4770,9 +4871,125 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
   }
 });
 
+
+/* ── Rescan C: avatar menu + student drawer ── */
+function closeTeacherMenu() {
+  var m = document.getElementById('teacher-avatar-menu');
+  var b = document.getElementById('teacher-avatar-btn');
+  if (m) m.classList.add('hidden');
+  if (b) b.setAttribute('aria-expanded', 'false');
+}
+function toggleTeacherMenu(ev) {
+  if (ev) ev.stopPropagation();
+  var m = document.getElementById('teacher-avatar-menu');
+  var b = document.getElementById('teacher-avatar-btn');
+  if (!m) return;
+  var open = m.classList.contains('hidden');
+  m.classList.toggle('hidden', !open);
+  if (b) b.setAttribute('aria-expanded', String(open));
+  if (open) { var first = m.querySelector('button'); if (first) first.focus(); }
+}
+document.addEventListener('click', function(e) {
+  var m = document.getElementById('teacher-avatar-menu');
+  if (m && !m.classList.contains('hidden') && !e.target.closest('#teacher-avatar-menu') && !e.target.closest('#teacher-avatar-btn')) closeTeacherMenu();
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key !== 'Escape') return;
+  var m = document.getElementById('teacher-avatar-menu');
+  if (m && !m.classList.contains('hidden')) { closeTeacherMenu(); var b = document.getElementById('teacher-avatar-btn'); if (b) b.focus(); return; }
+  var d = document.getElementById('student-drawer');
+  if (d && !d.classList.contains('hidden')) closeStudentDrawer();
+});
+function openPushSettings() {
+  closeTeacherMenu();
+  if (!window.Notification) { toast('Push notifications are not supported in this browser.', 'error'); return; }
+  if (Notification.permission === 'granted') { toast('Push notifications are on. Schedule changes will notify you here.', 'success'); return; }
+  if (Notification.permission === 'denied') { toast('Push is blocked — allow notifications in your browser settings.', 'error'); return; }
+  var bell = document.getElementById('notify-bell-btn');
+  if (bell) bell.click();
+  setTimeout(function() {
+    var en = document.getElementById('notify-enable-btn');
+    if (en && en.style.display !== 'none') en.click();
+  }, 80);
+}
+var __drawerReturnFocus = null;
+function openStudentDrawer(idx) {
+  var c = (window_todayClasses || [])[idx];
+  if (!c) return;
+  __drawerReturnFocus = document.activeElement;
+  document.getElementById('student-drawer-name').textContent = formatStudentName(c);
+  document.getElementById('student-drawer-sub').textContent =
+    (c.subject || 'English') + ' · Today ' + formatTime(c.start_time) + ' - ' + formatTime(c.end_time) + ' · ' + statusLabel(c.status);
+  var body = '';
+  body += '<div class="sb-drawer-sec"><h3>After-class practice</h3>';
+  if (!window_practiceLoaded) {
+    body += '<p class="text-sm text-gray-500">Practice data has not loaded yet — reopen in a moment.</p>';
+  } else {
+    var sum = window_practiceSummaries[c.student_id] || window_practiceSummaries[String(c.student_id)];
+    var latest = sum && sum.latest;
+    if (!latest) {
+      body += '<p class="text-sm text-gray-500">No after-class practice recorded yet.</p>';
+    } else {
+      var cell = function(label, value) {
+        return '<div class="sb-practice-cell"><span class="sb-pc-label">' + label + '</span><span class="sb-pc-value">' + value + '</span></div>';
+      };
+      body += '<p class="text-xs text-gray-500 mb-2">Latest: ' + escapeHtml(fmtShortDate(latest.practice_date || '')) + '</p>';
+      body += '<div class="sb-practice-grid">'
+        + cell('Vocab', (Number(latest.vocab_done) || 0) + '/' + (Number(latest.vocab_total) || 0))
+        + cell('Patterns', (Number(latest.pattern_done) || 0) + '/' + (Number(latest.pattern_total) || 0))
+        + cell('Pass rate', (latest.pass_rate === null || latest.pass_rate === undefined) ? '—' : Math.round(latest.pass_rate * 100) + '%')
+        + cell('Active days (7d)', ((sum.last7 && sum.last7.days) || 0) + '/7')
+        + '</div>';
+      var corr = sum.correction;
+      if (corr && corr.total > 0) {
+        body += '<p class="text-sm mt-3">Pronunciation words: <b class="sb-num">' + (Number(corr.passed_count) || 0) + '/' + (Number(corr.total) || 0) + '</b> passed'
+          + (corr.pending_review && corr.pending_review.length ? '<br><span class="text-gray-600">Review: ' + corr.pending_review.map(function(w) { return escapeHtml(w.word); }).join(', ') + '</span>' : '')
+          + '</p>';
+      }
+      var reading = sum.reading && sum.reading.latest;
+      if (reading) {
+        body += '<p class="text-sm mt-2">Recent reading: ' + escapeHtml(reading.book_title || reading.book_id || '')
+          + ' <span class="text-gray-500">(' + escapeHtml(fmtShortDate(reading.practice_date || '')) + (reading.completed ? ', finished' : ', in progress') + ')</span></p>';
+      }
+    }
+  }
+  body += '</div><div class="sb-drawer-sec"><h3>App homework</h3>';
+  if (!window_assignmentsLoaded) {
+    body += '<p class="text-sm text-gray-500">Homework data has not loaded yet — reopen in a moment.</p>';
+  } else {
+    var list = window_assignmentsByStudent[c.student_id] || window_assignmentsByStudent[String(c.student_id)] || [];
+    if (!list.length) {
+      body += '<p class="text-sm text-gray-500">No homework assigned yet.</p>';
+    } else {
+      list.forEach(function(a) {
+        var st = a.status === 'completed' ? 'Completed' : (a.status === 'cancelled' ? 'Withdrawn' : 'Pending');
+        body += '<div class="bg-gray-50 rounded-lg p-2.5 text-sm mb-2"><div class="flex items-center justify-between gap-2">'
+          + '<span class="font-medium">' + escapeHtml(a.title || 'Homework') + '</span>'
+          + '<span class="text-xs px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 shrink-0">' + st
+          + (a.due_date ? ' · Due ' + escapeHtml(fmtShortDate(a.due_date)) : '') + '</span></div></div>';
+      });
+    }
+  }
+  body += '</div>';
+  document.getElementById('student-drawer-body').innerHTML = body;
+  document.getElementById('student-drawer-overlay').classList.remove('hidden');
+  document.getElementById('student-drawer').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  var closeBtn = document.getElementById('student-drawer-close');
+  if (closeBtn) closeBtn.focus();
+  refreshIcons();
+}
+function closeStudentDrawer() {
+  document.getElementById('student-drawer-overlay').classList.add('hidden');
+  document.getElementById('student-drawer').classList.add('hidden');
+  document.body.style.overflow = '';
+  if (__drawerReturnFocus && __drawerReturnFocus.focus) __drawerReturnFocus.focus();
+  __drawerReturnFocus = null;
+}
+
 // ===== Initialize =====
-document.getElementById('today-date').textContent = new Date().toLocaleDateString('en-US', {
-  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('en-GB', {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 });
 refreshIcons();
 loadTeacherData();
@@ -5390,6 +5607,11 @@ function switchTeacherTab(tab) {
     }
   }
 
+  var activeBtn = document.getElementById('tab-btn-' + tab);
+  if (activeBtn && activeBtn.scrollIntoView) {
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    activeBtn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
   if (window.lucide && typeof lucide.createIcons === 'function') {
     try { lucide.createIcons(); } catch(e) {}
   }
@@ -5433,18 +5655,22 @@ function formatDateTime(str) {
   if (!str) return '';
   try {
     var raw = String(str).trim();
-    // SQLite datetime('now') produces UTC without 'Z', e.g. "2026-11-21 02:32:28"
     if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(raw)) {
       raw = raw.replace(' ', 'T') + 'Z';
     }
     var d = new Date(raw);
     if (!isNaN(d.getTime())) {
-      var y = d.getFullYear();
-      var m = String(d.getMonth() + 1).padStart(2, '0');
-      var day = String(d.getDate()).padStart(2, '0');
-      var h = String(d.getHours()).padStart(2, '0');
-      var min = String(d.getMinutes()).padStart(2, '0');
-      return y + '-' + m + '-' + day + ' ' + h + ':' + min;
+      var now = new Date();
+      var diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
+      if (diffSec >= 0 && diffSec < 60) return 'Just now';
+      if (diffSec >= 60 && diffSec < 3600) return Math.floor(diffSec / 60) + ' min ago';
+      var hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      var sameDay = function(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); };
+      if (sameDay(d, now)) return 'Today ' + hhmm;
+      var yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      if (sameDay(d, yesterday)) return 'Yesterday ' + hhmm;
+      var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      return fmtShortDate(iso) + ' ' + hhmm;
     }
   } catch (e) {}
   return ''; // unparseable timestamps render as empty, never raw
@@ -5836,7 +6062,7 @@ async function loadFeedbackInbox(silent) {
       var hh = String(d.getHours()).padStart(2, '0');
       var mm = String(d.getMinutes()).padStart(2, '0');
       var ss = String(d.getSeconds()).padStart(2, '0');
-      statusEl.textContent = 'Updated at ' + hh + ':' + mm + ':' + ss;
+      statusEl.textContent = 'Updated just now';
     }
   } catch (err) {
     console.error('Failed to load feedback inbox:', err);

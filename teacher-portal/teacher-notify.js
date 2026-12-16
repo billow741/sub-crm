@@ -26,7 +26,7 @@ function setupNotifications() {
   
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; border-bottom:1px solid #e2e8f0; font-weight:700; font-size:14px; color:#1e293b; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;';
-  header.innerHTML = '<span>Notifications</span><button id="notify-enable-btn" style="background:#1D6FB8; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Enable push</button>';
+  header.innerHTML = '<span>Notifications<span style="display:block;font-weight:400;font-size:11px;color:#64748b;margin-top:2px;">Schedule changes only. Parent messages are in the Parent Feedback tab.</span></span><button id="notify-enable-btn" style="background:#1D6FB8; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Enable push</button>';
   
   const list = document.createElement('div');
   list.id = 'notify-list';
