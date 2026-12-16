@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SunnyBridge 家长端 - 学生详情</title>
   <link rel="icon" type="image/png" href="icon-192-v3.png">
   <link rel="apple-touch-icon" href="icon-512-v3.png">
@@ -23,13 +23,14 @@
     :root {
       --sb-blue: #4B9FE0;
       --sb-blue-light: #6DB9F0;
-      --sb-blue-dark: #2E7AC4;
+      --sb-blue-dark: #1D6FB8;
+      --sb-blue-text: #1D6FB8;
       --sb-accent: #F5A623;
-      --sb-accent-dark: #E08C00;
+      --sb-accent-dark: #92400E;
       --sb-orange: #E26B31;
       --sb-orange-light: #F0825C;
       --sb-text: #0b3a53;
-      --sb-muted: #6b7f8f;
+      --sb-muted: #52687A;
       --sb-dark: #1C244B;
       --sb-deep: #0F1535;
       --sb-light-blue: #C7EAF0;
@@ -226,7 +227,7 @@
     }
     .section__label {
       font-family: var(--font-en);
-      font-size: 11px;
+      font-size:12px;
       font-weight: 600;
       letter-spacing: 3px;
       text-transform: uppercase;
@@ -341,7 +342,7 @@
     }
     .class-card__link-label {
       display: block;
-      font-size: 11px;
+      font-size:12px;
       font-weight: 600;
       letter-spacing: 1px;
       text-transform: uppercase;
@@ -455,7 +456,7 @@
       display: inline-block;
       padding: 4px 12px;
       border-radius: var(--sb-radius-full);
-      font-size: 11px;
+      font-size:12px;
       font-weight: 700;
       letter-spacing: 0.5px;
     }
@@ -761,9 +762,9 @@
       }
       .sb-header__avatar { width: 36px; height: 36px; font-size: 13px; }
       .sb-header__info h1 { font-size: 15px; }
-      .sb-header__info p { font-size: 11px; }
+      .sb-header__info p { font-size:12px; }
       .sb-header__back { padding: 6px 12px; font-size: 12px; }
-      .sb-header__date { font-size: 11px; }
+      .sb-header__date { font-size:12px; }
 
       .container { padding: 0 16px 48px; }
 
@@ -774,7 +775,7 @@
 
       .section { margin-top: 28px; }
       .section__title { font-size: 18px; }
-      .section__label { font-size: 10px; letter-spacing: 2px; padding: 4px 12px; }
+      .section__label { font-size:12px; letter-spacing: 2px; padding: 4px 12px; }
 
       .today-grid { grid-template-columns: 1fr; gap: 14px; }
       .class-card { padding: 20px 18px; border-radius: 18px; }
@@ -818,8 +819,8 @@
       .sb-header { margin: 6px 8px; padding: 6px 8px 6px 12px; }
       .sb-header__avatar { width: 32px; height: 32px; font-size: 12px; }
       .sb-header__info h1 { font-size: 14px; }
-      .sb-header__info p { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-      .sb-header__back { padding: 5px 10px; font-size: 11px; }
+      .sb-header__info p { font-size:12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+      .sb-header__back { padding: 5px 10px; font-size:12px; }
       .sb-header__date { display: none; }
 
       .container { padding: 0 12px 40px; }
@@ -827,11 +828,11 @@
       .stats-card { padding: 22px 16px; border-radius: 20px; }
       .stats-grid { gap: 16px; }
       .stat-block__value { font-size: 24px; }
-      .stat-block__label { font-size: 11px; }
+      .stat-block__label { font-size:12px; }
 
       .section { margin-top: 24px; }
       .section__header { margin-bottom: 14px; gap: 8px; }
-      .section__label { font-size: 9px; letter-spacing: 1.5px; padding: 3px 10px; }
+      .section__label { font-size:12px; letter-spacing: 1.5px; padding: 3px 10px; }
       .section__count { font-size: 12px; }
 
       .class-card { padding: 18px 14px; border-radius: 16px; }
@@ -842,7 +843,7 @@
       .sb-table tr { padding: 12px 14px; }
       .sb-table td { font-size: 13px; }
 
-      .page-btn { padding: 6px 12px; font-size: 11px; }
+      .page-btn { padding: 6px 12px; font-size:12px; }
 
       .modal-card { padding: 22px 18px; }
       .modal-title { font-size: 17px; }
@@ -857,7 +858,7 @@
       .stat-block__value { font-size: 22px; }
       }
       /* Trial badge */
-      .trial-badge { display: inline-block; font-size: 11px; background: #F5A623; color: white; padding: 1px 8px; border-radius: 100px; margin-left: 4px; vertical-align: middle; font-weight: 600; }
+      .trial-badge { display: inline-block; font-size:12px; background: #F5A623; color: white; padding: 1px 8px; border-radius: 100px; margin-left: 4px; vertical-align: middle; font-weight: 600; }
 
       /* ===== Study Profile Section ===== */
       .sp-section { margin-top: 0; }
@@ -866,12 +867,12 @@
       .sp-avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--sb-accent), var(--sb-orange)); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 17px; font-weight: 700; flex-shrink: 0; box-shadow: 0 2px 8px rgba(226,107,49,0.2); }
       .sp-info-name { font-size: 18px; font-weight: 700; color: var(--sb-dark); }
       .sp-info-sub { font-size: 12px; color: var(--sb-muted); margin-top: 2px; }
-      .sp-rubric-badge-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 100px; background: linear-gradient(135deg, rgba(75,159,224,0.12), rgba(245,166,35,0.15)); border: 1px solid rgba(245,166,35,0.35); color: var(--sb-dark); font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 1px 4px rgba(245,166,35,0.08); }
+      .sp-rubric-badge-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 100px; background: linear-gradient(135deg, rgba(75,159,224,0.12), rgba(245,166,35,0.15)); border: 1px solid rgba(245,166,35,0.35); color: var(--sb-dark); font-size:12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 1px 4px rgba(245,166,35,0.08); }
       .sp-rubric-badge-btn:hover { background: linear-gradient(135deg, rgba(75,159,224,0.22), rgba(245,166,35,0.28)); transform: translateY(-1px); }
       .sp-rubric-badge-btn:active { transform: translateY(0); }
       .sp-info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
       .sp-info-item { text-align: center; padding: 6px 4px; border-radius: 8px; background: rgba(75,159,224,0.05); }
-      .sp-info-item__label { font-size: 10.5px; color: var(--sb-muted); margin-bottom: 2px; }
+      .sp-info-item__label { font-size:12px; color: var(--sb-muted); margin-bottom: 2px; }
       .sp-info-item__value { font-size: 16px; font-weight: 700; color: var(--sb-dark); }
       .sp-info-item__value.warn { color: #e24545; }
       .sp-info-item__value.accent { color: var(--sb-accent); }
@@ -886,7 +887,7 @@
       .portal-col { display: flex; flex-direction: column; }
       .compact-card { background: rgba(255,255,255,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 14px; padding: 12px 14px; border: 1px solid rgba(75,159,224,0.16); box-shadow: 0 2px 10px rgba(28,36,75,0.04); height: 100%; box-sizing: border-box; }
       .compact-card__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-      .compact-badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 100px; background: rgba(28,36,75,0.06); color: var(--sb-muted); }
+      .compact-badge { display: inline-flex; align-items: center; font-size:12px; font-weight: 700; padding: 1px 7px; border-radius: 100px; background: rgba(28,36,75,0.06); color: var(--sb-muted); }
       .compact-badge--accent { background: rgba(245,166,35,0.12); color: var(--sb-accent-dark); }
       .compact-badge--blue { background: #EFF6FF; color: #2563EB; }
 
@@ -932,7 +933,7 @@
         gap: 5px;
         background: linear-gradient(135deg, #E26B31, #F5A623);
         color: #FFFFFF;
-        font-size: 11px;
+        font-size:12px;
         font-weight: 800;
         padding: 3px 9px;
         border-radius: 100px;
@@ -949,7 +950,7 @@
         gap: 7px;
         background: linear-gradient(135deg, #E26B31 0%, #F5A623 100%);
         color: #FFFFFF !important;
-        font-size: 13.5px;
+        font-size:14px;
         font-weight: 800;
         padding: 8px 16px;
         border-radius: 9px;
@@ -968,7 +969,7 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        font-size: 11px;
+        font-size:12px;
         color: #78350F;
         background: rgba(245, 158, 11, 0.15);
         padding: 2px 8px;
@@ -1044,7 +1045,7 @@
         color: #fff;
         border: none;
         border-radius: 8px;
-        font-size: 12.5px;
+        font-size:13px;
         font-weight: 700;
         cursor: pointer;
         box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
@@ -1065,7 +1066,7 @@
         border: none;
         font-size: 15px;
         font-weight: 700;
-        color: #D97706;
+        color: #92400E;
         opacity: 0.6;
         cursor: pointer;
         padding: 4px 8px;
@@ -1080,7 +1081,7 @@
         display: inline-block;
         margin-left: 6px;
         padding: 1px 6px;
-        font-size: 10px;
+        font-size:12px;
         font-weight: 800;
         color: #fff;
         background: linear-gradient(135deg, #EF4444, #F97316);
@@ -1113,7 +1114,7 @@
       .sp-perf-bar { flex: 1; text-align: center; }
       .sp-perf-bar-fill { height: 6px; border-radius: 3px; background: #e8e8e8; margin: 4px auto; width: 100%; overflow: hidden; }
       .sp-perf-bar-fill > div { height: 100%; background: linear-gradient(90deg, var(--sb-accent), var(--sb-orange)); border-radius: 3px; }
-      .sp-perf-bar-label { font-size: 10px; color: var(--sb-muted); }
+      .sp-perf-bar-label { font-size:12px; color: var(--sb-muted); }
       .sp-perf-bar-val { font-size: 13px; font-weight: 700; color: var(--sb-dark); }
       /* Timeline */
       .sp-timeline { position: relative; padding-left: 28px; }
@@ -1130,7 +1131,7 @@
       .sp-renew-stats { display: flex; justify-content: center; gap: 24px; margin: 10px 0 14px; }
       .sp-renew-stat { text-align: center; }
       .sp-renew-stat-num { font-size: 24px; font-weight: 800; color: var(--sb-blue-dark); }
-      .sp-renew-stat-lbl { font-size: 11px; color: var(--sb-muted); margin-top: 2px; }
+      .sp-renew-stat-lbl { font-size:12px; color: var(--sb-muted); margin-top: 2px; }
       .sp-renew-btn { background: linear-gradient(135deg, var(--sb-accent), var(--sb-orange)); color: #fff; border: none; padding: 12px 36px; border-radius: 100px; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: 0 3px 12px rgba(226,107,49,0.25); }
       .sp-share-result { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 9999; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
       .sp-share-result.show { display: flex; }
@@ -1143,7 +1144,7 @@
       .sp-collapse-body.collapsed { display: none !important; }
       @keyframes spFadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
       .sp-toggle-btn { font-size: 12px; font-weight: 600; color: var(--sb-blue); display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; background: rgba(75,159,224,0.08); border: none; pointer-events: none; }
-      .sp-arrow-icon { transition: transform 0.25s ease; display: inline-block; font-size: 10px; }
+      .sp-arrow-icon { transition: transform 0.25s ease; display: inline-block; font-size:12px; }
       .sp-arrow-icon.open { transform: rotate(180deg); }
       /* Summary Card (课后总结聚合卡片，对齐教师端) */
       .sp-summary-card {
@@ -1239,7 +1240,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 11px;
+        font-size:12px;
         font-weight: 600;
         opacity: 0;
         transition: opacity 0.2s ease;
@@ -1252,7 +1253,7 @@
       .tb-thumb-tag {
         background: #f8fafc;
         color: #334155;
-        font-size: 11px;
+        font-size:12px;
         font-weight: 700;
         text-align: center;
         padding: 4px 0;
@@ -1466,7 +1467,7 @@
         align-items: center;
         justify-content: space-between;
         font-size: 12px;
-        color: #94a3b8;
+        color: #64748B;
       }
       /* PWA Banner */
       .pwa-banner {
@@ -1537,7 +1538,7 @@
         margin-left: 4px;
         background: #ef4444;
         color: #fff;
-        font-size: 10px;
+        font-size:12px;
         font-weight: 700;
         padding: 1px 6px;
         border-radius: 100px;
@@ -1589,7 +1590,7 @@
         align-items: flex-start;
       }
       .sp-comms-sender-tag {
-        font-size: 11px;
+        font-size:12px;
         color: #64748b;
         margin-bottom: 4px;
         display: flex;
@@ -1601,7 +1602,7 @@
         word-break: break-word;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
         line-height: 1.5;
-        font-size: 13.5px;
+        font-size:14px;
       }
       .sp-comms-msg-row.parent .sp-comms-bubble {
         background: var(--sb-blue);
@@ -1624,21 +1625,21 @@
         margin-top: 6px;
         padding-top: 6px;
         border-top: 1px dashed #cbd5e1;
-        font-size: 12.5px;
+        font-size:13px;
         color: #475569;
         font-style: italic;
       }
       .sp-comms-msg-row.parent .sp-comms-msg-time {
-        font-size: 11px;
-        color: #94a3b8;
+        font-size:12px;
+        color: #64748B;
         margin-top: 4px;
         padding: 0 4px;
         text-align: right;
       }
       .sp-comms-msg-row.teacher .sp-comms-msg-time,
       .sp-comms-msg-row.advisor .sp-comms-msg-time {
-        font-size: 11px;
-        color: #94a3b8;
+        font-size:12px;
+        color: #64748B;
         margin-top: 4px;
         padding: 0 4px;
         text-align: left;
@@ -1653,8 +1654,8 @@
         align-items: center;
       }
       .sp-comms-capsules-label {
-        font-size: 11px;
-        color: #94a3b8;
+        font-size:12px;
+        color: #64748B;
         font-weight: 600;
         margin-right: 2px;
       }
@@ -1690,7 +1691,7 @@
         border: 1px solid #cbd5e1;
         border-radius: 10px;
         padding: 10px 12px;
-        font-size: 13.5px;
+        font-size:14px;
         color: #1e293b;
         resize: vertical;
         font-family: inherit;
@@ -1710,8 +1711,8 @@
         margin-top: 8px;
       }
       .sp-comms-word-count {
-        font-size: 11.5px;
-        color: #94a3b8;
+        font-size:12px;
+        color: #64748B;
       }
       .sp-comms-send-btn {
         background: linear-gradient(135deg, var(--sb-blue), var(--sb-blue-dark));
@@ -1733,13 +1734,24 @@
         opacity: 0.5;
         cursor: not-allowed;
       }
-      </style>
+    
+    /* P0 可读性/触控/焦点（2026-12-16 专家审核） */
+    body { font-size: 14px; }
+    input, textarea, select { font-size: 16px !important; }
+    button { min-height: 44px; }
+    :focus-visible { outline: 3px solid rgba(29,111,184,.65); outline-offset: 2px; }
+    .sp-tab { min-height: 44px; display: inline-flex; align-items: center; font-family: inherit; }
+    .sp-tab.active { background: var(--sb-blue-text); border-color: var(--sb-blue-text); font-weight: 700; }
+    .sp-feedback-text { font-size: 14px !important; line-height: 1.7; }
+    #notify-bell-btn { min-width: 44px; min-height: 44px; }
+    .status-badge, .compact-badge, .report-tab-badge, .trial-badge { font-size: 12px !important; }
+  </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
 /* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
-window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+window.__escHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 /* 绑定链接竞态修复：兑换完成前主流程必须等待（window.__bindPending），
    不得抢跑跳 login.html 丢掉 ?bind= 参数；兑换期间显示占位，失败明确提示不静默跳转。 */
 window.__bindPending=null;
@@ -1829,12 +1841,12 @@ return {ok:false};});})();
   </div>
   <div id="today-date" class="sb-header__date"></div>
   <div style="position:relative; margin-left:12px;">
-    <button id="notify-bell-btn" style="background:transparent; border:none; color:white; font-size:22px; cursor:pointer; position:relative; padding:4px;">
+    <button id="notify-bell-btn" aria-label="通知" style="background:transparent; border:none; color:white; font-size:22px; cursor:pointer; position:relative; padding:10px; min-width:44px; min-height:44px;">
       🔔
-      <span id="notify-badge" style="display:none; position:absolute; top:2px; right:0; background:#ef4444; color:white; font-size:10px; font-weight:bold; padding:2px 5px; border-radius:100px; line-height:1;"></span>
+      <span id="notify-badge" style="display:none; position:absolute; top:2px; right:0; background:#ef4444; color:white; font-size:12px; font-weight:bold; padding:2px 5px; border-radius:100px; line-height:1;"></span>
     </button>
   </div>
-  <button type="button" id="logout-btn" style="display:none;margin-left:10px;padding:7px 14px;border:1.5px solid #E2E8F0;border-radius:100px;background:#fff;color:#475569;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">退出登录</button>
+  <button type="button" id="logout-btn" style="display:none;margin-left:10px;padding:11px 16px;min-height:44px;border:1.5px solid #E2E8F0;border-radius:100px;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">退出登录</button>
 </header>
 
 <div class="container">
@@ -1843,7 +1855,7 @@ return {ok:false};});})();
   <div id="child-switcher" style="display:none;margin-bottom:12px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
       <div id="child-switcher-title" style="font-size:12px;font-weight:700;color:#64748B;">👨‍👩‍👧‍👦 切换孩子</div>
-      <button type="button" id="unbind-btn" style="display:none;padding:5px 12px;border:1px solid #FECACA;border-radius:100px;background:#FEF2F2;color:#B91C1C;font-size:12px;font-weight:700;cursor:pointer;">解绑当前孩子</button>
+      <button type="button" id="unbind-btn" style="display:none;padding:11px 16px;min-height:44px;border:1px solid #FECACA;border-radius:100px;background:#FEF2F2;color:#B91C1C;font-size:12px;font-weight:700;cursor:pointer;">解绑当前孩子</button>
     </div>
     <div id="child-switcher-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
     <p id="unbind-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
@@ -1851,7 +1863,7 @@ return {ok:false};});})();
   <!-- ===== 无绑定学员提示（管理员解除全部绑定后可能出现，保留兼容） ===== -->
   <div id="no-student-card" class="compact-card" style="display:none;margin-bottom:14px;">
     <div style="font-size:14px;font-weight:700;color:#1E293B;margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
-    <p style="font-size:12.5px;color:#64748B;line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+    <p style="font-size:13px;color:#64748B;line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <input id="no-student-bind-code" type="text" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#334155;box-sizing:border-box;" />
       <button type="button" id="no-student-bind-btn" style="padding:10px 16px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">绑定</button>
@@ -1917,16 +1929,16 @@ return {ok:false};});})();
     <div class="sp-progress-row">
       <!-- 📖 教材学习进度条 -->
       <div id="sp-textbook-progress-banner" style="display:none;padding:8px 12px;background:linear-gradient(135deg, rgba(75,159,224,0.08), rgba(99,102,241,0.06));border-radius:10px;border:1px solid rgba(75,159,224,0.2);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:11.5px;font-weight:700;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;font-weight:700;">
           <span style="color:var(--sb-dark);display:flex;align-items:center;gap:4px;">
             <span>📖</span> <span id="sp-tb-name">教材学习进度</span>
           </span>
-          <span style="color:var(--sb-blue);background:#fff;padding:1px 6px;border-radius:100px;font-size:10.5px;box-shadow:0 1px 2px rgba(0,0,0,0.04);" id="sp-tb-unit-badge">Unit 0 / 0</span>
+          <span style="color:var(--sb-blue);background:#fff;padding:1px 6px;border-radius:100px;font-size:12px;box-shadow:0 1px 2px rgba(0,0,0,0.04);" id="sp-tb-unit-badge">Unit 0 / 0</span>
         </div>
         <div style="height:5px;background:rgba(28,36,75,0.08);border-radius:3px;overflow:hidden;">
           <div id="sp-tb-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg, #4B9FE0, #6366F1);border-radius:3px;transition:width 0.6s cubic-bezier(0.16, 1, 0.3, 1);"></div>
         </div>
-        <div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--sb-muted);">
+        <div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sb-muted);">
           <span id="sp-tb-desc">已学完 0 个单元</span>
           <span id="sp-tb-pct" style="font-weight:700;color:var(--sb-blue);">0%</span>
         </div>
@@ -1934,14 +1946,14 @@ return {ok:false};});})();
 
       <!-- 🎯 阶段目标进度条 -->
       <div id="sp-milestone-banner" style="padding:8px 12px;background:rgba(75,159,224,0.06);border-radius:10px;border:1px solid rgba(75,159,224,0.12);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:11.5px;font-weight:600;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;font-weight:600;">
           <span style="color:var(--sb-dark);" id="sp-milestone-title">🎯 进阶里程碑目标</span>
           <span style="color:var(--sb-blue);" id="sp-milestone-pct">0%</span>
         </div>
         <div style="height:5px;background:rgba(28,36,75,0.08);border-radius:3px;overflow:hidden;">
           <div id="sp-milestone-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--sb-accent),var(--sb-orange));border-radius:3px;transition:width 0.5s ease;"></div>
         </div>
-        <div style="margin-top:4px;font-size:10.5px;color:var(--sb-muted);" id="sp-milestone-desc">正在加载成长进度...</div>
+        <div style="margin-top:4px;font-size:12px;color:var(--sb-muted);" id="sp-milestone-desc">正在加载成长进度...</div>
       </div>
     </div>
   </div>
@@ -1955,13 +1967,13 @@ return {ok:false};});})();
     </div>
     <p style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">换手机、加平板，或爸爸妈妈也要看时，点下面生成绑定码，在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。本设备不受影响，可多台设备同时登录。多孩家庭：新设备先输入任意一个孩子的绑定码登录，再在下方依次输入其他孩子的绑定码，即可合并到同一账号、顶部切换查看。</p>
     <div id="new-device-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-    <p id="new-device-generating" style="display:none;font-size:12.5px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
+    <p id="new-device-generating" style="display:none;font-size:13px;color:#64748B;margin:10px 0 0;">⏳ 生成中…</p>
     <div id="new-device-result" style="display:none;margin-top:10px;">
       <div style="display:flex;gap:8px;align-items:stretch;">
         <input id="new-device-code" readonly style="flex:1;min-width:0;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;text-align:center;color:#1E293B;background:#F8FAFC;" />
-        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">复制绑定码</button>
+        <button type="button" id="new-device-copy" style="padding:9px 14px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">复制绑定码</button>
       </div>
-      <p id="new-device-hint" style="font-size:11.5px;color:#16A34A;margin:6px 0 0;">已生成：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。</p>
+      <p id="new-device-hint" style="font-size:12px;color:#166534;margin:6px 0 0;">已生成：在新设备打开家长端登录页，输入此绑定码登录（7 天有效，只能用一次）。</p>
     </div>
     <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <div style="border-top:1px dashed #E2E8F0;margin-top:12px;padding-top:12px;">
@@ -1982,27 +1994,27 @@ return {ok:false};});})();
       </div>
     </div>
     <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再输绑定码。</p>
-    <div id="credentials-status" style="display:none;font-size:12.5px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
+    <div id="credentials-status" style="display:none;font-size:13px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
     <div id="credentials-form" style="display:none;">
       <div style="display:flex;flex-direction:column;gap:8px;">
         <input id="cred-username" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
         <div id="cred-old-wrap" style="display:none;position:relative;">
           <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码（修改时必填；刚用绑定码登录可不填）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
-          <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+          <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
           <input id="cred-password" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
-          <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+          <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <div style="position:relative;">
           <input id="cred-password2" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
-          <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+          <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#64748B;font-size:15px;">👁</button>
         </div>
         <button type="button" id="cred-submit" style="padding:11px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">保存</button>
       </div>
-      <p style="font-size:11.5px;color:#94A3B8;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定码登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
+      <p style="font-size:12px;color:#64748B;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定码登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
     </div>
-    <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
+    <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
     <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
   </div>
@@ -2019,14 +2031,14 @@ return {ok:false};});})();
           </div>
         </div>
         <div id="today-classes">
-          <div class="loading-state" style="padding:10px;font-size:11.5px;"><div class="spinner" style="width:20px;height:20px;margin-bottom:6px;"></div>加载课程...</div>
+          <div class="loading-state" style="padding:10px;font-size:12px;"><div class="spinner" style="width:20px;height:20px;margin-bottom:6px;"></div>加载课程...</div>
         </div>
 
         <!-- 待上课程列表 (紧凑清单) -->
         <div id="upcoming-section" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #E2E8F0;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span style="font-size:11.5px;font-weight:700;color:#64748B;">待上课程 (Upcoming)</span>
-            <span class="compact-badge" id="upcoming-count" style="font-size:10.5px;">0</span>
+            <span style="font-size:12px;font-weight:700;color:#64748B;">待上课程 (Upcoming)</span>
+            <span class="compact-badge" id="upcoming-count" style="font-size:12px;">0</span>
           </div>
           <div id="upcoming-list"></div>
           <!-- 兼容旧表格容器 -->
@@ -2043,32 +2055,32 @@ return {ok:false};});})();
             <span style="font-size:13px;font-weight:700;color:#1E293B;">👀 课前预习清单</span>
             <span class="compact-badge compact-badge--blue" id="preview-unit-tag">Unit 1</span>
           </div>
-          <span style="font-size:10.5px;background:#F0FDF4;color:#16A34A;padding:2px 7px;border-radius:6px;font-weight:600;" id="preview-time-tag">即将开课</span>
+          <span style="font-size:12px;background:#F0FDF4;color:#166534;padding:2px 7px;border-radius:6px;font-weight:600;" id="preview-time-tag">即将开课</span>
         </div>
 
         <div style="margin-bottom:8px;">
           <div style="font-weight:700;font-size:13px;color:#1E293B;" id="preview-title">下节课内容预告</div>
-          <div style="font-size:11px;color:#64748B;margin-top:1px;" id="preview-sub">提前熟悉重点，课堂开口更自信！</div>
+          <div style="font-size:12px;color:#64748B;margin-top:1px;" id="preview-sub">提前熟悉重点，课堂开口更自信！</div>
         </div>
 
         <!-- 词汇胶囊 -->
         <div id="preview-vocab-wrap" style="margin-bottom:8px;">
-          <div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">🔤 重点预习词汇：</div>
+          <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px;">🔤 重点预习词汇：</div>
           <div id="preview-vocab-list" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
         </div>
 
         <!-- 句型胶囊 -->
         <div id="preview-patterns-wrap" style="margin-bottom:8px;display:none;">
-          <div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">💬 重点句型预览：</div>
+          <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px;">💬 重点句型预览：</div>
           <div id="preview-patterns-list" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
         </div>
 
         <!-- 老师预告寄语 -->
-        <div id="preview-teacher-note-wrap" style="margin-bottom:6px;display:none;background:#FEF9C3;padding:6px 10px;border-radius:8px;font-size:11px;color:#854D0E;line-height:1.4;">
+        <div id="preview-teacher-note-wrap" style="margin-bottom:6px;display:none;background:#FEF9C3;padding:6px 10px;border-radius:8px;font-size:12px;color:#854D0E;line-height:1.4;">
           <b>👩‍🏫 老师预告：</b><span id="preview-teacher-note"></span>
         </div>
 
-        <div style="font-size:10.5px;color:#94A3B8;text-align:right;">
+        <div style="font-size:12px;color:#64748B;text-align:right;">
           💡 不需要提前背诵，和宝贝一起混个脸熟就好 😊
         </div>
       </div>
@@ -2084,7 +2096,7 @@ return {ok:false};});})();
       <div style="flex:1;min-width:0;padding-right:12px;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <span style="font-weight:800;color:#451A03;font-size:14px;" id="sp-milestone-gold-title">🎉 智能教研阶段评估报告已生成！</span>
-          <span style="background:#F59E0B;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:4px;box-shadow:0 1px 2px rgba(245,158,11,0.3);">NEW</span>
+          <span style="background:#F59E0B;color:#fff;font-size:12px;font-weight:800;padding:1px 6px;border-radius:4px;box-shadow:0 1px 2px rgba(245,158,11,0.3);">NEW</span>
         </div>
         <p style="font-size:12px;color:#92400E;margin-top:4px;line-height:1.5;" id="sp-milestone-gold-text">
           宝贝已顺利完成阶段课时，基于大数据分析的五维能力雷达模型及进阶规划已全面出炉。
@@ -2092,21 +2104,21 @@ return {ok:false};});})();
         <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button type="button" id="sp-milestone-gold-btn" class="sp-milestone-gold-btn">
             <span>👉 立即查阅报告</span>
-            <span style="font-size:10px;">➔</span>
+            <span style="font-size:12px;">➔</span>
           </button>
-          <span style="font-size:11px;color:#B45309;">含词汇掌握率、听说雷达评分</span>
+          <span style="font-size:12px;color:#B45309;">含词汇掌握率、听说雷达评分</span>
         </div>
       </div>
       <button type="button" id="sp-milestone-gold-close" class="sp-milestone-gold-close" title="暂不提醒">✕</button>
     </div>
 
     <!-- Tabs -->
-    <div class="sp-tabs">
-      <div class="sp-tab active" onclick="spSwitchTab('history')">📋 上课记录</div>
-      <div class="sp-tab" onclick="spSwitchTab('homework')">📚 课本与作业</div>
-      <div class="sp-tab" id="sp-tab-btn-reports" onclick="spSwitchTab('reports')">📈 成长报告 <span id="sp-reports-badge" class="report-tab-badge" style="display:none;">NEW</span></div>
-      <div class="sp-tab" onclick="spSwitchTab('timeline')">🗺️ 学习轨迹</div>
-      <div class="sp-tab" id="sp-tab-btn-communication" onclick="spSwitchTab('communication')">💬 家校沟通 <span id="sp-comms-badge" class="sp-comms-badge" style="display:none;"></span></div>
+    <div class="sp-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" class="sp-tab active" onclick="spSwitchTab('history')">📋 上课记录</button>
+      <button type="button" role="tab" aria-selected="false" class="sp-tab" onclick="spSwitchTab('homework')">📚 课本与作业</button>
+      <button type="button" role="tab" aria-selected="false" class="sp-tab" id="sp-tab-btn-reports" onclick="spSwitchTab('reports')">📈 成长报告 <span id="sp-reports-badge" class="report-tab-badge" style="display:none;">NEW</span></button>
+      <button type="button" role="tab" aria-selected="false" class="sp-tab" onclick="spSwitchTab('timeline')">🗺️ 学习轨迹</button>
+      <button type="button" role="tab" aria-selected="false" class="sp-tab" id="sp-tab-btn-communication" onclick="spSwitchTab('communication')">💬 家校沟通 <span id="sp-comms-badge" class="sp-comms-badge" style="display:none;"></span></button>
     </div>
 
     <!-- Tab: 上课记录 -->
@@ -2133,7 +2145,7 @@ return {ok:false};});})();
       <div class="sp-comms-card">
         <div class="sp-comms-header">
           <span>💬 家校沟通留言板</span>
-          <span style="font-size:11px;color:#94a3b8;">老师与顾问回复后将第一时间通知您</span>
+          <span style="font-size:12px;color:#64748B;">老师回复后会显示在这里，建议下次上课前回来看看</span>
         </div>
         <div id="sp-comms-messages" class="sp-comms-messages">
           <div style="text-align:center;padding:36px;color:var(--sb-muted);font-size:13px;">💬 点击加载消息...</div>
@@ -2233,10 +2245,8 @@ return {ok:false};});})();
 <script>
 // ===== Escape HTML to prevent XSS while preserving whitespace =====
 function escapeHtml(text) {
-  if (!text) return '';
-  var div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  // 与 window.__escHtml 同一实现（含单/双引号），文本位与属性位共用
+  return window.__escHtml(text == null ? '' : text);
 }
 
 function escapeAttr(s) {
@@ -2483,7 +2493,7 @@ function getStudentToken() { return window.__crmToken ? window.__crmToken() : ''
         +(active?'border:2px solid var(--sb-blue,#4B9FE0);background:#EFF6FF;color:#1D4ED8;':'border:1.5px solid #E2E8F0;background:#fff;color:#475569;');
       var av=document.createElement('span');
       av.style.cssText='width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;background:'
-        +(active?'var(--sb-blue,#4B9FE0)':'#94A3B8')+';';
+        +(active?'var(--sb-blue,#4B9FE0)':'#64748B')+';';
       av.textContent='学';btn.appendChild(av);
       var label=document.createElement('span');label.textContent='学员';btn.appendChild(label);
       btn.onclick=function(){if(String(sid)===String(cur))return;
@@ -2580,72 +2590,78 @@ function getLocalDate() {
 }
 
 // ===== API 请求 =====
+// P0 错误分型：401 会话失效清凭证跳登录页（不困重试循环）；403/429/5xx 透传服务端文案；
+// 网络/超时单独文案。超时覆盖到 body 解析完。
+var __sessionExpiredRedirecting = false;
+function handleSessionExpired() {
+  if (__sessionExpiredRedirecting) return;
+  __sessionExpiredRedirecting = true;
+  try { localStorage.removeItem('crm_token'); localStorage.removeItem('sb_student_id'); } catch (e) {}
+  location.href = 'login.html?expired=1';
+}
+function apiError(status, message) {
+  var e = new Error(message); e.status = status; return e;
+}
 async function apiGet(endpoint) {
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
-    : [API_BASE + endpoint]; // 生产只打正式域名，不回退 localhost（热修七）
-
+    : [API_BASE + endpoint];
+  var lastErr = null;
   for (var i = 0; i < urls.length; i++) {
-    var url = urls[i];
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
     try {
-      var controller = new AbortController();
-      var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
-      var res = await fetch(url, {
-        headers: { ...window.__authHeaders() },
-        signal: controller.signal
-      });
+      var res = await fetch(urls[i], { headers: { ...window.__authHeaders() }, signal: controller.signal });
+      var json = null;
+      try { json = await res.json(); } catch (e) { /* 非JSON */ }
       clearTimeout(timeoutId);
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch(err) {
-      console.warn('API route failed:', url, err.message);
+      if (res.ok) return json;
+      if (res.status === 401) { handleSessionExpired(); throw apiError(401, '登录已失效，请重新登录'); }
+      var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
+      if (res.status === 404 && i < urls.length - 1) { lastErr = apiError(404, msg); continue; }
+      throw apiError(res.status, msg);
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err && err.status) throw err;
+      lastErr = err;
+      console.warn('API route failed:', urls[i], err && err.message);
     }
   }
-  throw new Error('网络请求超时，请检查网络连接或稍后重试');
+  throw apiError(0, '网络连接失败，请检查网络后重试');
 }
 
 async function apiPost(endpoint, body) {
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
-    : [API_BASE + endpoint]; // 生产只打正式域名，不回退 localhost（热修七）
-
-  var lastErrorMessage = '';
+    : [API_BASE + endpoint];
   for (var i = 0; i < urls.length; i++) {
-    var url = urls[i];
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
     try {
-      var controller = new AbortController();
-      var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
-      var res = await fetch(url, {
+      var res = await fetch(urls[i], {
         method: 'POST',
         headers: window.__authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body),
         signal: controller.signal
       });
+      var json = null;
+      try { json = await res.json(); } catch (e) { /* 非JSON */ }
       clearTimeout(timeoutId);
-      if (res.ok) {
-        return await res.json();
-      }
-      var errorJson = null;
-      try {
-        errorJson = await res.json();
-      } catch (e) {
-        // ignore
-      }
-      var msg = (errorJson && errorJson.error && errorJson.error.message) ? errorJson.error.message : ('请求失败 (' + res.status + ')');
-      if (res.status === 404 && i < urls.length - 1) {
-        continue;
-      }
-      lastErrorMessage = msg;
-      throw new Error(msg);
+      if (res.ok) return json;
+      // /auth/bind 的 401 是绑定码无效，不是会话失效，不跳登录
+      if (res.status === 401 && endpoint !== '/auth/bind') { handleSessionExpired(); throw apiError(401, '登录已失效，请重新登录'); }
+      var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
+      if (res.status === 404 && i < urls.length - 1) continue;
+      throw apiError(res.status, msg);
     } catch (err) {
-      if (lastErrorMessage) throw err;
-      console.warn('API POST route failed:', url, err.message);
+      clearTimeout(timeoutId);
+      if (err && err.status) throw err;
+      console.warn('API POST route failed:', urls[i], err && err.message);
     }
   }
-  throw new Error(lastErrorMessage || '网络请求超时，请检查网络连接或稍后重试');
+  throw apiError(0, '网络连接失败，请检查网络后重试');
 }
 
 // ===== 在新设备登录：自助生成绑定码（多孩按学员分别生成）=====
@@ -2660,7 +2676,7 @@ async function apiPost(endpoint, body) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '为' + label + '生成绑定码';
-    btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;';
+    btn.style.cssText = 'padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:700;cursor:pointer;';
     btn.onclick = async function () {
       // 点击即清空并隐藏旧码：生成失败时绝不留旧码冒充新生成（2026-12-16 Roger 实测 429 时旧链接仍在）
       var allBtns = wrap.querySelectorAll('button');
@@ -2723,10 +2739,13 @@ async function apiPost(endpoint, body) {
     var err = document.getElementById(errId);
     if (!input || !btn) return;
     function showErr(msg) { if (err) { err.textContent = msg; err.style.display = 'block'; } }
+    var inFlight = false;
     async function submit() {
+      if (inFlight) return;
       var code = (input.value || '').trim();
       if (err) err.style.display = 'none';
       if (!code) { showErr('⚠️ 请先输入绑定码。'); input.focus(); return; }
+      inFlight = true;
       btn.disabled = true; var oldText = btn.textContent; btn.textContent = '绑定中…';
       try {
         var r = await apiPost('/auth/bind', { code: code });
@@ -2738,7 +2757,8 @@ async function apiPost(endpoint, body) {
         try { sessionStorage.setItem('sb_bind_notice', v.already_bound ? ('✅ ' + nm + ' 已在您的账号中，可在顶部切换孩子。') : (v.merged ? ('✅ 已把 ' + nm + ' 加入您的账号，可在顶部切换孩子。') : ('✅ 绑定成功，欢迎 ' + nm + '！'))); } catch (e) {}
         location.reload();
       } catch (e) {
-        showErr('⚠️ 绑定失败：' + (e.message || '绑定码无效或已使用，请联系老师重新生成。'));
+        showErr('⚠️ 绑定失败：' + (e.status === 0 ? '网络连接失败，绑定码未被使用，请检查网络后重试。' : (e.message || '绑定码无效或已使用，请联系老师重新生成。')));
+        inFlight = false;
         btn.disabled = false; btn.textContent = oldText;
       }
     }
@@ -3025,7 +3045,7 @@ function renderPreviewAndNudge(data) {
         var word = typeof item === 'string' ? item : (item.word || '');
         var trans = typeof item === 'object' && item.translation ? item.translation : '';
         vHtml += '<span style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;padding:4px 10px;border-radius:100px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;">' +
-                 spEsc(word) + (trans ? '<span style="color:#60A5FA;font-size:11px;">' + spEsc(trans) + '</span>' : '') +
+                 spEsc(word) + (trans ? '<span style="color:#60A5FA;font-size:12px;">' + spEsc(trans) + '</span>' : '') +
                  '</span>';
       }
       vListEl.innerHTML = vHtml;
@@ -3044,7 +3064,7 @@ function renderPreviewAndNudge(data) {
         var pattern = typeof pItem === 'string' ? pItem : (pItem.pattern || '');
         var pTrans = typeof pItem === 'object' && pItem.translation ? pItem.translation : '';
         pHtml += '<span style="background:#F0FDF4;color:#15803D;border:1px solid #BBF7D0;padding:4px 10px;border-radius:100px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;">' +
-                 spEsc(pattern) + (pTrans ? '<span style="color:#16A34A;font-size:11px;">' + spEsc(pTrans) + '</span>' : '') +
+                 spEsc(pattern) + (pTrans ? '<span style="color:#166534;font-size:12px;">' + spEsc(pTrans) + '</span>' : '') +
                  '</span>';
       }
       pListEl.innerHTML = pHtml;
@@ -3112,16 +3132,16 @@ function buildMeetingHTML(c) {
   if (!info) return '';
   var html = '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #E2E8F0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">';
   if (info.url) {
-    html += '<a href="' + escapeHtml(info.url) + '" target="_blank" rel="noopener" class="meeting-join-btn" style="padding:3.5px 10px;font-size:11.5px;border-radius:6px;gap:4px;">';
+    html += '<a href="' + escapeHtml(info.url) + '" target="_blank" rel="noopener" class="meeting-join-btn" style="padding:3.5px 10px;font-size:12px;border-radius:6px;gap:4px;">';
     html += '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width:13px;height:13px"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>';
     html += '进入' + escapeHtml(info.platform || '会议');
     html += '</a>';
   }
   if (info.meetingId) {
-    html += '<span style="font-size:11px;color:#64748B;background:#F1F5F9;padding:2px 7px;border-radius:4px;">会议号：<b style="color:#0F172A;">' + escapeHtml(info.meetingId) + '</b></span>';
+    html += '<span style="font-size:12px;color:#64748B;background:#F1F5F9;padding:2px 7px;border-radius:4px;">会议号：<b style="color:#0F172A;">' + escapeHtml(info.meetingId) + '</b></span>';
   }
   if (!info.url && !info.meetingId) {
-    html += '<div style="font-size:11px;color:#64748B;">' + escapeHtml(c.class_link) + '</div>';
+    html += '<div style="font-size:12px;color:#64748B;">' + escapeHtml(c.class_link) + '</div>';
   }
   html += '</div>';
   return html;
@@ -3164,10 +3184,10 @@ function renderTodayClasses(classes) {
   var headTitleEl = document.getElementById('today-head-title');
   if (headTitleEl) {
     if (classes.length > 0) {
-      headTitleEl.innerHTML = '<span style="font-size:13.5px;font-weight:800;color:#B45309;display:flex;align-items:center;gap:5px;">' +
+      headTitleEl.innerHTML = '<span style="font-size:14px;font-weight:800;color:#B45309;display:flex;align-items:center;gap:5px;">' +
         '<span style="display:inline-block;animation:sbBellShake 1.8s infinite ease-in-out;">🔔</span> 今日上课提醒' +
         '</span>' +
-        '<span style="font-size:10.5px;font-weight:800;background:#FEF3C7;color:#D97706;border:1px solid #FCD34D;padding:1px 7px;border-radius:100px;">今日 ' + classes.length + ' 节</span>';
+        '<span style="font-size:12px;font-weight:800;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;padding:1px 7px;border-radius:100px;">今日 ' + classes.length + ' 节</span>';
     } else {
       headTitleEl.innerHTML = '<span style="font-size:13px;font-weight:700;color:#64748B;">📅 近期课表</span>' +
         '<span class="compact-badge">0</span>';
@@ -3177,7 +3197,7 @@ function renderTodayClasses(classes) {
   var container = document.getElementById('today-classes');
   if (!container) return;
   if (classes.length === 0) {
-    container.innerHTML = '<div style="padding:10px 12px;background:#F8FAFC;border-radius:8px;color:#94A3B8;font-size:11.5px;text-align:center;">今日暂无待上课程</div>';
+    container.innerHTML = '<div style="padding:10px 12px;background:#F8FAFC;border-radius:8px;color:#64748B;font-size:12px;text-align:center;">今日暂无待上课程</div>';
     return;
   }
   var html = '';
@@ -3193,7 +3213,7 @@ function renderTodayClasses(classes) {
     // 顶部第一行：超大醒目时间 + 状态胶囊 (Hero Time + Live Badge)
     html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
     html += '  <div style="display:flex;align-items:center;gap:6px;">';
-    html += '    <span style="font-size:11px;font-weight:800;color:#B45309;background:rgba(245,158,11,0.2);padding:2px 7px;border-radius:4px;">今日</span>';
+    html += '    <span style="font-size:12px;font-weight:800;color:#B45309;background:rgba(245,158,11,0.2);padding:2px 7px;border-radius:4px;">今日</span>';
     html += '    <span class="today-time-hero">' + formatTime(c.start_time) + ' - ' + formatTime(c.end_time) + '</span>';
     html += '  </div>';
     html += '  <span class="' + badgeClass + '">';
@@ -3209,7 +3229,7 @@ function renderTodayClasses(classes) {
     html += '    <span>📚 科目：<b style="color:#1E293B;">' + spEsc(c.subject || '英语') + '</b></span>';
     html += '  </div>';
     if (countdown) {
-      html += '  <span style="font-size:11px;font-weight:800;color:' + (isLive ? '#DC2626' : '#D97706') + ';background:#fff;padding:2px 7px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,0.05);">' + countdown + '</span>';
+      html += '  <span style="font-size:12px;font-weight:800;color:' + (isLive ? '#DC2626' : '#92400E') + ';background:#fff;padding:2px 7px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,0.05);">' + countdown + '</span>';
     }
     html += '</div>';
 
@@ -3226,9 +3246,9 @@ function renderTodayClasses(classes) {
       }
       html += '</div>';
     } else if (c.class_link) {
-      html += '<div style="margin-top:6px;padding:6px;background:rgba(245,158,11,0.1);border-radius:6px;font-size:11.5px;color:#78350F;">📱 上课链接：' + escapeHtml(c.class_link) + '</div>';
+      html += '<div style="margin-top:6px;padding:6px;background:rgba(245,158,11,0.1);border-radius:6px;font-size:12px;color:#78350F;">📱 上课链接：' + escapeHtml(c.class_link) + '</div>';
     } else {
-      html += '<div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#92400E;background:rgba(245,158,11,0.1);padding:4px 8px;border-radius:6px;">';
+      html += '<div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#92400E;background:rgba(245,158,11,0.1);padding:4px 8px;border-radius:6px;">';
       html += '  <span>💡 教室链接将在开课前就绪，老师会提前通知</span>';
       html += '  <span style="font-weight:700;color:#E26B31;">别忘先看右侧预习哦 ↗</span>';
       html += '</div>';
@@ -3263,13 +3283,13 @@ function renderUpcoming(classes) {
       var c = classes[i];
       var statusCss = STATUS_CSS[c.status] || '';
       var statusLabel = STATUS_LABELS[c.status] || c.status;
-      lHtml += '<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;margin-bottom:4px;font-size:11.5px;">';
+      lHtml += '<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;margin-bottom:4px;font-size:12px;">';
       lHtml += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">';
-      lHtml += '<span style="font-weight:700;color:#1E293B;">' + c.date + ' <span style="color:#D97706;font-size:10.5px;">' + getDayOfWeek(c.date) + '</span></span>';
+      lHtml += '<span style="font-weight:700;color:#1E293B;">' + c.date + ' <span style="color:#92400E;font-size:12px;">' + getDayOfWeek(c.date) + '</span></span>';
       lHtml += '<span style="color:#2563EB;font-weight:600;">' + formatTime(c.start_time) + '</span>';
       lHtml += '<span style="color:#64748B;">' + spEsc(c.subject || '英语') + ' · ' + spEsc(c.teacher_name || '老师') + '</span>';
       lHtml += '</div>';
-      lHtml += '<span class="status-badge ' + statusCss + '" style="font-size:10px;padding:1px 6px;">' + statusLabel + '</span>';
+      lHtml += '<span class="status-badge ' + statusCss + '" style="font-size:12px;padding:1px 6px;">' + spEsc(statusLabel) + '</span>';
       lHtml += '</div>';
     }
     listEl.innerHTML = lHtml;
@@ -3281,7 +3301,7 @@ function renderUpcoming(classes) {
       var c = classes[i];
       var statusCss = STATUS_CSS[c.status] || '';
       var statusLabel = STATUS_LABELS[c.status] || c.status;
-      bHtml += '<tr><td>' + c.date + ' ' + getDayOfWeek(c.date) + '</td><td>' + formatTime(c.start_time) + '</td><td>' + (c.subject || '英语') + '</td><td>' + (c.teacher_name || '') + '</td><td><span class="status-badge ' + statusCss + '">' + statusLabel + '</span></td></tr>';
+      bHtml += '<tr><td>' + spEsc(c.date) + ' ' + getDayOfWeek(c.date) + '</td><td>' + formatTime(c.start_time) + '</td><td>' + spEsc(c.subject || '英语') + '</td><td>' + spEsc(c.teacher_name || '') + '</td><td><span class="status-badge ' + statusCss + '">' + spEsc(statusLabel) + '</span></td></tr>';
     }
     bodyEl.innerHTML = bHtml;
   }
@@ -3373,27 +3393,27 @@ function showViewFeedback(idx) {
   var preview = cls.fb_next_preview;
   if (teacherMsg || homework || preview) {
     html += '<div class="modal-feedback__group" style="margin-top:14px;">';
-    html += '<label style="font-size:13.5px;font-weight:800;color:#6B21A8;display:flex;align-items:center;gap:6px;"><span>📋</span> Summary 课后总结</label>';
+    html += '<label style="font-size:14px;font-weight:800;color:#6B21A8;display:flex;align-items:center;gap:6px;"><span>📋</span> Summary 课后总结</label>';
     html += '<div style="background:linear-gradient(135deg,rgba(243,232,255,0.45) 0%,rgba(248,250,252,0.95) 100%);border:1px solid #E9D5FF;border-radius:12px;padding:12px 14px;box-shadow:0 1px 4px rgba(147,51,234,0.04);">';
 
     if (teacherMsg) {
       html += '<div style="margin-bottom:10px;">';
-      html += '<div style="font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>💌</span> <span>Teacher\'s Feedback 老师反馈与寄语</span></div>';
+      html += '<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>💌</span> <span>Teacher\'s Feedback 老师反馈与寄语</span></div>';
       html += '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-left:3.5px solid #8B5CF6;border-radius:8px;padding:10px 12px;font-size:13px;color:#1E293B;line-height:1.65;white-space:pre-wrap;word-break:break-word;">' + esc(teacherMsg) + '</div>';
       html += '</div>';
     }
 
     if (homework) {
       html += '<div style="margin-bottom:8px;">';
-      html += '<div style="font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>📝</span> <span>Homework 课后作业</span></div>';
-      html += '<div style="background:#FFFDF7;border:1px solid #FEF3C7;border-left:3.5px solid #F59E0B;padding:9px 12px;border-radius:8px;font-size:12.5px;color:#92400E;line-height:1.6;white-space:pre-wrap;word-break:break-word;">' + esc(homework) + '</div>';
+      html += '<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>📝</span> <span>Homework 课后作业</span></div>';
+      html += '<div style="background:#FFFDF7;border:1px solid #FEF3C7;border-left:3.5px solid #F59E0B;padding:9px 12px;border-radius:8px;font-size:13px;color:#92400E;line-height:1.6;white-space:pre-wrap;word-break:break-word;">' + esc(homework) + '</div>';
       html += '</div>';
     }
 
     if (preview) {
       html += '<div>';
-      html += '<div style="font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>🎯</span> <span>Next Lesson Preview 下节预告</span></div>';
-      html += '<div style="background:#F0FDF4;border:1px solid #DCFCE7;border-left:3.5px solid #16A34A;padding:8px 12px;border-radius:8px;font-size:12px;color:#166534;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(preview) + '</div>';
+      html += '<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span>🎯</span> <span>Next Lesson Preview 下节预告</span></div>';
+      html += '<div style="background:#F0FDF4;border:1px solid #DCFCE7;border-left:3.5px solid #166534;padding:8px 12px;border-radius:8px;font-size:12px;color:#166534;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(preview) + '</div>';
       html += '</div>';
     }
 
@@ -3405,7 +3425,7 @@ function showViewFeedback(idx) {
   var hasModalWb = cls.textbook_code && ((cls.unit_number || cls.fb_unit) || (cls.page_from && cls.page_to)) && !cls.textbook_code.endsWith('-WB'); // 热修九：无 unit 按页码对齐练习册
   if (hasModalTb || hasModalWb) {
     html += '<div class="modal-feedback__group" style="margin-top:16px;padding-top:14px;border-top:1.5px dashed #E2E8F0;">';
-    html += '<label style="font-size:13.5px;color:#1E293B;font-weight:800;display:flex;align-items:center;gap:6px;"><span>📖</span> 课程教材与配套练习册资料原件</label>';
+    html += '<label style="font-size:14px;color:#1E293B;font-weight:800;display:flex;align-items:center;gap:6px;"><span>📖</span> 课程教材与配套练习册资料原件</label>';
     
     // 课本切片
     if (hasModalTb) {
@@ -3417,7 +3437,7 @@ function showViewFeedback(idx) {
       for (var p = parseInt(cls.page_from); p <= parseInt(cls.page_to); p++) {
         var url = API_TXT + '/textbooks/page-img/' + encodeURIComponent(cls.textbook_code) + '/' + encodeURIComponent(cls.unit_number || '0') + '/' + p;
         var pTitle = esc(bName || cls.textbook_code) + (displayUnit ? ' · ' + esc(displayUnit) : '') + ' (第 ' + p + ' 页)';
-        html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + pTitle + '\', this)" title="点击放大查看第 ' + p + ' 页">';
+        html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + p + ' 页">';
         html += '<div class="tb-thumb-img-wrap">';
         html += '<img src="' + url + '" alt="P' + p + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
         html += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
@@ -3433,9 +3453,9 @@ function showViewFeedback(idx) {
       html += '<div id="modal-wb-container" style="margin-top:10px;background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;">';
       html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
       html += '<span style="font-size:12px;font-weight:700;color:#6B21A8;display:flex;align-items:center;gap:4px;"><span>📝</span> 配套练习册切页 (Workbook)</span>';
-      html += '<span style="font-size:11px;color:#7E22CE;font-weight:600;">点击放大 / 长按保存或打印</span>';
+      html += '<span style="font-size:12px;color:#7E22CE;font-weight:600;">点击放大 / 长按保存或打印</span>';
       html += '</div>';
-      html += '<div id="modal-wb-thumbs" class="tb-thumb-grid"><div style="font-size:12px;color:#94A3B8;padding:8px 0;">⏳ 正在加载练习题...</div></div>';
+      html += '<div id="modal-wb-thumbs" class="tb-thumb-grid"><div style="font-size:12px;color:#64748B;padding:8px 0;">⏳ 正在加载练习题...</div></div>';
       html += '</div>';
     }
 
@@ -3447,12 +3467,12 @@ function showViewFeedback(idx) {
     html += '<div class="modal-feedback__group">';
     html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">';
     html += '<label style="margin:0;font-size:13px;font-weight:700;color:#1E293B;">📹 课堂录播回放 (私有高清)</label>';
-    html += '<span style="font-size:11px;padding:2px 8px;background:#DCFCE7;color:#15803D;border-radius:12px;font-weight:600;">✅ 已归档</span>';
+    html += '<span style="font-size:12px;padding:2px 8px;background:#DCFCE7;color:#15803D;border-radius:12px;font-weight:600;">✅ 已归档</span>';
     html += '</div>';
     html += '<div class="modal-feedback__box" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">';
     html += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">';
-    html += '<button type="button" onclick="openVideoLightbox(\'' + API_BASE + '/classes/video/' + cls.id + '\', \'Lesson ' + (cls.date || '') + ' 录播回放\')" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.25);">▶️ 播放录播视频</button>';
-    html += '<span style="font-size:11px;color:#64748B;">💡 悬浮画中画窗口播放，支持全屏与倍速</span>';
+    html += '<button type="button" onclick="openVideoLightbox(\'' + API_BASE + '/classes/video/' + cls.id + '\', \'Lesson ' + escapeAttr(cls.date || '').replace(/'/g, "\\'") + ' 录播回放\')" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.25);">▶️ 播放录播视频</button>';
+    html += '<span style="font-size:12px;color:#64748B;">💡 悬浮画中画窗口播放，支持全屏与倍速</span>';
     html += '</div>';
     html += '<a href="' + API_BASE + '/classes/video/' + cls.id + '" target="_blank" download="lesson_' + cls.id + '.mp4" style="color:#2563EB;font-size:12px;text-decoration:none;font-weight:600;">⬇️ 下载保存</a>';
     html += '</div></div>';
@@ -3461,10 +3481,10 @@ function showViewFeedback(idx) {
     if (rec) {
       html += '<div class="modal-feedback__group"><label>📹 课堂录播回放</label><div class="modal-feedback__box" style="background:linear-gradient(135deg,rgba(75,159,224,0.06),rgba(46,122,196,0.1));border:1px solid rgba(75,159,224,0.25);border-radius:12px;padding:14px 16px;">';
       if (cls.fb_recording_status === 'pending') {
-        html += '<div style="margin-bottom:8px;font-size:11px;color:#D97706;background:#FEF3C7;padding:4px 8px;border-radius:6px;display:inline-block;font-weight:600;">⏳ 正在自动转存至私有云，您可先点击下方直接观看</div>';
+        html += '<div style="margin-bottom:8px;font-size:12px;color:#92400E;background:#FEF3C7;padding:4px 8px;border-radius:6px;display:inline-block;font-weight:600;">⏳ 正在自动转存至私有云，您可先点击下方直接观看</div>';
       }
       if (rec.url) {
-        html += '<div style="margin-bottom:10px;"><a href="' + esc(rec.url) + '" target="_blank" rel="noopener noreferrer" class="meeting-join-btn" style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;font-size:14px;font-weight:700;border-radius:10px;box-shadow:0 3px 12px rgba(75,159,224,0.3);">▶️ 点击观看录播回放</a></div>';
+        html += '<div style="margin-bottom:10px;"><a href="' + esc(safeHttpUrl(rec.url)) + '" target="_blank" rel="noopener noreferrer" class="meeting-join-btn" style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;font-size:14px;font-weight:700;border-radius:10px;box-shadow:0 3px 12px rgba(75,159,224,0.3);">▶️ 点击观看录播回放</a></div>';
       }
       if (rec.startedBy || rec.date) {
         html += '<div style="font-size:12px;color:#64748B;line-height:1.6;">';
@@ -3486,7 +3506,7 @@ function showViewFeedback(idx) {
     html += '<div class="modal-feedback__group"><label>📌 备注</label><div class="modal-feedback__box">' + esc(cls.notes) + '</div></div>';
   }
 
-  if (!html) html = '<div class="modal-feedback__group"><div class="modal-feedback__box" style="text-align:center;color:#94a3b8;padding:20px;">暂无详细反馈内容</div></div>';
+  if (!html) html = '<div class="modal-feedback__group"><div class="modal-feedback__box" style="text-align:center;color:#64748B;padding:20px;">暂无详细反馈内容</div></div>';
 
   document.getElementById('feedback-modal-body').innerHTML = html;
   document.getElementById('feedback-modal').classList.add('show');
@@ -3545,7 +3565,7 @@ function showViewFeedback(idx) {
           for (var wp = wbFrom; wp <= wbTo; wp++) {
             var url = API_TXT + '/textbooks/page-img/' + encodeURIComponent(wbCode) + '/' + encodeURIComponent(uVal || '0') + '/' + wp;
             var pTitle = wbName + (displayUnit ? ' · ' + displayUnit : '') + ' (第 ' + wp + ' 页练习)';
-            wHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + pTitle + '\', this)" title="点击放大查看练习册第 ' + wp + ' 页">';
+            wHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看练习册第 ' + wp + ' 页">';
             wHtml += '<div class="tb-thumb-img-wrap">';
             wHtml += '<img src="' + url + '" alt="WB P' + wp + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
             wHtml += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
@@ -3659,11 +3679,11 @@ function renderProgressReportRadars(reports) {
 
 // ===== Study Profile =====
 function spSwitchTab(tab) {
-  document.querySelectorAll('.sp-tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.sp-tab').forEach(function(t) { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
   document.querySelectorAll('.sp-tab-content').forEach(function(c) { c.classList.remove('active'); });
   var btns = document.querySelectorAll('.sp-tab');
   var map = { history: 0, homework: 1, reports: 2, timeline: 3, communication: 4 };
-  if (btns[map[tab]]) btns[map[tab]].classList.add('active');
+  if (btns[map[tab]]) { btns[map[tab]].classList.add('active'); btns[map[tab]].setAttribute('aria-selected', 'true'); }
   var content = document.getElementById('sp-tab-' + tab);
   if (content) content.classList.add('active');
 
@@ -3734,7 +3754,7 @@ function updateCommsWordCount() {
     if (len > 2000) {
       countEl.style.color = '#ef4444';
     } else {
-      countEl.style.color = '#94a3b8';
+      countEl.style.color = '#64748B';
     }
   }
 }
@@ -3773,7 +3793,7 @@ function renderCommsMessages(messages) {
   if (!messages || messages.length === 0) {
     container.innerHTML = '<div style="text-align:center;padding:48px 20px;color:#64748b;">' +
       '<div style="font-size:36px;margin-bottom:12px;">💬</div>' +
-      '<div style="font-size:14px;line-height:1.6;font-weight:500;">有问题想问老师？在这里留言，老师回复后会第一时间通知你。</div>' +
+      '<div style="font-size:14px;line-height:1.6;font-weight:500;">有问题想问老师？在这里留言，老师回复后会显示在这里，建议下次上课前回来看看。</div>' +
       '</div>';
     return;
   }
@@ -3981,13 +4001,13 @@ function renderHomeworkTab(pastClasses) {
   h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #C7D2FE;">';
   h += '<div style="display:flex;align-items:center;gap:6px;">';
   h += '<span style="font-size:15px;font-weight:800;color:#3730A3;">🌟 最新一课作业与教材原件</span>';
-  h += '<span style="font-size:11px;background:#4F46E5;color:#fff;padding:2px 8px;border-radius:100px;font-weight:700;">最新</span>';
+  h += '<span style="font-size:12px;background:#4F46E5;color:#fff;padding:2px 8px;border-radius:100px;font-weight:700;">最新</span>';
   h += '</div>';
   h += '<span style="font-size:12px;color:#6366F1;font-weight:600;">' + (latest.date || '') + '</span>';
   h += '</div>';
 
   h += '<div style="font-size:12px;color:#64748B;margin-bottom:10px;">';
-  h += '执教老师: <b style="color:#1E293B;">' + (latest.teacher_name || '-') + '</b> · 教材: <b style="color:#4F46E5;">' + escapeHtml(bFullName || latest.textbook_code || '-') + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + '</b>';
+  h += '执教老师: <b style="color:#1E293B;">' + spEsc(latest.teacher_name || '-') + '</b> · 教材: <b style="color:#4F46E5;">' + escapeHtml(bFullName || latest.textbook_code || '-') + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + '</b>';
   h += '</div>';
 
   if (latest.fb_homework) {
@@ -4022,14 +4042,14 @@ function renderHomeworkTab(pastClasses) {
     var initialCount = cachedPages ? ('共 ' + cachedPages.length + ' 页 · 点击放大 / 可保存打印') : '⏳ 正在加载练习题...';
     h += '<div id="' + heroWbId + '-section" data-wb-section="' + asyncKey + '" style="margin-bottom:14px;background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;">';
     h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
-    h += '<span style="font-size:12.5px;font-weight:700;color:#6B21A8;">📖 配套练习册切页 (' + escapeHtml(wbName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ')</span>';
-    h += '<span id="' + heroWbId + '-count" data-wb-count="' + asyncKey + '" style="font-size:11px;color:#7E22CE;font-weight:600;">' + initialCount + '</span>';
+    h += '<span style="font-size:13px;font-weight:700;color:#6B21A8;">📖 配套练习册切页 (' + escapeHtml(wbName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ')</span>';
+    h += '<span id="' + heroWbId + '-count" data-wb-count="' + asyncKey + '" style="font-size:12px;color:#7E22CE;font-weight:600;">' + initialCount + '</span>';
     h += '</div>';
     h += '<div id="' + heroWbId + '" data-wb-async="' + asyncKey + '" data-display-unit="' + escapeAttr(displayUnit) + '" class="tb-thumb-grid">';
     if (cachedPages && cachedPages.length > 0) {
       h += renderWbPageThumbsHtml(wbCode, wbUnit, cachedPages, wbName, displayUnit);
     } else {
-      h += '<div style="font-size:12px;color:#94A3B8;padding:8px 0;">⏳ 正在加载练习题...</div>';
+      h += '<div style="font-size:12px;color:#64748B;padding:8px 0;">⏳ 正在加载练习题...</div>';
       setTimeout(function() { fetchUnitPagesForContainer(heroWbId, wbCode, wbUnit, wbName, displayUnit); }, 0);
     }
     h += '</div></div>';
@@ -4037,8 +4057,8 @@ function renderHomeworkTab(pastClasses) {
     var wbName = getBookName(wbCode) || wbCode;
     h += '<div style="margin-bottom:14px;background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;">';
     h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
-    h += '<span style="font-size:12.5px;font-weight:700;color:#6B21A8;">📖 配套练习册切页 (' + escapeHtml(wbName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' P' + wbFrom + (wbTo !== wbFrom ? '-P' + wbTo : '') + ')</span>';
-    h += '<span style="font-size:11px;color:#7E22CE;font-weight:600;">共 ' + (wbTo - wbFrom + 1) + ' 页 · 点击放大 / 可保存打印</span>';
+    h += '<span style="font-size:13px;font-weight:700;color:#6B21A8;">📖 配套练习册切页 (' + escapeHtml(wbName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' P' + wbFrom + (wbTo !== wbFrom ? '-P' + wbTo : '') + ')</span>';
+    h += '<span style="font-size:12px;color:#7E22CE;font-weight:600;">共 ' + (wbTo - wbFrom + 1) + ' 页 · 点击放大 / 可保存打印</span>';
     h += '</div>';
     h += '<div class="tb-thumb-grid">';
     for (var wp = wbFrom; wp <= wbTo; wp++) {
@@ -4061,14 +4081,14 @@ function renderHomeworkTab(pastClasses) {
     var pTo = parseInt(latest.page_to, 10);
     h += '<div style="background:#F8FAFC;padding:10px 12px;border-radius:10px;border:1px solid #E2E8F0;">';
     h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
-    h += '<span style="font-size:12.5px;font-weight:700;color:#1E293B;">📘 配套课堂教材课本 (Student Book P' + pFrom + (pTo !== pFrom ? '-P' + pTo : '') + ')</span>';
-    h += '<span style="font-size:11px;color:#64748B;">点击放大复习</span>';
+    h += '<span style="font-size:13px;font-weight:700;color:#1E293B;">📘 配套课堂教材课本 (Student Book P' + pFrom + (pTo !== pFrom ? '-P' + pTo : '') + ')</span>';
+    h += '<span style="font-size:12px;color:#64748B;">点击放大复习</span>';
     h += '</div>';
     h += '<div class="tb-thumb-grid">';
     for (var pidx = pFrom; pidx <= pTo; pidx++) {
       var purl = API_TXT + '/textbooks/page-img/' + encodeURIComponent(latest.textbook_code) + '/' + encodeURIComponent(latest.unit_number || '0') + '/' + pidx;
       var pTitle = escapeHtml(bFullName || latest.textbook_code) + ' (第 ' + pidx + ' 页)';
-      h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + pTitle + '\', this)" title="点击放大第 ' + pidx + ' 页">';
+      h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大第 ' + pidx + ' 页">';
       h += '<div class="tb-thumb-img-wrap">';
       h += '<img src="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
       h += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
@@ -4094,7 +4114,7 @@ function renderHomeworkTab(pastClasses) {
       h += '<div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="toggleCollapse(\'' + pastCollapseId + '\')">';
       h += '<div>';
       h += '<div style="font-size:13px;font-weight:700;color:#1E293B;">' + (pastHw.date || '') + ' · ' + escapeHtml(pastBName || pastHw.textbook_code || '课程作业') + (pastUnit ? ' Unit ' + escapeHtml(pastUnit) : '') + '</div>';
-      h += '<div style="font-size:11.5px;color:#64748B;margin-top:2px;">执教: ' + (pastHw.teacher_name || '-') + (pastHw.fb_homework ? ' · 作业: ' + escapeHtml(pastHw.fb_homework.substring(0, 30)) + '...' : '') + '</div>';
+      h += '<div style="font-size:12px;color:#64748B;margin-top:2px;">执教: ' + (pastHw.teacher_name || '-') + (pastHw.fb_homework ? ' · 作业: ' + escapeHtml(pastHw.fb_homework.substring(0, 30)) + '...' : '') + '</div>';
       h += '</div>';
       h += '<button class="sp-toggle-btn" type="button"><span id="' + pastCollapseId + '-txt">展开切片 ▼</span></button>';
       h += '</div>';
@@ -4130,19 +4150,19 @@ function renderHomeworkTab(pastClasses) {
         var pCount = pCached ? ('共 ' + pCached.length + ' 页 · 可保存/打印') : '⏳ 正在加载切片...';
         h += '<div id="' + pastWbId + '-section" data-wb-section="' + pAsyncKey + '" style="margin-bottom:8px;">';
         h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">';
-        h += '<span style="font-size:11.5px;font-weight:700;color:#6B21A8;">📖 练习册切页 (' + escapeHtml(pWbName) + (pastUnit ? ' · ' + escapeHtml(pastUnit) : '') + ')</span>';
-        h += '<span id="' + pastWbId + '-count" data-wb-count="' + pAsyncKey + '" style="font-size:10.5px;color:#7E22CE;font-weight:600;">' + pCount + '</span>';
+        h += '<span style="font-size:12px;font-weight:700;color:#6B21A8;">📖 练习册切页 (' + escapeHtml(pWbName) + (pastUnit ? ' · ' + escapeHtml(pastUnit) : '') + ')</span>';
+        h += '<span id="' + pastWbId + '-count" data-wb-count="' + pAsyncKey + '" style="font-size:12px;color:#7E22CE;font-weight:600;">' + pCount + '</span>';
         h += '</div>';
         h += '<div id="' + pastWbId + '" data-wb-async="' + pAsyncKey + '" data-display-unit="' + escapeAttr(pastUnit ? ' · ' + pastUnit : '') + '" class="tb-thumb-grid">';
         if (pCached && pCached.length > 0) {
           h += renderWbPageThumbsHtml(pWbCode, pWbUnit, pCached, pWbName, pastUnit ? ' · ' + pastUnit : '');
         } else {
-          h += '<div style="font-size:11px;color:#94A3B8;padding:6px 0;">⏳ 正在加载练习题...</div>';
+          h += '<div style="font-size:12px;color:#64748B;padding:6px 0;">⏳ 正在加载练习题...</div>';
           setTimeout(function() { fetchUnitPagesForContainer(pastWbId, pWbCode, pWbUnit, pWbName, pastUnit ? ' · ' + pastUnit : ''); }, 0);
         }
         h += '</div></div>';
       } else if (pWbCode && pWbFrom && pWbTo && pWbFrom <= pWbTo) {
-        h += '<div style="margin-bottom:8px;"><span style="font-size:11.5px;font-weight:700;color:#6B21A8;">📖 练习册切页 (' + escapeHtml(getBookName(pWbCode) || pWbCode) + (pastUnit ? ' · Unit ' + escapeHtml(pastUnit) : '') + ' P' + pWbFrom + (pWbTo !== pWbFrom ? '-P' + pWbTo : '') + ')</span>';
+        h += '<div style="margin-bottom:8px;"><span style="font-size:12px;font-weight:700;color:#6B21A8;">📖 练习册切页 (' + escapeHtml(getBookName(pWbCode) || pWbCode) + (pastUnit ? ' · Unit ' + escapeHtml(pastUnit) : '') + ' P' + pWbFrom + (pWbTo !== pWbFrom ? '-P' + pWbTo : '') + ')</span>';
         h += '<div class="tb-thumb-grid">';
         for (var pwp = pWbFrom; pwp <= pWbTo; pwp++) {
           var pwUrl = API_TXT + '/textbooks/page-img/' + encodeURIComponent(pWbCode) + '/' + encodeURIComponent(pWbUnit) + '/' + pwp;
@@ -4159,12 +4179,12 @@ function renderHomeworkTab(pastClasses) {
       if (pastHw.textbook_code && pastHw.page_from && pastHw.page_to) {
         var ppFrom = parseInt(pastHw.page_from, 10);
         var ppTo = parseInt(pastHw.page_to, 10);
-        h += '<div><span style="font-size:11.5px;font-weight:700;color:#1E293B;">📘 教材课本切页 (P' + ppFrom + '-P' + ppTo + ')</span>';
+        h += '<div><span style="font-size:12px;font-weight:700;color:#1E293B;">📘 教材课本切页 (P' + ppFrom + '-P' + ppTo + ')</span>';
         h += '<div class="tb-thumb-grid">';
         for (var ppidx = ppFrom; ppidx <= ppTo; ppidx++) {
           var ppurl = API_TXT + '/textbooks/page-img/' + encodeURIComponent(pastHw.textbook_code) + '/' + encodeURIComponent(pastHw.unit_number || '0') + '/' + ppidx;
           var ppTitle = escapeHtml(pastBName || pastHw.textbook_code) + ' (第 ' + ppidx + ' 页)';
-          h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + ppurl + '\', \'' + ppTitle + '\', this)" title="点击放大第 ' + ppidx + ' 页">';
+          h += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + ppurl + '\', \'' + escapeAttr(ppTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大第 ' + ppidx + ' 页">';
           h += '<div class="tb-thumb-img-wrap"><img src="' + ppurl + '" alt="P' + ppidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'"><div class="tb-thumb-overlay"><span>🔍 放大</span></div></div>';
           h += '<div class="tb-thumb-tag">P' + ppidx + '</div>';
           h += '</div>';
@@ -4192,8 +4212,13 @@ function spStarValue(val) {
 }
 
 function spEsc(s) {
-  if (!s) return '';
-  return String(s).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>');
+  // P0 XSS 修复：原实现三处自替换为空操作，委托含引号转义的 window.__escHtml
+  return window.__escHtml(s == null ? '' : s);
+}
+function safeHttpUrl(u) {
+  // href 属性位除转义外还须验协议，只放行 http/https，挡 javascript: 等
+  var s = String(u == null ? '' : u).trim();
+  return /^https?:\/\//i.test(s) ? s : '';
 }
 
 // ===== 教材名称与双语翻译字典库 =====
@@ -4257,7 +4282,7 @@ function renderWbPageThumbsHtml(wbCode, wbUnit, pages, wbName, displayUnit) {
     var pNum = pg.page_num;
     var url = pg.url || (API_TXT + '/textbooks/page-img/' + encodeURIComponent(wbCode) + '/' + encodeURIComponent(wbUnit || '0') + '/' + pNum);
     var pTitle = escapeHtml(wbName || wbCode) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + pNum + ' 页练习)';
-    html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + pTitle + '\', this)" title="点击放大查看第 ' + pNum + ' 页练习题">';
+    html += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + url + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + pNum + ' 页练习题">';
     html += '<div class="tb-thumb-img-wrap">';
     html += '<img src="' + url + '" alt="WB P' + pNum + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
     html += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
@@ -4397,7 +4422,7 @@ function spFormatVocabPills(vocabStr) {
     h += '<span style="display:inline-flex;align-items:center;background:#EEF2FF;color:#4338CA;font-size:12px;padding:3.5px 10px;border-radius:100px;border:1px solid #E0E7FF;gap:5px;box-shadow:0 1px 2px rgba(0,0,0,0.03);">';
     h += '<strong style="font-weight:700;">' + spEsc(cleanWord) + '</strong>';
     if (trans) {
-      h += '<span style="color:#6366F1;font-size:11px;background:#E0E7FF;padding:0.5px 5px;border-radius:999px;">' + spEsc(trans) + '</span>';
+      h += '<span style="color:#6366F1;font-size:12px;background:#E0E7FF;padding:0.5px 5px;border-radius:999px;">' + spEsc(trans) + '</span>';
     }
     h += '</span>';
   });
@@ -4430,7 +4455,7 @@ function spFormatPatternPills(patternStr) {
     h += '<span style="display:inline-flex;align-items:center;background:#F0FDF4;color:#15803D;font-size:12px;padding:3.5px 10px;border-radius:100px;border:1px solid #BBF7D0;gap:5px;box-shadow:0 1px 2px rgba(0,0,0,0.03);">';
     h += '<strong style="font-weight:600;">' + spEsc(en) + '</strong>';
     if (zh) {
-      h += '<span style="color:#16A34A;font-size:11px;background:#DCFCE7;padding:0.5px 6px;border-radius:999px;">' + spEsc(zh) + '</span>';
+      h += '<span style="color:#166534;font-size:12px;background:#DCFCE7;padding:0.5px 6px;border-radius:999px;">' + spEsc(zh) + '</span>';
     }
     h += '</span>';
   });
@@ -4583,10 +4608,10 @@ function renderStudyProfile(student, allClasses) {
     rubricHtml += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">';
     rubricHtml += '<div style="display:flex;align-items:center;gap:8px;">';
     rubricHtml += '<span style="font-size:14px;font-weight:800;color:' + lvl.color + ';">' + lvl.title + '</span>';
-    rubricHtml += '<span style="font-size:11px;color:var(--sb-muted);background:' + lvl.bg + ';padding:2px 8px;border-radius:6px;">' + lvl.age + ' · 对标 ' + lvl.yle + '</span>';
+    rubricHtml += '<span style="font-size:12px;color:var(--sb-muted);background:' + lvl.bg + ';padding:2px 8px;border-radius:6px;">' + lvl.age + ' · 对标 ' + lvl.yle + '</span>';
     rubricHtml += '</div>';
     if (isCurrent) {
-      rubricHtml += '<span style="font-size:11px;font-weight:700;color:#fff;background:linear-gradient(135deg,#F5A623,#E26B31);padding:2px 10px;border-radius:12px;">👑 学员当前级别</span>';
+      rubricHtml += '<span style="font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,#F5A623,#E26B31);padding:2px 10px;border-radius:12px;">👑 学员当前级别</span>';
     }
     rubricHtml += '</div>';
     rubricHtml += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:12px;color:#334155;line-height:1.5;margin-bottom:8px;">';
@@ -4595,7 +4620,7 @@ function renderStudyProfile(student, allClasses) {
     rubricHtml += '<div><span style="font-weight:700;color:var(--sb-dark);">📖 阅读拼读: </span>' + lvl.reading + '</div>';
     rubricHtml += '<div><span style="font-weight:700;color:var(--sb-dark);">📚 核心词汇: </span>' + lvl.vocab + '</div>';
     rubricHtml += '</div>';
-    rubricHtml += '<div style="padding-top:8px;border-top:1px dashed #F1F5F9;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;">';
+    rubricHtml += '<div style="padding-top:8px;border-top:1px dashed #F1F5F9;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;">';
     rubricHtml += '<div style="color:#059669;"><span style="font-weight:700;">🎯 进阶达标: </span>' + lvl.standards + '</div>';
     rubricHtml += '<div style="color:#475569;"><span style="font-weight:700;">📖 推荐教材: </span>' + lvl.textbook + '</div>';
     rubricHtml += '</div>';
@@ -4686,10 +4711,10 @@ function renderStudyProfile(student, allClasses) {
       histHtml += '<span class="sp-card-date" style="font-size:15px;">' + (c.date || '') + ' ' + formatTime(c.start_time) + '</span>';
       if (c.is_trial) histHtml += '<span class="trial-badge">体验</span>';
       var statusLabels = { completed: '✅ 已完课', absent: '❌ 缺勤', cancelled: '🚫 已取消', scheduled: '📅 已排课' };
-      histHtml += '<span style="font-size:12px;color:var(--sb-muted);margin-left:4px;">' + (statusLabels[c.status] || c.status) + '</span>';
+      histHtml += '<span style="font-size:12px;color:var(--sb-muted);margin-left:4px;">' + spEsc(statusLabels[c.status] || c.status) + '</span>';
       histHtml += '</div>';
       histHtml += '<div style="font-size:12px;color:var(--sb-muted);margin-top:4px;">';
-      histHtml += '执教老师: <b style="color:var(--sb-dark);">' + (c.teacher_name || '-') + '</b>';
+      histHtml += '执教老师: <b style="color:var(--sb-dark);">' + spEsc(c.teacher_name || '-') + '</b>';
       var bookDisplay = getBookName(c.textbook_code);
       var unitNum = c.unit_number || c.fb_unit;
       var lessonNum = c.fb_lesson;
@@ -4791,7 +4816,7 @@ function renderStudyProfile(student, allClasses) {
             var pErrs = JSON.parse(c.fb_pronunciation_errors);
             if (pErrs.length) {
               histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label">🗣️ 发音纠正</div><div class="sp-feedback-text">';
-              pErrs.forEach(function(e) { histHtml += '<div style="color:#555;">✗ ' + spEsc(e.wrong) + ' → <span style="color:#16A34A;font-weight:600;">✓ ' + spEsc(e.right) + '</span></div>'; });
+              pErrs.forEach(function(e) { histHtml += '<div style="color:#555;">✗ ' + spEsc(e.wrong) + ' → <span style="color:#166534;font-weight:600;">✓ ' + spEsc(e.right) + '</span></div>'; });
               histHtml += '</div></div>';
             }
           } catch(ex) {}
@@ -4803,7 +4828,7 @@ function renderStudyProfile(student, allClasses) {
             var gErrs = JSON.parse(c.fb_grammar_errors);
             if (gErrs.length) {
               histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label">📝 语法纠正</div><div class="sp-feedback-text">';
-              gErrs.forEach(function(e) { histHtml += '<div style="color:#555;">✗ ' + spEsc(e.wrong) + ' → <span style="color:#16A34A;font-weight:600;">✓ ' + spEsc(e.right) + '</span></div>'; });
+              gErrs.forEach(function(e) { histHtml += '<div style="color:#555;">✗ ' + spEsc(e.wrong) + ' → <span style="color:#166534;font-weight:600;">✓ ' + spEsc(e.right) + '</span></div>'; });
               histHtml += '</div></div>';
             }
           } catch(ex) {}
@@ -4820,9 +4845,9 @@ function renderStudyProfile(student, allClasses) {
           // 💌 老师反馈与寄语
           if (c.fb_teacher_message) {
             histHtml += '<div style="margin-bottom:10px;">';
-            histHtml += '<div style="font-size:11.5px;font-weight:700;color:#374151;display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">';
+            histHtml += '<div style="font-size:12px;font-weight:700;color:#374151;display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">';
             histHtml += '<span style="display:flex;align-items:center;gap:4px;"><span>💌</span> <span>Teacher\'s Feedback 老师反馈与寄语</span></span>';
-            histHtml += '<span style="font-size:11px;color:#6B7280;font-weight:normal;">执教: ' + spEsc(c.teacher_name || '-') + '</span>';
+            histHtml += '<span style="font-size:12px;color:#6B7280;font-weight:normal;">执教: ' + spEsc(c.teacher_name || '-') + '</span>';
             histHtml += '</div>';
             histHtml += '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-left:3.5px solid #8B5CF6;border-radius:8px;padding:10px 12px;font-size:13px;color:#1E293B;line-height:1.65;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_teacher_message) + '</div>';
             histHtml += '</div>';
@@ -4832,22 +4857,22 @@ function renderStudyProfile(student, allClasses) {
           if (c.fb_homework) {
             histHtml += '<div style="margin-bottom:8px;">';
             histHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">';
-            histHtml += '<span style="font-size:11.5px;font-weight:700;color:#374151;display:flex;align-items:center;gap:4px;"><span>📝</span> <span>Homework 课后作业</span></span>';
+            histHtml += '<span style="font-size:12px;font-weight:700;color:#374151;display:flex;align-items:center;gap:4px;"><span>📝</span> <span>Homework 课后作业</span></span>';
             if (hasMaterials) {
-              histHtml += '<span style="font-size:11px;color:#4F46E5;font-weight:600;cursor:pointer;" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')">👉 查看配套练习册 (' + wbPageCount + '页)</span>';
+              histHtml += '<span style="font-size:12px;color:#4F46E5;font-weight:600;cursor:pointer;" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')">👉 查看配套练习册 (' + wbPageCount + '页)</span>';
             }
             histHtml += '</div>';
-            histHtml += '<div style="background:#FFFDF7;border:1px solid #FEF3C7;border-left:3.5px solid #F59E0B;padding:9px 12px;border-radius:8px;font-size:12.5px;color:#92400E;line-height:1.6;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_homework) + '</div>';
+            histHtml += '<div style="background:#FFFDF7;border:1px solid #FEF3C7;border-left:3.5px solid #F59E0B;padding:9px 12px;border-radius:8px;font-size:13px;color:#92400E;line-height:1.6;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_homework) + '</div>';
             histHtml += '</div>';
           }
 
           // 🎯 下节课预告 (Next Lesson Preview)
           if (c.fb_next_preview) {
             histHtml += '<div>';
-            histHtml += '<div style="font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;">';
+            histHtml += '<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;display:flex;align-items:center;gap:4px;">';
             histHtml += '<span>🎯</span> <span>Next Lesson Preview 下节预告</span>';
             histHtml += '</div>';
-            histHtml += '<div style="background:#F0FDF4;border:1px solid #DCFCE7;border-left:3.5px solid #16A34A;padding:8px 12px;border-radius:8px;font-size:12px;color:#166534;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_next_preview) + '</div>';
+            histHtml += '<div style="background:#F0FDF4;border:1px solid #DCFCE7;border-left:3.5px solid #166534;padding:8px 12px;border-radius:8px;font-size:12px;color:#166534;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_next_preview) + '</div>';
             histHtml += '</div>';
           }
 
@@ -4859,19 +4884,19 @@ function renderStudyProfile(student, allClasses) {
           histHtml += '<div onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#EEF2FF 0%,#F5F3FF 100%);border:1px dashed #A5B4FC;padding:9px 12px;border-radius:8px;margin:8px 0 10px;transition:all 0.2s ease;">';
           histHtml += '<div style="display:flex;align-items:center;gap:7px;">';
           histHtml += '<span style="font-size:16px;">📖</span>';
-          histHtml += '<div><div style="font-size:12px;font-weight:700;color:#3730A3;">配套教材与练习册切片已就绪 (共 ' + totalMaterialPages + ' 页)</div><div style="font-size:10.5px;color:#6366F1;">已单独划分至专属资料区，点击立即查看切片原图 ➔</div></div>';
+          histHtml += '<div><div style="font-size:12px;font-weight:700;color:#3730A3;">配套教材与练习册切片已就绪 (共 ' + totalMaterialPages + ' 页)</div><div style="font-size:12px;color:#6366F1;">已单独划分至专属资料区，点击立即查看切片原图 ➔</div></div>';
           histHtml += '</div>';
-          histHtml += '<span style="font-size:11px;font-weight:700;color:#4F46E5;background:#fff;padding:3px 8px;border-radius:6px;box-shadow:0 1px 3px rgba(79,70,229,0.12);flex-shrink:0;">去查看</span>';
+          histHtml += '<span style="font-size:12px;font-weight:700;color:#4F46E5;background:#fff;padding:3px 8px;border-radius:6px;box-shadow:0 1px 3px rgba(79,70,229,0.12);flex-shrink:0;">去查看</span>';
           histHtml += '</div>';
         }
 
         // 📹 录播回放
         if (c.fb_recording_r2_key || c.fb_recording_status === 'ready') {
-          histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label" style="display:flex;align-items:center;justify-content:space-between;"><span>📹 录播回放 (私有高清)</span><span style="font-size:10px;color:#15803D;font-weight:600;">✅ 已归档</span></div><div class="sp-feedback-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0;"><button type="button" onclick="openVideoLightbox(\'' + API_BASE + '/classes/video/' + c.id + '\', \'Lesson ' + (c.date || '') + ' 录播回放\')" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;padding:7px 16px;border-radius:8px;font-size:12px;font-weight:700;border:none;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.25);">▶️ 播放录播视频</button><a href="' + API_BASE + '/classes/video/' + c.id + '" target="_blank" download="lesson_' + c.id + '.mp4" style="display:inline-flex;align-items:center;gap:4px;color:#64748B;font-size:12px;text-decoration:none;padding:6px 10px;border-radius:6px;background:#F1F5F9;">⬇️ 下载保存</a></div></div>';
+          histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label" style="display:flex;align-items:center;justify-content:space-between;"><span>📹 录播回放 (私有高清)</span><span style="font-size:12px;color:#15803D;font-weight:600;">✅ 已归档</span></div><div class="sp-feedback-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0;"><button type="button" onclick="openVideoLightbox(\'' + API_BASE + '/classes/video/' + c.id + '\', \'Lesson ' + (c.date || '') + ' 录播回放\')" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;padding:7px 16px;border-radius:8px;font-size:12px;font-weight:700;border:none;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.25);">▶️ 播放录播视频</button><a href="' + API_BASE + '/classes/video/' + c.id + '" target="_blank" download="lesson_' + c.id + '.mp4" style="display:inline-flex;align-items:center;gap:4px;color:#64748B;font-size:12px;text-decoration:none;padding:6px 10px;border-radius:6px;background:#F1F5F9;">⬇️ 下载保存</a></div></div>';
         } else if (c.fb_recording) {
           var rec = parseRecordingInfo(c.fb_recording);
           if (rec && rec.url) {
-            histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label">📹 录播回放</div><div class="sp-feedback-text"><a href="' + spEsc(rec.url) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#4B9FE0,#2E7AC4);color:#fff;padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;box-shadow:0 2px 6px rgba(75,159,224,0.25);">▶️ 观看录播回放</a></div></div>';
+            histHtml += '<div class="sp-feedback-group"><div class="sp-feedback-label">📹 录播回放</div><div class="sp-feedback-text"><a href="' + spEsc(safeHttpUrl(rec.url)) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#1D6FB8,#185A96);color:#fff;padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;box-shadow:0 2px 6px rgba(75,159,224,0.25);">▶️ 观看录播回放</a></div></div>';
           }
         }
 
@@ -4890,7 +4915,7 @@ function renderStudyProfile(student, allClasses) {
           
           histHtml += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:6px;border-bottom:1px dashed #E2E8F0;">';
           histHtml += '<span style="font-size:12px;font-weight:700;color:#1E293B;">📖 课程配套教材与练习册切页</span>';
-          histHtml += '<button type="button" onclick="switchCardSubtab(\'' + c.id + '\', \'summary\')" style="border:none;background:none;color:#4B9FE0;font-size:11.5px;cursor:pointer;font-weight:600;">❮ 返回课后总结</button>';
+          histHtml += '<button type="button" onclick="switchCardSubtab(\'' + c.id + '\', \'summary\')" style="border:none;background:none;color:#4B9FE0;font-size:12px;cursor:pointer;font-weight:600;">❮ 返回课后总结</button>';
           histHtml += '</div>';
 
           // 1. 课本切片 (Student Book)
@@ -4898,13 +4923,13 @@ function renderStudyProfile(student, allClasses) {
             histHtml += '<div style="margin-bottom:12px;background:#F8FAFC;padding:10px 12px;border-radius:10px;border:1px solid #E2E8F0;">';
             histHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
             histHtml += '<span style="font-size:12px;font-weight:700;color:#1E293B;">📘 课堂教材：' + escapeHtml(bFullName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + tbPFrom + '-' + tbPTo + ' 页)</span>';
-            histHtml += '<span style="font-size:11px;color:#64748B;">共 ' + tbPageCount + ' 页 · 点击放大</span>';
+            histHtml += '<span style="font-size:12px;color:#64748B;">共 ' + tbPageCount + ' 页 · 点击放大</span>';
             histHtml += '</div>';
             histHtml += '<div class="tb-thumb-grid">';
             for (var pidx = tbPFrom; pidx <= tbPTo; pidx++) {
               var purl = API_TXT2 + '/textbooks/page-img/' + encodeURIComponent(c.textbook_code) + '/' + encodeURIComponent(c.unit_number || '0') + '/' + pidx;
               var pTitle = escapeHtml(bFullName || c.textbook_code) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + pidx + ' 页)';
-              histHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + pTitle + '\', this)" title="点击放大查看第 ' + pidx + ' 页">';
+              histHtml += '<div class="tb-thumb-card" onclick="openTbLightbox(\'' + purl + '\', \'' + escapeAttr(pTitle).replace(/'/g, "\\'") + '\', this)" title="点击放大查看第 ' + pidx + ' 页">';
               histHtml += '<div class="tb-thumb-img-wrap">';
               histHtml += '<img src="' + purl + '" alt="P' + pidx + '" class="tb-thumb-img" loading="lazy" onerror="this.closest(\'.tb-thumb-card\').style.display=\'none\'">';
               histHtml += '<div class="tb-thumb-overlay"><span>🔍 放大</span></div>';
@@ -4927,16 +4952,16 @@ function renderStudyProfile(student, allClasses) {
               histHtml += '<div id="' + cardWbId + '-section" data-wb-section="' + cAsyncKey + '" style="background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;">';
               histHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
               histHtml += '<span style="font-size:12px;font-weight:700;color:#6B21A8;">📝 练习册作业：' + escapeHtml(wbBookName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + '</span>';
-              histHtml += '<span id="' + cardWbId + '-count" data-wb-count="' + cAsyncKey + '" style="font-size:11px;color:#7E22CE;font-weight:600;">' + cCount + '</span>';
+              histHtml += '<span id="' + cardWbId + '-count" data-wb-count="' + cAsyncKey + '" style="font-size:12px;color:#7E22CE;font-weight:600;">' + cCount + '</span>';
               histHtml += '</div>';
               if (c.fb_homework) {
-                histHtml += '<div style="font-size:11.5px;color:#6B21A8;margin-bottom:8px;background:rgba(255,255,255,0.7);padding:6px 10px;border-radius:6px;"><b>任务要求：</b>' + spEsc(c.fb_homework) + '</div>';
+                histHtml += '<div style="font-size:12px;color:#6B21A8;margin-bottom:8px;background:rgba(255,255,255,0.7);padding:6px 10px;border-radius:6px;"><b>任务要求：</b>' + spEsc(c.fb_homework) + '</div>';
               }
               histHtml += '<div id="' + cardWbId + '" data-wb-async="' + cAsyncKey + '" data-display-unit="' + escapeAttr(displayUnit) + '" class="tb-thumb-grid">';
               if (cachedCardPages && cachedCardPages.length > 0) {
                 histHtml += renderWbPageThumbsHtml(wbCodeCard, wbUnitCard, cachedCardPages, wbBookName, displayUnit);
               } else {
-                histHtml += '<div style="font-size:11px;color:#94A3B8;padding:6px 0;">⏳ 正在加载练习题...</div>';
+                histHtml += '<div style="font-size:12px;color:#64748B;padding:6px 0;">⏳ 正在加载练习题...</div>';
                 setTimeout(function() { fetchUnitPagesForContainer(cardWbId, wbCodeCard, wbUnitCard, wbBookName, displayUnit); }, 0);
               }
               histHtml += '</div></div>';
@@ -4944,10 +4969,10 @@ function renderStudyProfile(student, allClasses) {
               histHtml += '<div style="background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;">';
               histHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
               histHtml += '<span style="font-size:12px;font-weight:700;color:#6B21A8;">📝 练习册作业：' + escapeHtml(wbBookName) + (displayUnit ? ' · ' + escapeHtml(displayUnit) : '') + ' (第 ' + wbFrom + (wbTo !== wbFrom ? '-' + wbTo : '') + ' 页)</span>';
-              histHtml += '<span style="font-size:11px;color:#7E22CE;font-weight:600;">共 ' + wbPageCount + ' 页 · 可保存/打印</span>';
+              histHtml += '<span style="font-size:12px;color:#7E22CE;font-weight:600;">共 ' + wbPageCount + ' 页 · 可保存/打印</span>';
               histHtml += '</div>';
               if (c.fb_homework) {
-                histHtml += '<div style="font-size:11.5px;color:#6B21A8;margin-bottom:8px;background:rgba(255,255,255,0.7);padding:6px 10px;border-radius:6px;"><b>任务要求：</b>' + spEsc(c.fb_homework) + '</div>';
+                histHtml += '<div style="font-size:12px;color:#6B21A8;margin-bottom:8px;background:rgba(255,255,255,0.7);padding:6px 10px;border-radius:6px;"><b>任务要求：</b>' + spEsc(c.fb_homework) + '</div>';
               }
               histHtml += '<div class="tb-thumb-grid">';
               for (var wp = wbFrom; wp <= wbTo; wp++) {
@@ -5035,10 +5060,10 @@ function renderStudyProfile(student, allClasses) {
       rpHtml += '<span style="font-size:15px;">' + typeInfo.icon + '</span>';
       rpHtml += '<span style="font-size:13px;font-weight:700;color:' + typeInfo.color + ';">' + typeInfo.label + '</span>';
       if (r.badge_name) {
-        rpHtml += '<span style="font-size:11px;padding:1px 8px;background:rgba(245,166,35,0.2);color:#D97706;border-radius:10px;font-weight:700;">' + spEsc(r.badge_name) + '</span>';
+        rpHtml += '<span style="font-size:12px;padding:1px 8px;background:rgba(245,166,35,0.2);color:#92400E;border-radius:10px;font-weight:700;">' + spEsc(r.badge_name) + '</span>';
       }
       if (isUnviewedPr) {
-        rpHtml += '<span style="font-size:10px;padding:1px 6px;background:linear-gradient(135deg,#EF4444,#F97316);color:#fff;border-radius:10px;font-weight:800;margin-left:6px;box-shadow:0 1px 3px rgba(239,68,68,0.3);">NEW</span>';
+        rpHtml += '<span style="font-size:12px;padding:1px 6px;background:linear-gradient(135deg,#EF4444,#F97316);color:#fff;border-radius:10px;font-weight:800;margin-left:6px;box-shadow:0 1px 3px rgba(239,68,68,0.3);">NEW</span>';
       }
       rpHtml += '</div>';
       rpHtml += '<div style="font-size:12px;color:var(--sb-muted);margin-top:2px;">评定机制: <b style="color:var(--sb-dark);">教学大数据与智能教研客观诊断</b> · 授课外教: <b style="color:var(--sb-dark);">' + spEsc(r.teacher_name || '-') + '</b> · 评估日期: ' + ((r.created_at || '').substring(0, 10)) + '</div>';
@@ -5106,7 +5131,7 @@ function renderStudyProfile(student, allClasses) {
         rpHtml += '<div style="margin-bottom:14px;padding:14px 16px;background:#FAF5FF;border:1px solid rgba(139,92,246,0.2);border-radius:12px;">';
         rpHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">';
         rpHtml += '<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:16px;">📊</span><span style="font-size:13px;font-weight:700;color:#6D28D9;">五维核心能力雷达评估 (Capability Radar)</span></div>';
-        rpHtml += '<span style="font-size:11px;color:#7C3AED;font-weight:600;background:rgba(124,58,237,0.1);padding:2px 8px;border-radius:10px;">100分制</span>';
+        rpHtml += '<span style="font-size:12px;color:#7C3AED;font-weight:600;background:rgba(124,58,237,0.1);padding:2px 8px;border-radius:10px;">100分制</span>';
         rpHtml += '</div>';
 
         rpHtml += '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;">';
@@ -5119,7 +5144,7 @@ function renderStudyProfile(student, allClasses) {
           rpHtml += '<div style="background:#fff;padding:8px 10px;border-radius:8px;border:1px solid #EDE9FE;">';
           rpHtml += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">';
           rpHtml += '<span style="color:#4B5563;font-weight:600;">' + d.icon + ' ' + d.label + '</span>';
-          rpHtml += '<b style="color:' + d.color + ';font-size:13px;">' + d.val + '<span style="font-size:10px;font-weight:normal;color:#9CA3AF;">分</span></b>';
+          rpHtml += '<b style="color:' + d.color + ';font-size:13px;">' + d.val + '<span style="font-size:12px;font-weight:normal;color:#9CA3AF;">分</span></b>';
           rpHtml += '</div>';
           rpHtml += '<div style="height:5px;background:#F3F4F6;border-radius:3px;overflow:hidden;">';
           rpHtml += '<div style="height:100%;width:' + Math.min(100, Math.max(0, d.val)) + '%;background:' + d.color + ';border-radius:3px;"></div>';
@@ -5162,13 +5187,13 @@ function renderStudyProfile(student, allClasses) {
         stratList.forEach(function(st) {
           rpHtml += '<div style="background:#fff;padding:12px;border-radius:10px;border:1px solid #DCFCE7;box-shadow:0 1px 3px rgba(0,0,0,0.03);">';
           if (st.goal) {
-            rpHtml += '<div style="font-weight:700;color:#15803D;font-size:12.5px;margin-bottom:4px;">🎯 阶段目标: ' + spEsc(st.goal) + '</div>';
+            rpHtml += '<div style="font-weight:700;color:#15803D;font-size:13px;margin-bottom:4px;">🎯 阶段目标: ' + spEsc(st.goal) + '</div>';
           }
           if (st.rationale) {
-            rpHtml += '<div style="font-size:11.5px;color:#4B5563;line-height:1.5;margin-bottom:6px;"><b>教研依据:</b> ' + spEsc(st.rationale) + '</div>';
+            rpHtml += '<div style="font-size:12px;color:#4B5563;line-height:1.5;margin-bottom:6px;"><b>教研依据:</b> ' + spEsc(st.rationale) + '</div>';
           }
           if (st.action_plan) {
-            rpHtml += '<div style="font-size:11.5px;color:#166534;background:#F0FDF4;padding:6px 8px;border-radius:6px;line-height:1.4;"><b>落地动作:</b> ' + spEsc(st.action_plan) + '</div>';
+            rpHtml += '<div style="font-size:12px;color:#166534;background:#F0FDF4;padding:6px 8px;border-radius:6px;line-height:1.4;"><b>落地动作:</b> ' + spEsc(st.action_plan) + '</div>';
           }
           rpHtml += '</div>';
         });
@@ -5289,7 +5314,7 @@ function renderStudyProfile(student, allClasses) {
         rpHtml += '<div class="sp-feedback-group" style="margin-top:10px;">';
         rpHtml += '<div class="sp-feedback-label" style="display:flex;align-items:center;justify-content:space-between;">';
         rpHtml += '<span>📹 课堂实录回放</span>';
-        if (trialRecR2Key) rpHtml += '<span style="font-size:11px;color:#15803D;font-weight:600;">✅ 高清云录播</span>';
+        if (trialRecR2Key) rpHtml += '<span style="font-size:12px;color:#15803D;font-weight:600;">✅ 高清云录播</span>';
         rpHtml += '</div>';
         rpHtml += '<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">';
         if (trialRecR2Key) {
@@ -5573,12 +5598,12 @@ function renderAssessments(list) {
 
 function viewProgressReport(reportId) {
   var w = window.open('', '_blank', 'width=800,height=900');
-  w.document.write('<html><head><meta charset="UTF-8"><title>阶段成长评估报告</title><style>' + getReportPrintCSS() + '</style></head><body><div style="text-align:center;padding:60px;color:#94a3b8;">加载中...</div></body></html>');
+  w.document.write('<html><head><meta charset="UTF-8"><title>阶段成长评估报告</title><style>' + getReportPrintCSS() + '</style></head><body><div style="text-align:center;padding:60px;color:#64748B;">加载中...</div></body></html>');
   w.document.close();
 
   apiGet('/progress-reports/' + reportId).then(function(resp) {
     var r = resp.data || resp;
-    if (!r || !r.id) { w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#94a3b8;">暂无报告</div>'; return; }
+    if (!r || !r.id) { w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#64748B;">暂无报告</div>'; return; }
     w.document.body.innerHTML = buildProgressReportHTML(r);
   }).catch(function() {
     w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#c00;">加载失败</div>';
@@ -5619,7 +5644,7 @@ function buildProgressReportHTML(r) {
   h += '<div class="info-item"><div class="info-label">评估日期 / Date</div><div class="info-value">' + ((r.created_at || '').substring(0,10)) + '</div></div>';
   h += '<div class="info-item"><div class="info-label">当前阶段 / Level</div><div class="info-value">' + escapeHtml(r.to_level || r.from_level || '英语进阶') + '</div></div>';
   if (r.badge_name) {
-    h += '<div class="info-item"><div class="info-label">荣誉成就 / Milestone Badge</div><div class="info-value" style="color:#D97706;font-weight:700;">' + escapeHtml(r.badge_name) + '</div></div>';
+    h += '<div class="info-item"><div class="info-label">荣誉成就 / Milestone Badge</div><div class="info-value" style="color:#92400E;font-weight:700;">' + escapeHtml(r.badge_name) + '</div></div>';
   }
   if (r.total_lessons_completed) {
     h += '<div class="info-item"><div class="info-label">完成课时 / Lessons Done</div><div class="info-value">' + r.total_lessons_completed + ' 课时</div></div>';
@@ -5658,9 +5683,9 @@ function buildProgressReportHTML(r) {
     h += '<div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:10px;margin-top:10px;">';
     pDims.forEach(function(d) {
       h += '<div style="background:#fff;border:1px solid #DDD6FE;border-radius:8px;padding:10px;text-align:center;">';
-      h += '<div style="font-size:11px;color:#6B7280;margin-bottom:4px;">' + d.icon + ' ' + d.label + '</div>';
-      h += '<div style="font-size:18px;font-weight:700;color:' + d.color + ';">' + d.val + '<span style="font-size:11px;font-weight:normal;color:#9CA3AF;">分</span></div>';
-      h += '<div style="font-size:9.5px;color:#9CA3AF;margin-top:2px;">' + d.en + '</div>';
+      h += '<div style="font-size:12px;color:#6B7280;margin-bottom:4px;">' + d.icon + ' ' + d.label + '</div>';
+      h += '<div style="font-size:18px;font-weight:700;color:' + d.color + ';">' + d.val + '<span style="font-size:12px;font-weight:normal;color:#9CA3AF;">分</span></div>';
+      h += '<div style="font-size:12px;color:#9CA3AF;margin-top:2px;">' + d.en + '</div>';
       h += '</div>';
     });
     h += '</div></div></div>';
@@ -5684,14 +5709,14 @@ function buildProgressReportHTML(r) {
     } catch(e) {}
   }
   if (Array.isArray(pStratList) && pStratList.length > 0) {
-    h += '<div class="overall-section" style="margin-top:14px;background:#F0FDF4;border:1px solid #BBF7D0;border-left:4px solid #16A34A;border-radius:10px;padding:14px 18px;">';
+    h += '<div class="overall-section" style="margin-top:14px;background:#F0FDF4;border:1px solid #BBF7D0;border-left:4px solid #166534;border-radius:10px;padding:14px 18px;">';
     h += '<div class="overall-title" style="color:#166534;font-size:14px;display:flex;align-items:center;gap:6px;"><span>🎯</span> 下阶段定制教学战略 Next Phase Strategy</div>';
     h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">';
     pStratList.forEach(function(st) {
       h += '<div style="background:#fff;border:1px solid #DCFCE7;border-radius:8px;padding:10px;">';
       if (st.goal) h += '<div style="font-weight:700;color:#15803D;font-size:12px;margin-bottom:4px;">🎯 阶段目标: ' + escapeHtml(st.goal) + '</div>';
-      if (st.rationale) h += '<div style="font-size:11px;color:#4B5563;line-height:1.4;margin-bottom:4px;"><b>教研依据:</b> ' + escapeHtml(st.rationale) + '</div>';
-      if (st.action_plan) h += '<div style="font-size:11px;color:#166534;background:#F0FDF4;padding:4px 6px;border-radius:4px;line-height:1.3;"><b>落地动作:</b> ' + escapeHtml(st.action_plan) + '</div>';
+      if (st.rationale) h += '<div style="font-size:12px;color:#4B5563;line-height:1.4;margin-bottom:4px;"><b>教研依据:</b> ' + escapeHtml(st.rationale) + '</div>';
+      if (st.action_plan) h += '<div style="font-size:12px;color:#166534;background:#F0FDF4;padding:4px 6px;border-radius:4px;line-height:1.3;"><b>落地动作:</b> ' + escapeHtml(st.action_plan) + '</div>';
       h += '</div>';
     });
     h += '</div></div>';
@@ -5754,12 +5779,12 @@ function buildProgressReportHTML(r) {
 
 function viewAssessmentReport(assessmentId) {
   var w = window.open('', '_blank', 'width=800,height=900');
-  w.document.write('<html><head><meta charset="UTF-8"><title>评估报告</title><style>' + getReportPrintCSS() + '</style></head><body><div style="text-align:center;padding:60px;color:#94a3b8;">加载中...</div></body></html>');
+  w.document.write('<html><head><meta charset="UTF-8"><title>评估报告</title><style>' + getReportPrintCSS() + '</style></head><body><div style="text-align:center;padding:60px;color:#64748B;">加载中...</div></body></html>');
   w.document.close();
   
   apiGet('/assessments/' + assessmentId).then(function(resp) {
     var a = resp.data || resp;
-    if (!a || !a.id) { w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#94a3b8;">暂无报告</div>'; return; }
+    if (!a || !a.id) { w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#64748B;">暂无报告</div>'; return; }
     w.document.body.innerHTML = buildReportHTML(a);
   }).catch(function() {
     w.document.body.innerHTML = '<div style="text-align:center;padding:60px;color:#c00;">加载失败</div>';
@@ -5886,7 +5911,7 @@ function getReportPrintCSS() {
   // Info section
   css += '.info-section{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px;padding:24px 48px;background:#F7FAFC;border-bottom:1px solid #E8EDF2;}';
   css += '.info-item{display:flex;flex-direction:column;gap:2px;}';
-  css += '.info-label{font-size:11px;color:#6B7F8F;font-weight:500;letter-spacing:0.5px;}';
+  css += '.info-label{font-size:12px;color:#6B7F8F;font-weight:500;letter-spacing:0.5px;}';
   css += '.info-value{font-size:15px;color:#1C244B;font-weight:600;}';
   // Dimensions
   css += '.dimensions{padding:28px 48px;}';
@@ -5921,12 +5946,12 @@ function getReportPrintCSS() {
   // Footer
   css += '.report-footer{text-align:center;padding:24px 48px;border-top:1px solid #E8EDF2;margin-top:8px;}';
   css += '.footer-brand{font-size:13px;font-weight:600;color:#1C244B;}';
-  css += '.footer-slogan{font-size:11px;color:#6B7F8F;margin-top:2px;letter-spacing:1px;}';
+  css += '.footer-slogan{font-size:12px;color:#6B7F8F;margin-top:2px;letter-spacing:1px;}';
   css += '.footer-website{font-size:12px;color:#4B9FE0;margin-top:6px;font-weight:500;}';
-  css += '.footer-date{font-size:11px;color:#b0b8c4;margin-top:8px;}';
+  css += '.footer-date{font-size:12px;color:#b0b8c4;margin-top:8px;}';
   // Print button
   css += '.print-btn-area{text-align:center;padding:0 48px 32px;}';
-  css += '.print-btn{background:linear-gradient(135deg,#4B9FE0,#2E7AC4);color:#fff;border:none;padding:12px 36px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(75,159,224,0.35);}';
+  css += '.print-btn{background:linear-gradient(135deg,#1D6FB8,#185A96);color:#fff;border:none;padding:12px 36px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(75,159,224,0.35);}';
   css += '.print-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(75,159,224,0.45);}';
   // Print rules
   css += '@media print{';
@@ -5961,7 +5986,7 @@ function spShareCard(btn) {
   if (!modal || !preview) return;
 
   modal.classList.add('show');
-  preview.innerHTML = '<div style="padding:40px;color:#94a3b8;font-size:13px;">🎨 正在为您生成专属成长海报...</div>';
+  preview.innerHTML = '<div style="padding:40px;color:#64748B;font-size:13px;">🎨 正在为您生成专属成长海报...</div>';
 
   // 创建海报容器（恢复高级温暖质感渐变背景）
   var posterNode = document.createElement('div');
@@ -5981,15 +6006,15 @@ function spShareCard(btn) {
   var topHtml = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:2px solid rgba(245,166,35,0.25);">';
   topHtml += '<div style="display:flex;align-items:center;gap:10px;">';
   topHtml += '<img src="' + SUNNYBRIDGE_LOGO_B64 + '" style="height:40px;width:auto;object-fit:contain;display:block;background:transparent;filter:none;box-shadow:none;border:none;" alt="SunnyBridge">';
-  topHtml += '<div><div style="font-size:13px;font-weight:800;color:#1C244B;">阳光桥在线少儿英语</div><div style="font-size:10px;color:#64748B;">少儿英语进阶成长档案</div></div>';
+  topHtml += '<div><div style="font-size:13px;font-weight:800;color:#1C244B;">阳光桥在线少儿英语</div><div style="font-size:12px;color:#64748B;">少儿英语进阶成长档案</div></div>';
   topHtml += '</div>';
-  topHtml += '<div style="font-size:11px;padding:4px 10px;background:rgba(245,166,35,0.12);color:#D97706;border-radius:100px;font-weight:700;">' + spEsc(sGrade) + '</div>';
+  topHtml += '<div style="font-size:12px;padding:4px 10px;background:rgba(245,166,35,0.12);color:#92400E;border-radius:100px;font-weight:700;">' + spEsc(sGrade) + '</div>';
   topHtml += '</div>';
 
   // 学员与日期摘要
   var subInfo = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;background:rgba(255,255,255,0.9);padding:8px 12px;border-radius:10px;border:1px solid #E2E8F0;">';
-  subInfo += '<div><span style="font-size:11px;color:#64748B;">学员姓名: </span><b style="font-size:13px;color:#0F172A;">' + spEsc(sName) + '</b></div>';
-  subInfo += '<div style="font-size:11px;color:#94A3B8;">' + new Date().toLocaleDateString('zh-CN') + '</div>';
+  subInfo += '<div><span style="font-size:12px;color:#64748B;">学员姓名: </span><b style="font-size:13px;color:#0F172A;">' + spEsc(sName) + '</b></div>';
+  subInfo += '<div style="font-size:12px;color:#64748B;">' + new Date().toLocaleDateString('zh-CN') + '</div>';
   subInfo += '</div>';
 
   // 提取卡片的核心内容（克隆并净化）
@@ -6015,8 +6040,8 @@ function spShareCard(btn) {
 
   // 底部寄语
   var footerHtml = '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed #CBD5E1;display:flex;align-items:center;justify-content:space-between;">';
-  footerHtml += '<div><div style="font-size:12px;font-weight:700;color:#1E293B;">🌈 每一堂课，都在悄悄蜕变！</div><div style="font-size:10px;color:#64748B;margin-top:3px;">用微笑连接世界，用英语开启未来 ☀</div></div>';
-  footerHtml += '<div style="text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="font-size:11px;color:#4B9FE0;font-weight:700;letter-spacing:0.5px;">SunnyBridge</div><div style="font-size:9px;color:#94A3B8;margin-top:2px;">www.sunnybridge.qzz.io</div></div>';
+  footerHtml += '<div><div style="font-size:12px;font-weight:700;color:#1E293B;">🌈 每一堂课，都在悄悄蜕变！</div><div style="font-size:12px;color:#64748B;margin-top:3px;">用微笑连接世界，用英语开启未来 ☀</div></div>';
+  footerHtml += '<div style="text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="font-size:12px;color:#4B9FE0;font-weight:700;letter-spacing:0.5px;">SunnyBridge</div><div style="font-size:12px;color:#64748B;margin-top:2px;">www.sunnybridge.qzz.io</div></div>';
   footerHtml += '</div>';
 
   posterNode.innerHTML = topHtml + subInfo + clone.outerHTML + footerHtml;

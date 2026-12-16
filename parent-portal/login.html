@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SunnyBridge 家长端</title>
   <link rel="icon" type="image/webp" href="sunblogo.webp">
   <link rel="apple-touch-icon" href="sunblogo.png">
@@ -29,7 +29,7 @@
       --sb-orange: #E26B31;
       --sb-orange-light: #F0825C;
       --sb-text: #0b3a53;
-      --sb-muted: #6b7f8f;
+      --sb-muted: #52687A;
       --sb-dark: #1C244B;
       --sb-deep: #0F1535;
       --sb-light-blue: #C7EAF0;
@@ -169,7 +169,7 @@
       outline: none;
     }
     .form-input::placeholder {
-      color: #a0b0bc;
+      color: #64748B;
     }
     .form-input:focus {
       border-color: var(--sb-blue);
@@ -196,7 +196,7 @@
       transform: scale(0.97);
     }
     .btn-portal--primary {
-      background: linear-gradient(135deg, var(--sb-accent), var(--sb-orange));
+      background: linear-gradient(135deg, #B45309, #C2410C); /* P0对比度:白字压深渐变≥5:1 */
       color: #fff;
       box-shadow: 0 4px 20px rgba(226,107,49,0.25);
     }
@@ -233,7 +233,7 @@
       color: var(--sb-muted);
     }
     .mode-btn--active {
-      background: linear-gradient(135deg, var(--sb-accent), var(--sb-orange));
+      background: linear-gradient(135deg, #B45309, #C2410C); /* P0对比度:白字压深渐变≥5:1 */
       color: #fff;
       box-shadow: 0 3px 12px rgba(226,107,49,0.2);
     }
@@ -353,7 +353,7 @@
     /* ===== Hint Text ===== */
     .hint-text {
       font-size: 12px;
-      color: #a0b0bc;
+      color: #64748B;
       margin-top: 8px;
     }
 
@@ -368,7 +368,7 @@
       font-family: var(--font-en);
       font-size: 12px;
       font-weight: 500;
-      color: #a0b0bc;
+      color: #64748B;
       letter-spacing: 1px;
     }
     .footer-text .sb {
@@ -414,6 +414,18 @@
       .mode-toggle { flex-direction: column; gap: 4px; }
       .mode-btn { width: 100%; }
     }
+
+    /* P0 可读性/触控/焦点（2026-12-16 专家审核） */
+    body { font-size: 14px; }
+    input, textarea, select { font-size: 16px !important; }
+    button { min-height: 44px; }
+    :focus-visible { outline: 3px solid rgba(29,111,184,.65); outline-offset: 2px; }
+    .sp-tab { min-height: 44px; display: inline-flex; align-items: center; font-family: inherit; }
+    .sp-tab.active { background: var(--sb-blue-text); border-color: var(--sb-blue-text); font-weight: 700; }
+    .sp-feedback-text { font-size: 14px !important; line-height: 1.7; }
+    #notify-bell-btn { min-width: 44px; min-height: 44px; }
+    .status-badge, .compact-badge, .report-tab-badge, .trial-badge { font-size: 12px !important; }
+    .mode-btn { min-height: 44px; }
   </style>
 <script>
 /* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
@@ -506,7 +518,7 @@ return {ok:false};});})();
       <input type="password" id="password-input" class="form-input" placeholder="请输入绑定码" onkeydown="if(event.key==='Enter')checkPassword()">
     </div>
     <div id="password-error" class="password-error">绑定码无效或已使用，请联系老师重新生成</div>
-    <button onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
+    <button id="bind-login-btn" onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
     <p class="hint-text" style="text-align:center;margin-top:14px;">首次进入后，可在首页「账号密码登录」设置用户名和密码，以后换浏览器直接登录。</p>
   </div>
 
@@ -631,7 +643,19 @@ function switchLoginTab(tab) {
     document.getElementById('tab-bind').classList.toggle('mode-btn--active', isBind);
     document.getElementById('tab-account').classList.toggle('mode-btn--active', !isBind);
 }
+function fetchWithTimeout(url, opts, ms) {
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function() { controller.abort(); }, ms || 8000);
+    opts = opts || {}; opts.signal = controller.signal;
+    return fetch(url, opts).then(function(res) {
+        return res.json().catch(function() { return {}; }).then(function(json) {
+            clearTimeout(timeoutId); return { res: res, json: json };
+        });
+    }, function(e) { clearTimeout(timeoutId); throw e; });
+}
+var __loginInFlight = false;
 async function loginWithPassword() {
+    if (__loginInFlight) return;
     var username = document.getElementById('account-username').value.trim();
     var password = document.getElementById('account-password').value;
     var err = document.getElementById('account-error');
@@ -641,15 +665,15 @@ async function loginWithPassword() {
         err.style.display = 'block';
         return;
     }
+    __loginInFlight = true;
     var btn = document.getElementById('account-login-btn');
     btn.disabled = true; btn.textContent = '登录中…';
     try {
-        var res = await fetch(API_BASE + '/auth/login', { method:'POST', credentials:'include',
+        var r = await fetchWithTimeout(API_BASE + '/auth/login', { method:'POST', credentials:'include',
             headers: {'Content-Type':'application/json'},
             body: JSON.stringify({username: username, password: password, portal: 'parent'}) });
-        var json = await res.json();
-        var d = json.data || json;
-        if (!res.ok || !d.token) throw new Error((json.error && json.error.message) || '用户名或密码不正确');
+        var json = r.json, d = json.data || json;
+        if (!r.res.ok || !d.token) throw new Error((json.error && json.error.message) || '用户名或密码不正确');
         localStorage.setItem('crm_token', d.token);
         var ids = ((d.account || {}).student_ids || []).map(String);
         var cur = localStorage.getItem('sb_student_id');
@@ -657,30 +681,50 @@ async function loginWithPassword() {
         if (sid) localStorage.setItem('sb_student_id', String(sid));
         window.location.href = './index.html' + (sid ? '?student_id=' + sid : '');
     } catch (e) {
-        err.textContent = e.message || '用户名或密码不正确';
+        err.textContent = (e && e.name === 'AbortError') ? '网络超时，请检查网络后重试' : (e.message || '用户名或密码不正确');
         err.style.display = 'block';
+        __loginInFlight = false;
         btn.disabled = false; btn.textContent = '登录';
     }
 }
+var __bindInFlight = false;
 async function checkPassword() {
+    if (__bindInFlight) return; // 防双击/连按 Enter 烧一次性绑定码
     var code = document.getElementById('password-input').value.trim();
+    var err = document.getElementById('password-error');
+    err.style.display = 'none';
+    if (!code) {
+        err.textContent = '请先输入绑定码';
+        err.style.display = 'block';
+        document.getElementById('password-input').focus();
+        return;
+    }
+    __bindInFlight = true;
+    var btn = document.getElementById('bind-login-btn');
+    btn.disabled = true; btn.textContent = '进入中…';
     try {
-        var res = await fetch(API_BASE + '/auth/bind', { method:'POST', credentials:'include',
+        var r = await fetchWithTimeout(API_BASE + '/auth/bind', { method:'POST', credentials:'include',
             headers: window.__authHeaders({'Content-Type':'application/json'}), body: JSON.stringify({code: code}) });
-        var json = await res.json();
-        var token = (json.data || json).token;
-        if (!res.ok || !token) throw new Error('bind failed');
-        localStorage.setItem('crm_token', token);
-        var sid = (json.data || json).student_id;
+        var json = r.json, d = json.data || json;
+        if (!r.res.ok || !d.token) {
+            var be = new Error((json.error && json.error.message) || '绑定码无效或已使用，请联系老师重新生成');
+            be.isBindInvalid = true; throw be;
+        }
+        localStorage.setItem('crm_token', d.token);
+        var sid = d.student_id;
         if (!sid) {
-          var meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
-          var me = (await meRes.json()).data || {};
-          sid = (me.student_ids || [])[0];
+          var meR = await fetchWithTimeout(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+d.token} });
+          sid = (((meR.json || {}).data || {}).student_ids || [])[0];
         }
         if (sid) localStorage.setItem('sb_student_id', String(sid));
         window.location.href = './index.html' + (sid ? '?student_id=' + sid : '');
     } catch (e) {
-        document.getElementById('password-error').style.display = 'block';
+        err.textContent = e.isBindInvalid ? e.message
+            : ((e && e.name === 'AbortError') ? '网络超时，绑定码未被使用，请检查网络后重试'
+               : '网络连接失败，绑定码未被使用，请检查网络后重试');
+        err.style.display = 'block';
+        __bindInFlight = false;
+        btn.disabled = false; btn.textContent = '进入';
     }
 }
 (function(){
@@ -690,6 +734,10 @@ async function checkPassword() {
     if(notice){sessionStorage.removeItem('sb_bind_notice');
       var err=document.getElementById('password-error');
       if(err){err.textContent=notice.replace(/^⚠️\s*/,'');err.style.display='block';}}}catch(e){}
+  if (new URLSearchParams(location.search).get('expired')) {
+    var e2 = document.getElementById('password-error');
+    if (e2) { e2.textContent = '登录已失效，请用账号密码或绑定码重新登录'; e2.style.display = 'block'; }
+  }
   if (window.__crmToken && window.__crmToken()) window.location.href = './index.html';
 })();
 </script>
