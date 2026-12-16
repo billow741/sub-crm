@@ -29,7 +29,10 @@
       --sb-orange: #E26B31;
       --sb-orange-light: #F0825C;
       --sb-text: #0b3a53;
-      --sb-muted: #52687A;
+      --sb-border: #E2E8F0;
+ --sb-surface: #F8FAFC;
+ --sb-surface-2: #F1F5F9;
+ --sb-muted: #52687A;
       --sb-dark: #1C244B;
       --sb-deep: #0F1535;
       --sb-light-blue: #C7EAF0;
@@ -178,7 +181,7 @@
       outline: none;
     }
     .form-input::placeholder {
-      color: #64748B;
+      color: var(--sb-muted);
     }
     .form-input:focus {
       border-color: var(--sb-blue);
@@ -348,7 +351,7 @@
     /* ===== Hint Text ===== */
     .hint-text {
       font-size: 12px;
-      color: #64748B;
+      color: var(--sb-muted);
       margin-top: 8px;
     }
 
@@ -363,7 +366,7 @@
       font-family: var(--font-en);
       font-size: 12px;
       font-weight: 500;
-      color: #64748B;
+      color: var(--sb-muted);
       letter-spacing: 1px;
     }
     .footer-text .sb {
@@ -458,15 +461,15 @@ window.__bindOverlay=function(state,msg){
       document.body.appendChild(ov);}
     var isLogin=/login\.html$/.test(location.pathname);
     var btn='display:block;width:100%;margin-top:10px;padding:12px;border:none;border-radius:100px;background:#4B9FE0;color:#fff;font-size:14px;font-weight:700;cursor:pointer;';
-    var btn2='display:block;width:100%;margin-top:10px;padding:12px;border:1.5px solid #CBD5E1;border-radius:100px;background:#fff;color:#475569;font-size:14px;font-weight:700;cursor:pointer;';
+    var btn2='display:block;width:100%;margin-top:10px;padding:12px;border:1.5px solid var(--sb-border);border-radius:100px;background:#fff;color:var(--sb-muted);font-size:14px;font-weight:700;cursor:pointer;';
     if(state==='loading'){
       ov.innerHTML='<div style="text-align:center;max-width:320px;"><div style="font-size:34px;margin-bottom:12px;">🔗</div>'
-        +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">正在绑定…</div>'
-        +'<div style="font-size:13px;color:#64748B;line-height:1.6;">正在为这台设备开通登录，请稍候，不要关闭页面。</div></div>';
+        +'<div style="font-size:16px;font-weight:800;color:var(--sb-dark);margin-bottom:6px;">正在绑定…</div>'
+        +'<div style="font-size:13px;color:var(--sb-muted);line-height:1.6;">正在为这台设备开通登录，请稍候，不要关闭页面。</div></div>';
     }else{
       ov.innerHTML='<div style="text-align:center;max-width:340px;width:100%;"><div style="font-size:34px;margin-bottom:12px;">⚠️</div>'
-        +'<div style="font-size:16px;font-weight:800;color:#1E293B;margin-bottom:6px;">绑定未完成</div>'
-        +'<div style="font-size:13px;color:#64748B;line-height:1.6;">'+msg+'</div>'
+        +'<div style="font-size:16px;font-weight:800;color:var(--sb-dark);margin-bottom:6px;">绑定未完成</div>'
+        +'<div style="font-size:13px;color:var(--sb-muted);line-height:1.6;">'+msg+'</div>'
         +'<button type="button" id="sb-bind-retry" style="'+btn+'">重试</button>'
         +(isLogin
           ? '<button type="button" id="sb-bind-manual" style="'+btn2+'">手动输入绑定码</button>'
@@ -530,7 +533,7 @@ return {ok:false};});})();
 
   <div id="login-bind-panel">
     <div class="form-group">
-      <label class="sr-only" for="password-input">绑定码</label><input type="password" id="password-input" aria-describedby="password-error" aria-label="绑定码" class="form-input" placeholder="请输入绑定码" onkeydown="if(event.key==='Enter')checkPassword()">
+      <label class="sr-only" for="password-input">绑定码</label><input type="text" id="password-input" aria-describedby="password-error" aria-label="绑定码" class="form-input" placeholder="请输入绑定码" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" onkeydown="if(event.key==='Enter')checkPassword()">
     </div>
     <div id="password-error" class="password-error" role="alert" aria-live="polite">绑定码无效或已使用，请联系老师重新生成</div>
     <button id="bind-login-btn" onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
@@ -550,104 +553,7 @@ return {ok:false};});})();
   </div>
 </div>
 
-<!-- ===== Main Content (Search) ===== -->
-<div id="main-content" class="portal-card" style="display: none;">
-  <div class="logo-section">
-    <div class="logo-circle" style="background:transparent;box-shadow:none;">
-      <img src="sunblogo.webp" alt="SunnyBridge" style="width:100%;height:100%;object-fit:contain;">
-    </div>
-    <h1 class="logo-title">SunnyBridge 家长端</h1>
-    <p class="logo-subtitle">查看孩子的学习进度与上课记录</p>
-  </div>
-
-  <!-- Mode Toggle -->
-  <div class="mode-toggle">
-    <button id="btn-name" onclick="switchMode('name')" class="mode-btn mode-btn--active">学生姓名</button>
-    <button id="btn-phone" onclick="switchMode('phone')" class="mode-btn">手机号</button>
-  </div>
-
-  <!-- Search Form -->
-  <form onsubmit="handleSearch(event)">
-    <div class="form-group">
-      <label class="sr-only" for="search-input">学生姓名或英文名</label><input id="search-input" aria-label="学生姓名或英文名" type="text" class="form-input" placeholder="请输入学生姓名或英文名" autocomplete="off">
-      <p id="search-hint" class="hint-text">输入孩子姓名或英文名进行查询</p>
-    </div>
-
-    <div id="error" class="error-msg">
-      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-      </svg>
-      <span id="error-text"></span>
-    </div>
-
-    <button type="submit" id="search-btn" class="btn-portal btn-portal--primary">查询</button>
-  </form>
-
-  <!-- Loading -->
-  <div id="loading" class="loading-section">
-    <div class="spinner"></div>
-    <p style="color: var(--sb-muted); font-size: 14px;">查询中...</p>
-  </div>
-
-  <!-- Results -->
-  <div id="results" class="results-section">
-    <p class="results-label">找到以下学生：</p>
-    <div id="student-list" class="student-list"></div>
-  </div>
-
-  <div class="portal-footer">
-    <p class="footer-text"><span class="sb">SunnyBridge</span> English · 家长端</p>
-  </div>
-</div>
-
-<script>
-    var API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';
-        var currentMode = 'name';
-
-    
-function switchMode(mode) {
-      currentMode = mode;
-      var btnName = document.getElementById('btn-name');
-      var btnPhone = document.getElementById('btn-phone');
-      var input = document.getElementById('search-input');
-      var hint = document.getElementById('search-hint');
-
-      if (mode === 'name') {
-        btnName.classList.add('mode-btn--active');
-        btnPhone.classList.remove('mode-btn--active');
-        input.placeholder = '请输入学生姓名';
-        hint.textContent = '输入孩子姓名进行查询';
-      } else {
-        btnPhone.classList.add('mode-btn--active');
-        btnName.classList.remove('mode-btn--active');
-        input.placeholder = '请输入手机号';
-        hint.textContent = '输入登记的手机号进行查询';
-      }
-      input.value = '';
-      hideError();
-      hideResults();
-    }
-
-    function showError(msg) {
-      document.getElementById('error-text').textContent = msg;
-      document.getElementById('error').style.display = 'flex';
-    }
-
-    function hideError() {
-      document.getElementById('error').style.display = 'none';
-    }
-
-    function hideResults() {
-      document.getElementById('results').style.display = 'none';
-    }
-
-    async function apiGet(endpoint) {
-      var res = await fetch(API_BASE + endpoint, { headers: { ...window.__authHeaders() } });
-      return res.json();
-    }
-
-  </script>
-</div>
+<script>var API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';</script>
 
 <!-- A方案：绑定码换 token；账号密码登录（portal=parent 门户隔离） -->
 <script>
@@ -774,7 +680,7 @@ async function checkPassword() {
     input.style.boxSizing = 'border-box';
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.setAttribute('aria-label', '显示绑定码');
+    btn.setAttribute('aria-label', '显示密码');
     btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = EYE;
     btn.style.cssText = 'position:absolute;right:0.25rem;top:50%;transform:translateY(-50%);background:none;border:none;padding:0.375rem;cursor:pointer;color:#9ca3af;display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;';
