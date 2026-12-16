@@ -67,9 +67,9 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
             <p id="session-notice" class="hidden mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status"></p>
             <div class="mb-4">
                 <label class="block text-sm font-medium text-gray-700 mb-2" for="username-input">Username</label>
-                <input type="text" id="username-input" class="w-full px-4 py-2 mb-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Username" autocomplete="username">
+                <input type="text" id="username-input" class="w-full px-4 py-2 mb-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-error">
                 <label class="block text-sm font-medium text-gray-700 mb-2" for="password-input">Password</label>
-                <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="current-password">
+                <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="current-password" aria-describedby="password-error">
             </div>
             <button type="submit" id="login-btn" class="w-full py-2 min-h-[44px] font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-60">Log in</button>
             <p id="password-error" class="hidden mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700 text-sm text-center" role="alert"></p>
@@ -91,10 +91,6 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
             <p class="text-gray-600">Failed to load, please refresh</p>
         </div>
 
-        <!-- Footer -->
-        <div class="mt-8 text-center text-sm text-gray-600">
-            <p>SunnyBridge English · Teacher Management System</p>
-        </div>
     </div>
 
     <script>
@@ -105,6 +101,12 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
             var e = document.getElementById('password-error');
             e.textContent = msg;
             e.classList.remove('hidden');
+            ['username-input','password-input'].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (el) el.setAttribute('aria-invalid', 'true');
+            });
+            var u = document.getElementById('username-input');
+            if (u && !u.value.trim()) u.focus();
         }
         async function verifyPassword() {
             if (loginBusy) return;
@@ -113,6 +115,10 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
             const errorMsg = document.getElementById('password-error');
             const btn = document.getElementById('login-btn');
             errorMsg.classList.add('hidden');
+            ['username-input','password-input'].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (el) el.removeAttribute('aria-invalid');
+            });
             if (!username || !password) { showLoginError('Please enter both your username and password.'); return; }
             loginBusy = true;
             if (btn) { btn.disabled = true; btn.textContent = 'Logging in…'; }
@@ -204,11 +210,10 @@ window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,fun
     input.style.boxSizing = 'border-box';
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.tabIndex = -1;
     btn.setAttribute('aria-label', 'Show password');
     btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = EYE;
-    btn.style.cssText = 'position:absolute;right:0.5rem;top:50%;transform:translateY(-50%);background:none;border:none;padding:0.375rem;cursor:pointer;color:#9ca3af;display:flex;align-items:center;';
+    btn.style.cssText = 'position:absolute;right:0.5rem;top:50%;transform:translateY(-50%);background:none;border:none;padding:0.375rem;cursor:pointer;color:#6b7280;display:flex;align-items:center;';
     btn.addEventListener('click', function () {
       var show = input.type === 'password';
       input.type = show ? 'text' : 'password';

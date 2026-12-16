@@ -13,11 +13,16 @@ function setupNotifications() {
   const bellBtn = document.getElementById('notify-bell-btn');
   const badge = document.getElementById('notify-badge');
   if (!bellBtn) return;
+  bellBtn.setAttribute('aria-haspopup', 'true');
+  bellBtn.setAttribute('aria-expanded', 'false');
+  bellBtn.setAttribute('aria-controls', 'notify-dropdown');
   
   // Create Dropdown
   const dropdown = document.createElement('div');
   dropdown.id = 'notify-dropdown';
-  dropdown.style.cssText = 'position:absolute; right:16px; top:70px; width:320px; max-height:400px; background:#fff; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.15); z-index:9999; display:none; flex-direction:column; overflow:hidden; border:1px solid #e2e8f0;';
+  dropdown.setAttribute('role', 'region');
+  dropdown.setAttribute('aria-label', 'Notifications');
+  dropdown.style.cssText = 'position:absolute; right:12px; top:70px; width:min(320px,calc(100vw - 24px)); max-height:400px; background:#fff; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.15); z-index:9999; display:none; flex-direction:column; overflow:hidden; border:1px solid #e2e8f0;';
   
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; border-bottom:1px solid #e2e8f0; font-weight:700; font-size:14px; color:#1e293b; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;';
@@ -32,23 +37,49 @@ function setupNotifications() {
   document.body.appendChild(dropdown);
   
   let isOpen = false;
+  function setOpen(open) {
+    isOpen = open;
+    dropdown.style.display = isOpen ? 'flex' : 'none';
+    bellBtn.setAttribute('aria-expanded', String(isOpen));
+  }
   bellBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    isOpen = !isOpen;
-    dropdown.style.display = isOpen ? 'flex' : 'none';
+    setOpen(!isOpen);
     if (isOpen) {
-      loadNotifications();
+      loadNotifications().then(() => {
+        if (!isOpen) return;
+        const first = dropdown.querySelector('#notify-list button') || dropdown.querySelector('#notify-enable-btn');
+        if (first) first.focus();
+      });
     }
   });
-  
+
   document.addEventListener('click', (e) => {
-    if (isOpen && !dropdown.contains(e.target) && e.target !== bellBtn) {
-      isOpen = false;
-      dropdown.style.display = 'none';
+    if (isOpen && !dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+      setOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen) {
+      setOpen(false);
+      bellBtn.focus();
     }
   });
 
   const enableBtn = header.querySelector('#notify-enable-btn');
+  function refreshEnableBtn() {
+    if (!window.Notification) { enableBtn.style.display = 'none'; return; }
+    if (Notification.permission === 'granted') {
+      enableBtn.style.display = 'none';
+    } else if (Notification.permission === 'denied') {
+      // No dead-end button: explain where to re-allow instead.
+      const note = document.createElement('span');
+      note.style.cssText = 'font-size:11px; color:#475569; font-weight:400; text-align:right; max-width:170px;';
+      note.textContent = 'Push blocked — allow notifications in your browser settings';
+      enableBtn.replaceWith(note);
+    }
+  }
   enableBtn.addEventListener('click', async () => {
     try {
       const permission = await Notification.requestPermission();
@@ -77,6 +108,7 @@ function setupNotifications() {
         enableBtn.style.display = 'none';
       } else {
         if (window.toast) toast('Push notification permission was denied. You can allow it in your browser settings.','error');
+        refreshEnableBtn();
       }
     } catch (e) {
       console.error('Subscribe push error:', e);
@@ -85,9 +117,7 @@ function setupNotifications() {
   });
   
   // Initial check
-  if (window.Notification && Notification.permission === 'granted') {
-    enableBtn.style.display = 'none';
-  }
+  refreshEnableBtn();
   
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(err => {
@@ -141,6 +171,10 @@ function encHtml(str) {
 async function loadNotifications(onlyCount = false) {
   const teacherId = getTeacherId();
   if (!teacherId) return;
+  if (!onlyCount) {
+    const listEl = document.getElementById('notify-list');
+    if (listEl) listEl.innerHTML = '<div role="status" style="padding:24px 16px; text-align:center; color:#475569; font-size:12px;">Loading notifications…</div>';
+  }
   try {
     const res = await apiGet('/notifications/history?user_type=teacher&user_id=' + teacherId);
     let data = [];
@@ -178,22 +212,30 @@ async function loadNotifications(onlyCount = false) {
       const icon = n.action_type === 'cancelled' ? iconSvg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>')
         : (n.action_type === 'updated' ? iconSvg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>')
         : iconSvg('<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>'));
-      html += `<div onclick="markNotifyRead(${Number(n.id) || 0})" style="padding:12px 16px; border-bottom:1px solid #f1f5f9; background:${bg}; cursor:pointer; transition:background 0.2s;">
+      html += `<button type="button" onclick="markNotifyRead(${Number(n.id) || 0})" style="display:block; width:100%; text-align:left; font:inherit; border:none; padding:12px 16px; border-bottom:1px solid #f1f5f9; background:${bg}; cursor:pointer; transition:background 0.2s;">
         <div style="display:flex; align-items:start; gap:10px;">
           <span style="margin-top:2px; display:inline-flex;">${icon}</span>
           <div style="flex:1;">
-            <div style="font-size:13px; font-weight:600; color:#1e293b; margin-bottom:4px;">${encHtml(n.title)}</div>
+            <div style="font-size:13px; font-weight:${n.is_read ? '600' : '800'}; color:#1e293b; margin-bottom:4px;">${!n.is_read ? '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">Unread: </span>' : ''}${encHtml(n.title)}</div>
             <div style="font-size:12px; color:#475569; line-height:1.4;">${encHtml(n.body)}</div>
             <div style="font-size:11px; color:#475569; margin-top:6px;">${formatNotifyTime(n.created_at)}</div>
           </div>
-          ${!n.is_read ? '<div style="width:8px; height:8px; background:#2E7FC2; border-radius:50%; margin-top:6px;"></div>' : ''}
+          ${!n.is_read ? '<span aria-hidden="true" style="width:8px; height:8px; background:#2E7FC2; border-radius:50%; margin-top:6px; flex-shrink:0;"></span>' : ''}
         </div>
-      </div>`;
+      </button>`;
     });
     list.innerHTML = html;
     
   } catch (e) {
     console.error('Failed to load notifications:', e);
+    if (!onlyCount) {
+      const listEl = document.getElementById('notify-list');
+      if (listEl) {
+        listEl.innerHTML = '<div role="alert" style="padding:24px 16px; text-align:center; color:#475569; font-size:12px;">' +
+          '<div style="margin-bottom:10px;">Could not load notifications.</div>' +
+          '<button type="button" onclick="loadNotifications()" style="background:#1D6FB8; color:#fff; border:none; padding:6px 14px; border-radius:6px; font-size:12px; cursor:pointer;">Retry</button></div>';
+      }
+    }
   }
 }
 
