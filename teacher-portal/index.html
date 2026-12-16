@@ -875,56 +875,59 @@ window.copyText=async function(text,btn){
       <div id="fb-pages-preview" class="mt-2"></div>
     </div>
   </div>
-  <!-- Key Points (with intelligent textbook library suggestions) -->
+  <!-- Key Points: entry card in form, selection in modal picker -->
   <div class="border rounded-lg p-3 fb-card">
-    <div class="flex items-center justify-between mb-2">
+    <div class="flex items-center justify-between mb-1.5">
       <h3 class="font-semibold text-gray-800 text-sm flex items-center gap-1.5">
         <i data-lucide="book-open" class="w-4 h-4 text-purple-600"></i> Key Points
       </h3>
-      <div class="flex items-center gap-2">
-        <button type="button" id="fb-suggest-toggle-btn" onclick="toggleSuggestionsBox()" class="hidden text-xs px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 font-semibold rounded-md border border-purple-200 flex items-center gap-1.5 transition-colors shadow-2xs">
-          <span class="inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Suggest from Textbook</span>
-          <span id="fb-suggest-toggle-arrow">▼</span>
-        </button>
-      </div>
+      <span id="fb-kp-count-summary" class="text-[11px] font-semibold text-purple-700">0 selected</span>
     </div>
-
-    <!-- Smart Suggestion Pills Box (Expand as needed, collapse once selected) -->
-    <div id="fb-suggestions-box" class="hidden mb-3 p-3 bg-gradient-to-b from-purple-50/90 to-white border border-purple-200 rounded-lg shadow-xs space-y-2.5">
-      <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-purple-100">
-        <div class="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-          <i data-lucide="book" class="w-4 h-4 text-purple-600"></i> <span id="fb-suggest-unit-title">Unit Content</span> <button type="button" id="fb-suggest-retry-btn" onclick="refreshTextbookSuggestions()" class="hidden text-xs px-2 py-0.5 bg-blue-600 text-white font-semibold rounded-md">Retry</button>
+    <div id="fb-kp-chips" class="flex flex-wrap gap-1.5 mb-2.5"></div>
+    <button type="button" id="fb-suggest-toggle-btn" onclick="openKeyPointsModal()" aria-haspopup="dialog" class="hidden w-full min-h-[44px] px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold rounded-lg shadow-2xs flex items-center justify-center gap-1.5 transition-colors">
+      <i data-lucide="sparkles" class="w-4 h-4"></i> <span id="fb-suggest-toggle-label">Select Key Points</span><span id="fb-suggest-toggle-arrow" class="hidden"></span>
+    </button>
+    <p class="text-[11px] text-gray-500 mt-1.5">Opens a picker — the form stays compact. Done fills Vocabulary / Sentence Patterns / Grammar Focus.</p>
+  </div>
+  <!-- Key Points modal picker (desktop centered, mobile bottom sheet) -->
+  <div id="fb-kp-modal" class="hidden fixed inset-0 z-[60] bg-black/50 items-end sm:items-center justify-center" onclick="if(event.target===this)cancelKeyPointsModal()">
+    <div role="dialog" aria-modal="true" aria-labelledby="fb-kp-modal-title" class="bg-white w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+      <div class="shrink-0 px-4 py-3 flex items-start justify-between gap-3" style="background:linear-gradient(90deg,#5BAADE,#2E7FC2,#1D6FB8)">
+        <div class="min-w-0">
+          <h3 id="fb-kp-modal-title" class="text-white font-bold text-base leading-tight">Key Points</h3>
+          <p class="text-white/85 text-xs truncate"><span id="fb-suggest-unit-title">Unit Content</span> — tap to select, Done fills the form</p>
         </div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="selectAllCoreVocab()" class="text-xs px-2 py-0.5 bg-purple-200 hover:bg-purple-300 text-purple-800 rounded font-medium"><i data-lucide="zap" class="w-3.5 h-3.5 inline-block align-[-2px]"></i> Select Core Words</button>
-          <button type="button" onclick="clearVocabSelection()" class="text-xs px-1.5 py-0.5 text-gray-500 hover:text-gray-700">Clear</button>
+        <button type="button" id="fb-kp-close-btn" onclick="cancelKeyPointsModal()" aria-label="Close key points picker" class="shrink-0 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-gray-700 font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div id="fb-suggestions-box" class="overflow-y-auto p-3 sm:p-4 space-y-3 bg-gradient-to-b from-purple-50/90 to-white">
+        <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-purple-100">
+          <div class="text-xs font-bold text-purple-900 flex items-center gap-1.5">
+            <i data-lucide="book" class="w-4 h-4 text-purple-600"></i> Textbook suggestions <button type="button" id="fb-suggest-retry-btn" onclick="refreshTextbookSuggestions()" class="hidden text-xs px-2 py-0.5 bg-blue-600 text-white font-semibold rounded-md">Retry</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="selectAllCoreVocab()" class="text-xs px-2.5 py-1.5 min-h-[36px] bg-purple-200 hover:bg-purple-300 text-purple-800 rounded font-medium"><i data-lucide="zap" class="w-3.5 h-3.5 inline-block align-[-2px]"></i> Select Core Words</button>
+            <button type="button" onclick="clearVocabSelection()" class="text-xs px-2.5 py-1.5 min-h-[36px] border border-gray-200 rounded text-gray-600 hover:text-gray-800">Clear</button>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-gray-800 mb-1.5">Vocabulary <span class="font-normal text-gray-500">· fills Vocabulary</span></div>
+          <div id="fb-vocab-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div id="fb-patterns-box" class="hidden pt-2 border-t border-purple-100/80">
+          <div class="text-xs font-bold text-gray-800 mb-1.5">Sentence Patterns <span class="font-normal text-gray-500">· fills Sentence Patterns</span></div>
+          <div id="fb-patterns-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div id="fb-grammar-box" class="hidden pt-2 border-t border-purple-100/80">
+          <div class="text-xs font-bold text-gray-800 mb-1.5">Grammar Focus <span class="font-normal text-gray-500">· fills Grammar Focus</span></div>
+          <div id="fb-grammar-pills" class="flex flex-wrap gap-1.5"></div>
         </div>
       </div>
-      
-      <!-- Vocabulary Pills -->
-      <div>
-        <div class="text-[11px] font-medium text-gray-600 mb-1.5">Click words to select — they fill into Vocabulary below. Click Done when finished:</div>
-        <div id="fb-vocab-pills" class="flex flex-wrap gap-1.5"></div>
-      </div>
-
-      <!-- Sentence Pattern Pills -->
-      <div id="fb-patterns-box" class="hidden pt-1.5 border-t border-purple-100/80">
-        <div class="text-[11px] font-medium text-gray-600 mb-1.5">Click to select key sentence patterns:</div>
-        <div id="fb-patterns-pills" class="flex flex-wrap gap-1.5"></div>
-      </div>
-
-      <!-- Grammar Pills -->
-      <div id="fb-grammar-box" class="hidden pt-1.5 border-t border-purple-100/80">
-        <div class="text-[11px] font-medium text-gray-600 mb-1.5">Click to select grammar focus:</div>
-        <div id="fb-grammar-pills" class="flex flex-wrap gap-1.5"></div>
-      </div>
-
-      <!-- Bottom Done Button -->
-      <div class="pt-2 border-t border-purple-100 flex items-center justify-between">
-        <span class="text-[11px] text-gray-500" id="fb-suggest-selected-count">0 words selected</span>
-        <button type="button" onclick="finishVocabSelection()" class="text-xs px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded shadow-xs flex items-center gap-1">
-          <span>✓ Done</span>
-        </button>
+      <div class="shrink-0 px-4 py-3 border-t border-gray-100 flex items-center justify-between gap-3 bg-white">
+        <span class="text-xs text-gray-600" id="fb-suggest-selected-count">0 selected</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="fb-kp-cancel-btn" onclick="cancelKeyPointsModal()" class="min-h-[44px] px-4 py-2 text-sm font-semibold border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancel</button>
+          <button type="button" id="fb-kp-done-btn" onclick="finishVocabSelection()" class="min-h-[44px] px-5 py-2 text-sm font-bold rounded-lg shadow-2xs text-amber-950" style="background:#F5A623">✓ Done</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2143,41 +2146,110 @@ var selectedGrammarSet = new Set();
 var isSuggestBoxOpen = false;
 var currentUnitContent = null;
 
-function toggleSuggestionsBox() {
-  var box = document.getElementById('fb-suggestions-box');
-  if (!box) return;
-  if (box.classList.contains('hidden')) {
-    box.classList.remove('hidden');
-    isSuggestBoxOpen = true;
-  } else {
-    box.classList.add('hidden');
-    isSuggestBoxOpen = false;
-  }
-  updateSuggestBtnLabel();
+var __kpSnapshot = null;
+var __kpLastFocus = null;
+
+function kpCountsText() {
+  var v = selectedVocabSet.size, p = selectedPatternsSet.size, g = selectedGrammarSet.size;
+  var total = v + p + g;
+  if (!total) return '0 selected';
+  var parts = [];
+  if (v) parts.push(v + (v === 1 ? ' word' : ' words'));
+  if (p) parts.push(p + (p === 1 ? ' pattern' : ' patterns'));
+  if (g) parts.push(g + ' grammar');
+  return total + ' selected · ' + parts.join(' · ');
 }
 
-function finishVocabSelection() {
+function openKeyPointsModal() {
+  var modal = document.getElementById('fb-kp-modal');
+  if (!modal) return;
+  __kpSnapshot = {
+    vocab: Array.from(selectedVocabSet), patterns: Array.from(selectedPatternsSet), grammar: Array.from(selectedGrammarSet),
+    vocabText: (document.getElementById('fb-vocab') || {}).value || '',
+    patternsText: (document.getElementById('fb-patterns') || {}).value || '',
+    grammarText: (document.getElementById('fb-grammar') || {}).value || ''
+  };
+  __kpLastFocus = document.activeElement;
   var box = document.getElementById('fb-suggestions-box');
-  if (box) box.classList.add('hidden');
-  isSuggestBoxOpen = false;
-  updateSuggestBtnLabel();
+  if (box) box.classList.remove('hidden');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  isSuggestBoxOpen = true;
+  refreshIcons();
+  var closeBtn = document.getElementById('fb-kp-close-btn');
+  if (closeBtn) closeBtn.focus();
 }
+
+function closeKeyPointsModal() {
+  var modal = document.getElementById('fb-kp-modal');
+  if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+  isSuggestBoxOpen = false;
+  __kpSnapshot = null;
+  updateSuggestBtnLabel();
+  var back = (__kpLastFocus && document.contains(__kpLastFocus)) ? __kpLastFocus : document.getElementById('fb-suggest-toggle-btn');
+  __kpLastFocus = null;
+  if (back && back.focus) back.focus();
+}
+
+function cancelKeyPointsModal() {
+  if (__kpSnapshot) {
+    selectedVocabSet = new Set(__kpSnapshot.vocab);
+    selectedPatternsSet = new Set(__kpSnapshot.patterns);
+    selectedGrammarSet = new Set(__kpSnapshot.grammar);
+    var v = document.getElementById('fb-vocab'); if (v) v.value = __kpSnapshot.vocabText;
+    var p = document.getElementById('fb-patterns'); if (p) p.value = __kpSnapshot.patternsText;
+    var g = document.getElementById('fb-grammar'); if (g) g.value = __kpSnapshot.grammarText;
+    if (currentUnitContent) {
+      renderVocabPills(currentUnitContent.vocab || []);
+      renderPatternsPills(currentUnitContent.patterns || []);
+      renderGrammarPills(currentUnitContent.grammar || []);
+    }
+  }
+  closeKeyPointsModal();
+}
+
+function toggleSuggestionsBox() { openKeyPointsModal(); }
+
+function finishVocabSelection() { closeKeyPointsModal(); }
+
+document.addEventListener('keydown', function(e) {
+  var modal = document.getElementById('fb-kp-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelKeyPointsModal(); return; }
+  if (e.key === 'Tab') {
+    var focusables = Array.from(modal.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter(function(el) { return el.offsetParent !== null; });
+    if (!focusables.length) return;
+    var first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+}, true);
 
 function updateSuggestBtnLabel() {
-  var btn = document.getElementById('fb-suggest-toggle-btn');
-  if (!btn) return;
-  var count = selectedVocabSet.size;
-  var arrow = isSuggestBoxOpen ? '▲' : '▼';
-  if (count > 0) {
-    btn.innerHTML = '<span class="inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ' + count + ' words selected (Click to re-select)</span> <span id="fb-suggest-toggle-arrow">' + arrow + '</span>';
-    btn.className = 'text-xs px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shadow-2xs flex items-center gap-1.5 transition-colors';
-  } else {
-    btn.innerHTML = '<span class="inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Suggest from Textbook</span> <span id="fb-suggest-toggle-arrow">' + arrow + '</span>';
-    btn.className = 'text-xs px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 font-semibold rounded-md border border-purple-200 flex items-center gap-1.5 transition-colors shadow-2xs';
-  }
-  refreshIcons();
+  var text = kpCountsText();
+  var summary = document.getElementById('fb-kp-count-summary');
+  if (summary) summary.textContent = text;
   var countEl = document.getElementById('fb-suggest-selected-count');
-  if (countEl) countEl.textContent = count + ' words selected';
+  if (countEl) countEl.textContent = text;
+  var label = document.getElementById('fb-suggest-toggle-label');
+  if (label) label.textContent = (selectedVocabSet.size + selectedPatternsSet.size + selectedGrammarSet.size) > 0 ? 'Re-select Key Points' : 'Select Key Points';
+  var chips = document.getElementById('fb-kp-chips');
+  if (chips) {
+    var items = [];
+    selectedVocabSet.forEach(function(w) { items.push({ t: w, c: 'bg-purple-100 text-purple-800' }); });
+    selectedPatternsSet.forEach(function(w) { items.push({ t: w, c: 'bg-green-100 text-green-800' }); });
+    selectedGrammarSet.forEach(function(w) { items.push({ t: w, c: 'bg-amber-100 text-amber-900' }); });
+    if (!items.length) {
+      chips.innerHTML = '<span class="text-[11px] text-gray-500 italic">No key points selected yet</span>';
+    } else {
+      var shown = items.slice(0, 4).map(function(it) {
+        return '<span class="text-[11px] font-medium px-2 py-0.5 rounded-full ' + it.c + ' max-w-full truncate">' + escapeHtml(it.t) + '</span>';
+      }).join('');
+      if (items.length > 4) shown += '<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">+' + (items.length - 4) + ' more</span>';
+      chips.innerHTML = shown;
+    }
+  }
 }
 
 function syncVocabTextarea() {
@@ -2193,6 +2265,7 @@ function syncPatternsTextarea() {
   if (!patternsInput) return;
   var patterns = Array.from(selectedPatternsSet);
   patternsInput.value = patterns.join('\n');
+  updateSuggestBtnLabel();
 }
 
 function toggleVocabPill(word, pillEl) {
@@ -2221,14 +2294,15 @@ function syncGrammarTextarea() {
   var el = document.getElementById('fb-grammar');
   if (!el) return;
   el.value = Array.from(selectedGrammarSet).join('\n');
+  updateSuggestBtnLabel();
 }
 function toggleGrammarPill(point, pillEl) {
   if (selectedGrammarSet.has(point)) {
     selectedGrammarSet.delete(point);
-    pillEl.className = 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-blue-50 flex items-center text-left';
+    pillEl.className = 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-amber-50 flex items-center text-left';
   } else {
     selectedGrammarSet.add(point);
-    pillEl.className = 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-blue-600 text-white border-blue-600 shadow-2xs flex items-center text-left';
+    pillEl.className = 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-amber-400 text-amber-950 border-amber-400 shadow-2xs flex items-center text-left';
   }
   syncGrammarTextarea();
 }
@@ -2243,10 +2317,10 @@ function renderGrammarPills(grammarList) {
     var point = typeof g === 'string' ? g : (g.point || g.grammar || g.title || '');
     if (!point) return;
     var isSelected = selectedGrammarSet.has(point);
-    var pBadge = (typeof g === 'object' && g.page) ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-200/90 text-blue-900 font-bold ml-1.5">P.' + escapeHtml(g.page) + '</span>' : '';
+    var pBadge = (typeof g === 'object' && g.page) ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900 font-bold ml-1.5">P.' + escapeHtml(g.page) + '</span>' : '';
     var clsName = isSelected
-      ? 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-blue-600 text-white border-blue-600 shadow-2xs flex items-center text-left'
-      : 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-blue-50 flex items-center text-left';
+      ? 'px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer bg-amber-400 text-amber-950 border-amber-400 shadow-2xs flex items-center text-left'
+      : 'px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer bg-white text-gray-700 border-gray-200 hover:bg-amber-50 flex items-center text-left';
     html += '<button type="button" data-grammar="' + escapeAttr(point) + '" aria-pressed="' + (!!isSelected) + '" class="js-grammar-pill ' + clsName + '"><span>' + escapeHtml(point) + '</span>' + pBadge + '</button>';
   });
   container.innerHTML = html;
@@ -2345,7 +2419,6 @@ async function refreshTextbookSuggestions(overrideUnit) {
 
   if (toggleBtn) toggleBtn.classList.remove('hidden');
   if (box) box.classList.remove('hidden');
-  isSuggestBoxOpen = true;
   if (titleEl) titleEl.textContent = 'Loading key points…';
   var retryBtn0 = document.getElementById('fb-suggest-retry-btn');
   if (retryBtn0) retryBtn0.classList.add('hidden');
@@ -2378,7 +2451,6 @@ async function refreshTextbookSuggestions(overrideUnit) {
       // 已选教材时保留入口并明示无内容，不再静默隐藏
       if (toggleBtn) toggleBtn.classList.remove('hidden');
       if (box) box.classList.remove('hidden');
-      isSuggestBoxOpen = true;
       if (titleEl) titleEl.textContent = (pFrom || pTo) ? ('No key points on pages ' + (pFrom||'') + '-' + (pTo||'') + ' in textbook library — type manually or adjust pages') : 'No key points in textbook library for this unit yet';
       renderVocabPills([]); renderPatternsPills([]); renderGrammarPills([]);
       currentUnitContent = null;
@@ -2426,9 +2498,7 @@ async function refreshTextbookSuggestions(overrideUnit) {
     renderVocabPills(data.vocab || []);
     renderPatternsPills(data.patterns || []);
     renderGrammarPills(data.grammar || []);
-    // 默认展开，老师打开反馈即可快速点选，不用先找折叠按钮
     if (box) box.classList.remove('hidden');
-    isSuggestBoxOpen = true;
     updateSuggestBtnLabel();
 
   } catch(e) {
@@ -2436,7 +2506,6 @@ async function refreshTextbookSuggestions(overrideUnit) {
     console.warn('Failed to load textbook suggestions:', e);
     if (toggleBtn) toggleBtn.classList.remove('hidden');
     if (box) box.classList.remove('hidden');
-    isSuggestBoxOpen = true;
     if (titleEl) titleEl.textContent = 'Could not load key points — please retry or type manually';
     var retryBtn = document.getElementById('fb-suggest-retry-btn');
     if (retryBtn) retryBtn.classList.remove('hidden');
@@ -3929,6 +3998,9 @@ function openFeedback(cls) {
   if (suggestBox) suggestBox.classList.add('hidden');
   var suggestBtn = document.getElementById('fb-suggest-toggle-btn');
   if (suggestBtn) suggestBtn.classList.add('hidden');
+  var kpModal = document.getElementById('fb-kp-modal');
+  if (kpModal) { kpModal.classList.add('hidden'); kpModal.classList.remove('flex'); }
+  __kpSnapshot = null;
 
   // Title: scheduled = Submit Feedback, other = Edit Feedback
   var modalTitle = cls.status !== 'scheduled' ? 'Edit Feedback' : 'Lesson Feedback';
