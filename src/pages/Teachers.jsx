@@ -10,6 +10,7 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import PasswordInput from '../components/PasswordInput';
+import AccountManager from '../components/AccountManager';
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState([]);
@@ -24,6 +25,8 @@ export default function Teachers() {
   const [passwordError, setPasswordError] = useState('');
   const [passwordVerified, setPasswordVerified] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accounts, setAccounts] = useState([]);
+  const [accountForm, setAccountForm] = useState({ username: '', password: '' });
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -35,8 +38,12 @@ export default function Teachers() {
     organization_ids: []
   });
 
+  const loadAccounts = async () => {
+    try { const r = await request('/accounts'); setAccounts(Array.isArray(r.data) ? r.data : []); } catch { setAccounts([]); }
+  };
   useEffect(() => {
     loadTeachers();
+    loadAccounts();
     if (orgs.length === 0) {
       organizationOps.getAll().then(data => setOrgs(data)).catch(() => {});
     }
@@ -90,7 +97,16 @@ export default function Teachers() {
       if (editingTeacher) {
         await teacherOps.update(editingTeacher.id, teacherData);
       } else {
-        await teacherOps.add(teacherData);
+        const created = await teacherOps.add(teacherData);
+        if (accountForm.username.trim() || accountForm.password) {
+          try {
+            await request('/accounts', { method: 'POST', body: { role: 'teacher', teacher_id: created.id, username: accountForm.username.trim(), password: accountForm.password } });
+          } catch (accErr) {
+            alert('教师档案已创建，但登录账号开通失败：' + accErr.message + '\n可在教师卡片上点「开通账号」稍后开通。');
+          }
+        }
+        setAccountForm({ username: '', password: '' });
+        loadAccounts();
       }
 
       setShowModal(false);
@@ -287,7 +303,7 @@ export default function Teachers() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {activeTeachers.map(teacher => (
-                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} />
+                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} />
                   ))}
                 </div>
                 {activeTeachers.length === 0 && (
@@ -306,7 +322,7 @@ export default function Teachers() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-75">
                     {inactiveTeachers.map(teacher => (
-                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} />
+                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} />
                     ))}
                   </div>
                 </div>
@@ -454,6 +470,26 @@ export default function Teachers() {
                 />
               </div>
 
+              {!editingTeacher && (
+                <div className="p-3 border border-gray-200 rounded-lg bg-gray-50/50 space-y-3">
+                  <p className="text-sm font-medium text-gray-700">登录账号（可选，填了才开通）</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text" value={accountForm.username}
+                      onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
+                      className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                      placeholder="用户名（3-32 位字母数字 ._-）"
+                    />
+                    <PasswordInput
+                      value={accountForm.password} autoComplete="new-password"
+                      onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
+                      className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                      placeholder="初始密码（至少10位含字母数字）"
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* 所属机构 — 多选 checkbox */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1.5">
@@ -513,7 +549,7 @@ export default function Teachers() {
   );
 }
 
-function TeacherCard({ teacher, onEdit, onDelete, orgs }) {
+function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged }) {
   const getOrgNames = () => {
     const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : [1]);
     return ids.map(id => {
@@ -623,6 +659,8 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs }) {
           </div>
         )}
       </div>
+
+      <AccountManager role="teacher" ownerId={teacher.id} ownerName={teacher.name} account={account} onChanged={onAccountChanged} />
 
       {teacher.notes && (
         <p className="mt-2 text-xs text-gray-400 bg-gray-50 p-2 rounded line-clamp-1">

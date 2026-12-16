@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Building2, Users, Phone, Mail, MapPin, Search, Edit2, Trash2, X, GraduationCap, Clock } from 'lucide-react';
-import { organizationOps } from '../store/api';
+import { organizationOps, request } from '../store/api';
+import AccountManager from '../components/AccountManager';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -17,8 +18,12 @@ export default function Organizations() {
     unit_price_cny: '', unit_price_25_cny: '', short_class_coefficient: ''
   });
   const [saving, setSaving] = useState(false);
+  const [accounts, setAccounts] = useState([]);
 
-  useEffect(() => { fetchOrgs(); }, []);
+  const loadAccounts = async () => {
+    try { const r = await request('/accounts'); setAccounts(Array.isArray(r.data) ? r.data : []); } catch { setAccounts([]); }
+  };
+  useEffect(() => { fetchOrgs(); loadAccounts(); }, []);
 
   const fetchOrgs = async () => {
     try {
@@ -45,11 +50,30 @@ export default function Organizations() {
       submitData.unit_price_25_cny = (formData.unit_price_25_cny !== '' && formData.unit_price_25_cny !== null) ? parseFloat(formData.unit_price_25_cny) : null;
       submitData.short_class_coefficient = (formData.short_class_coefficient !== '' && formData.short_class_coefficient !== null) ? parseFloat(formData.short_class_coefficient) : null;
       
+      const accountPassword = submitData.password;
+      delete submitData.password; // 密码不进机构档案，走账号端点（旧版此处静默丢弃）
+      let savedOrg;
       if (editingOrg) {
-        await organizationOps.update(editingOrg.id, submitData);
+        savedOrg = await organizationOps.update(editingOrg.id, submitData);
       } else {
-        await organizationOps.add(submitData);
+        savedOrg = await organizationOps.add(submitData);
       }
+      // 登录账号：填了登录代码+密码才开通；编辑时改代码=改用户名、填密码=重置
+      const orgId = editingOrg ? editingOrg.id : savedOrg?.id;
+      const existing = accounts.find(a => a.role === 'org' && String(a.org_id) === String(orgId));
+      try {
+        if (!existing && submitData.login_code && accountPassword) {
+          await request('/accounts', { method: 'POST', body: { role: 'org', org_id: orgId, username: submitData.login_code, password: accountPassword } });
+        } else if (existing && submitData.login_code && submitData.login_code !== existing.username) {
+          await request(`/accounts/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body: { username: submitData.login_code } });
+        }
+        if (existing && accountPassword) {
+          await request(`/accounts/${encodeURIComponent(existing.id)}/reset-password`, { method: 'POST', body: { password: accountPassword } });
+        }
+      } catch (accErr) {
+        alert('机构档案已保存，但登录账号操作失败：' + accErr.message + '\n可在机构卡片上点「开通账号/改用户名/重置密码」处理。');
+      }
+      loadAccounts();
       setShowModal(false);
       setEditingOrg(null);
       setFormData({ name: '', contact_name: '', contact_phone: '', contact_email: '', address: '', notes: '', login_code: '', password: '', unit_price_cny: '', unit_price_25_cny: '', short_class_coefficient: '' });
@@ -68,7 +92,7 @@ export default function Organizations() {
       name: org.name || '', contact_name: org.contact_name || '',
       contact_phone: org.contact_phone || '', contact_email: org.contact_email || '',
       address: org.address || '', notes: org.notes || '',
-      login_code: org.login_code || '', password: '',
+      login_code: accounts.find(a => a.role === 'org' && String(a.org_id) === String(org.id))?.username || org.login_code || '', password: '',
       unit_price_cny: org.unit_price_cny ?? '', unit_price_25_cny: org.unit_price_25_cny ?? '',
       short_class_coefficient: org.short_class_coefficient ?? ''
     });
@@ -202,6 +226,7 @@ export default function Organizations() {
                     <span className="flex items-center gap-1.5" title="课程数"><Clock className="w-3.5 h-3.5 text-gray-400" /> {org.class_count || 0}</span>
                   </div>
                 </div>
+                <AccountManager role="org" ownerId={org.id} ownerName={org.name} account={accounts.find(a => a.role === 'org' && String(a.org_id) === String(org.id)) || null} onChanged={loadAccounts} />
                 {(org.unit_price_cny || org.unit_price_25_cny) && (
                   <div className="text-xs text-gray-500 font-medium">
                     单价: <span className="text-primary-600">¥{org.unit_price_cny || '—'}</span> (50m) / <span className="text-orange-600">¥{org.unit_price_25_cny || '—'}</span> (25m)
@@ -346,13 +371,13 @@ export default function Organizations() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">登录代码 (Login Code)</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">登录用户名</label>
                       <input
                         type="text"
                         value={formData.login_code}
-                        onChange={e => setFormData({...formData, login_code: e.target.value.toLowerCase().trim()})}
+                        onChange={e => setFormData({...formData, login_code: e.target.value.trim()})}
                         className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        placeholder="小写字母/数字，如: sunny"
+                        placeholder="3-32 位字母、数字或 ._-，如: sunny"
                       />
                     </div>
                     <div>
@@ -365,7 +390,7 @@ export default function Organizations() {
                         value={formData.password}
                         onChange={e => setFormData({...formData, password: e.target.value})}
                         className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        placeholder={editingOrg ? '输入新密码覆盖旧密码' : '设置初始登录密码'}
+                        placeholder={editingOrg ? '填了即重置密码并踢下线' : '初始密码（至少10位含字母数字）'}
                       />
                     </div>
                   </div>
