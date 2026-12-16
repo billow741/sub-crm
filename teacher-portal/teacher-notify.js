@@ -21,7 +21,7 @@ function setupNotifications() {
   
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; border-bottom:1px solid #e2e8f0; font-weight:700; font-size:14px; color:#1e293b; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;';
-  header.innerHTML = '<span>通知中心</span><button id="notify-enable-btn" style="background:#8b5cf6; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">开启推送</button>';
+  header.innerHTML = '<span>Notifications</span><button id="notify-enable-btn" style="background:#7c3aed; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Enable push</button>';
   
   const list = document.createElement('div');
   list.id = 'notify-list';
@@ -73,14 +73,14 @@ function setupNotifications() {
           });
         }
         
-        alert('系统推送通知已开启，排课变动将及时通知您。\n(未来可扩展接入 Facebook Messenger 等渠道)');
+        if (window.toast) toast('Push notifications are on. Schedule changes will notify you here.','success');
         enableBtn.style.display = 'none';
       } else {
-        alert('推送通知权限被拒绝。');
+        if (window.toast) toast('Push notification permission was denied. You can allow it in your browser settings.','error');
       }
     } catch (e) {
       console.error('Subscribe push error:', e);
-      alert('开启推送失败: ' + (e.message || e));
+      if (window.toast) toast('Failed to enable push: ' + (e.message || e),'error');
     }
   });
   
@@ -106,13 +106,13 @@ function formatNotifyTime(dateStr) {
     str = str.replace(' ', 'T') + 'Z';
   }
   var date = new Date(str);
-  if (isNaN(date.getTime())) return dateStr;
+  if (isNaN(date.getTime())) return '';
 
   var now = new Date();
   var diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
   
-  if (diffSec < 60) return '刚刚';
-  if (diffSec < 3600) return Math.floor(diffSec / 60) + ' 分钟前';
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return Math.floor(diffSec / 60) + ' min ago';
   
   var isSameDay = (now.getFullYear() === date.getFullYear() &&
                    now.getMonth() === date.getMonth() &&
@@ -122,7 +122,7 @@ function formatNotifyTime(dateStr) {
   var mins = String(date.getMinutes()).padStart(2, '0');
   
   if (isSameDay) {
-    return '今天 ' + hours + ':' + mins;
+    return 'Today ' + hours + ':' + mins;
   }
   
   var year = date.getFullYear();
@@ -133,12 +133,9 @@ function formatNotifyTime(dateStr) {
 
 // Simple escape function for UI to prevent XSS
 function encHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return window.escapeHtml ? window.escapeHtml(str) : String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function loadNotifications(onlyCount = false) {
@@ -170,7 +167,7 @@ async function loadNotifications(onlyCount = false) {
     if (!list) return;
 
     if (data.length === 0) {
-      list.innerHTML = '<div style="padding:32px 16px; text-align:center; color:#94a3b8; font-size:12px;">暂无通知</div>';
+      list.innerHTML = '<div style="padding:32px 16px; text-align:center; color:#475569; font-size:12px;">No notifications yet</div>';
       return;
     }
     
@@ -178,13 +175,13 @@ async function loadNotifications(onlyCount = false) {
     data.forEach(n => {
       const bg = n.is_read ? '#fff' : '#f5f3ff';
       const icon = n.action_type === 'cancelled' ? '⚠️' : (n.action_type === 'updated' ? '⏰' : '📅');
-      html += `<div onclick="markNotifyRead(${n.id})" style="padding:12px 16px; border-bottom:1px solid #f1f5f9; background:${bg}; cursor:pointer; transition:background 0.2s;">
+      html += `<div onclick="markNotifyRead(${Number(n.id) || 0})" style="padding:12px 16px; border-bottom:1px solid #f1f5f9; background:${bg}; cursor:pointer; transition:background 0.2s;">
         <div style="display:flex; align-items:start; gap:10px;">
           <span style="font-size:18px; margin-top:2px;">${icon}</span>
           <div style="flex:1;">
             <div style="font-size:13px; font-weight:600; color:#1e293b; margin-bottom:4px;">${encHtml(n.title)}</div>
             <div style="font-size:12px; color:#475569; line-height:1.4;">${encHtml(n.body)}</div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${formatNotifyTime(n.created_at)}</div>
+            <div style="font-size:11px; color:#475569; margin-top:6px;">${formatNotifyTime(n.created_at)}</div>
           </div>
           ${!n.is_read ? '<div style="width:8px; height:8px; background:#8b5cf6; border-radius:50%; margin-top:6px;"></div>' : ''}
         </div>

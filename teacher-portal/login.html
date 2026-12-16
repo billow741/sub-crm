@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SunnyBridge Teacher Portal</title>
     <link rel="icon" type="image/webp" href="sunblogo.webp">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.sunnybridge.qzz.io http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="same-origin">
+    <script src="assets/tailwind-3.4.17.js"></script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -21,13 +23,13 @@
         }
     </style>
 <script>
-/* A方案四端小改：会话 token + XSS 转义 + 绑定码链接自动绑定 */
+/* Teacher login: account + password only. Binding codes are never redeemed here. */
 window.__crmToken=function(){return localStorage.getItem('crm_token')||'';};
 window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__crmToken();if(t)h['Authorization']='Bearer '+t;return h;};
 window.escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-(function(){var q=new URLSearchParams(location.search);var code=q.get('bind')||q.get('code');if(!code||window.__crmToken())return;
-fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code})})
-.then(function(r){return r.json();}).then(function(d){var t=(d.data||d).token;if(t){localStorage.setItem('crm_token',t);q.delete('bind');q.delete('code');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));location.reload();}}).catch(function(){});})();
+(function(){try{var q=new URLSearchParams(location.search);var dirty=false;
+  ['bind','code','token','teacher_id'].forEach(function(k){if(q.has(k)){q.delete(k);dirty=true;}});
+  if(dirty)history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));}catch(e){}})();
 </script>
 </head>
 <body class="flex items-center justify-center p-4">
@@ -38,7 +40,7 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
                 <img src="sunblogo.webp" alt="SunnyBridge" class="w-20 h-20 object-contain">
             </div>
             <h1 class="text-2xl font-bold text-gray-900">SunnyBridge Teacher Portal</h1>
-            <p class="text-gray-500 mt-2">Please login with your teacher account</p>
+            <p class="text-gray-600 mt-2">Please log in with your teacher account</p>
         </div>
 
         <!-- Loading -->
@@ -48,16 +50,18 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
         </div>
 
         <!-- Password Section -->
-        <div id="password-section" class="hidden">
+        <form id="password-section" class="hidden" novalidate>
+            <p id="session-notice" class="hidden mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status"></p>
             <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-2">账号</label>
+                <label class="block text-sm font-medium text-gray-700 mb-2" for="username-input">Username</label>
                 <input type="text" id="username-input" class="w-full px-4 py-2 mb-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Username" autocomplete="username">
-                <label class="block text-sm font-medium text-gray-700 mb-2">密码</label>
-                <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="off">
+                <label class="block text-sm font-medium text-gray-700 mb-2" for="password-input">Password</label>
+                <input type="password" id="password-input" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent" placeholder="Password" autocomplete="current-password">
             </div>
-            <button onclick="verifyPassword()" class="w-full py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">确认</button>
-            <p id="password-error" class="hidden mt-2 text-red-500 text-sm text-center">密码错误，请重试</p>
-        </div>
+            <button type="submit" id="login-btn" class="w-full py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-60">Log in</button>
+            <p id="password-error" class="hidden mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700 text-sm text-center" role="alert"></p>
+            <p class="mt-4 text-center text-xs text-gray-600">Forgot your password? Please contact SunnyBridge admin to reset it.</p>
+        </form>
 
         <!-- Teacher List -->
         <div id="teacher-list" class="space-y-3 hidden">
@@ -75,38 +79,93 @@ fetch((window.API_BASE||'https://api.sunnybridge.qzz.io/api/v1')+'/auth/bind',{m
         </div>
 
         <!-- Footer -->
-        <div class="mt-8 text-center text-sm text-gray-400">
+        <div class="mt-8 text-center text-sm text-gray-600">
             <p>SunnyBridge English · Teacher Management System</p>
         </div>
     </div>
 
     <script>
-        const API_BASE = 'https://api.sunnybridge.qzz.io/api/v1';
-        // A方案：教师账号密码服务端登录，身份以 /auth/me teacher_id 为准
+        const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+            ? 'http://localhost:8787/api/v1' : 'https://api.sunnybridge.qzz.io/api/v1';
+        var loginBusy = false;
+        function showLoginError(msg) {
+            var e = document.getElementById('password-error');
+            e.textContent = msg;
+            e.classList.remove('hidden');
+        }
         async function verifyPassword() {
+            if (loginBusy) return;
             const username = document.getElementById('username-input').value.trim();
             const password = document.getElementById('password-input').value;
             const errorMsg = document.getElementById('password-error');
+            const btn = document.getElementById('login-btn');
+            errorMsg.classList.add('hidden');
+            if (!username || !password) { showLoginError('Please enter both your username and password.'); return; }
+            loginBusy = true;
+            if (btn) { btn.disabled = true; btn.textContent = 'Logging in…'; }
             try {
-                const res = await fetch(API_BASE + '/auth/login', { method:'POST', credentials:'include',
-                    headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password}) });
-                const json = await res.json();
-                const token = (json.data || json).token;
-                if (!res.ok || !token) throw new Error('login failed');
+                let res;
+                try {
+                    res = await fetch(API_BASE + '/auth/login', { method:'POST', credentials:'include',
+                        headers:{'Content-Type':'application/json'},
+                        body: JSON.stringify({username: username, password: password, portal: 'teacher'}) });
+                } catch (netErr) {
+                    showLoginError('Network error — please check your connection and try again.');
+                    return;
+                }
+                let json = null;
+                try { json = await res.json(); } catch (e) {}
+                const data = (json && json.data) || {};
+                if (res.status === 401 || res.status === 403) {
+                    showLoginError('Incorrect username or password, or this account is not a teacher account. Please check and try again.');
+                    return;
+                }
+                if (res.status === 429) { showLoginError('Too many failed attempts. Please wait a few minutes and try again.'); return; }
+                if (!res.ok) { showLoginError('Server error (HTTP ' + res.status + '). Please try again later or contact admin.'); return; }
+                const token = data.token;
+                const account = data.account || {};
+                if (!token) { showLoginError('Login failed: empty response from server. Please try again.'); return; }
+                if (account.role && account.role !== 'teacher') {
+                    showLoginError('This account is not a teacher account. Please use the correct portal.');
+                    return;
+                }
                 localStorage.setItem('crm_token', token);
-                const meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
-                const me = (await meRes.json()).data || {};
-                if (me.teacher_id) localStorage.setItem('sb_teacher_id', String(me.teacher_id));
+                if (account.teacher_id) localStorage.setItem('sb_teacher_id', String(account.teacher_id));
+                else {
+                    try {
+                        const meRes = await fetch(API_BASE + '/auth/me', { headers:{'Authorization':'Bearer '+token} });
+                        const me = ((await meRes.json()).data) || {};
+                        if (me.role && me.role !== 'teacher') {
+                            localStorage.removeItem('crm_token');
+                            showLoginError('This account is not a teacher account. Please use the correct portal.');
+                            return;
+                        }
+                        if (me.teacher_id) localStorage.setItem('sb_teacher_id', String(me.teacher_id));
+                    } catch (e) { /* index boot will backfill via /auth/me */ }
+                }
                 window.location.href = './index.html';
-            } catch (e) {
-                errorMsg.textContent = '账号或密码错误，请重试';
-                errorMsg.classList.remove('hidden');
+            } finally {
+                loginBusy = false;
+                if (btn) { btn.disabled = false; btn.textContent = 'Log in'; }
             }
         }
-        document.getElementById('password-input').addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') verifyPassword();
+        document.getElementById('password-section').addEventListener('submit', function(e) {
+            e.preventDefault();
+            verifyPassword();
         });
-        if (window.__crmToken && window.__crmToken()) {
+        (function() {
+            var q = new URLSearchParams(location.search);
+            var notice = document.getElementById('session-notice');
+            if (q.get('expired') && notice) {
+                notice.textContent = q.get('reason') === 'role'
+                    ? 'That account is not a teacher account, so you have been signed out of this portal. Please log in with a teacher account.'
+                    : 'Your session has expired. Please log in again.';
+                notice.classList.remove('hidden');
+                localStorage.removeItem('crm_token');
+                localStorage.removeItem('sb_teacher_id');
+            }
+        })();
+        if (!new URLSearchParams(location.search).get('expired') && window.__crmToken && window.__crmToken()) {
             window.location.href = './index.html';
         } else {
             document.getElementById('loading').classList.add('hidden');
