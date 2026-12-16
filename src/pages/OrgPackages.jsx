@@ -73,6 +73,11 @@ export default function OrgPackages() {
     }
   };
 
+  // 机构名兜底：后端 org_name 缺失时按归一化 org_id（历史 '6.0'→'6'）查机构列表，仍无则显 #id，永不空白
+  const orgNameOf = (pkg) => pkg?.org_name
+    || orgs.find(o => String(o.id) === String(pkg?.org_id ?? '').replace(/\.0+$/, ''))?.name
+    || (pkg?.org_id ? `机构 #${String(pkg.org_id).replace(/\.0+$/, '')}` : '—');
+
   const totalHours = packages.reduce((s, p) => s + (p.total_hours || 0), 0);
   const usedHours = packages.reduce((s, p) => s + (p.used_hours || 0), 0);
   const remainHours = totalHours - usedHours;
@@ -170,7 +175,7 @@ export default function OrgPackages() {
             <tbody className="divide-y divide-gray-100">
               {packages.map(p => (
                 <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
-                  <td className="px-5 py-3 font-medium text-gray-900">{p.org_name}</td>
+                  <td className="px-5 py-3 font-medium text-gray-900">{orgNameOf(p)}</td>
                   <td className="px-5 py-3 text-center">{p.total_hours}</td>
                   <td className="px-5 py-3 text-center font-medium text-primary-500">{p.used_hours}</td>
                   <td className="px-5 py-3 text-center font-bold text-success-600">{p.remaining_hours}</td>
@@ -255,7 +260,7 @@ export default function OrgPackages() {
               <div className="grid grid-cols-4 gap-4 text-sm">
                 <div>
                   <p className="text-gray-500 text-xs mb-1">所属机构</p>
-                  <p className="font-medium text-gray-900">{showAllocModal.org_name}</p>
+                  <p className="font-medium text-gray-900">{orgNameOf(showAllocModal)}</p>
                 </div>
                 <div>
                   <p className="text-gray-500 text-xs mb-1">总课时 / 已用</p>
