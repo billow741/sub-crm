@@ -1937,7 +1937,7 @@ return {ok:false};});})();
 <!-- ===== Floating Header ===== -->
 <header class="sb-header">
   <div class="sb-header__left">
-    <div style="display:flex;align-items:center;margin-right:6px;"><img src="sunblogo.webp" alt="SunnyBridge" alt="SunnyBridge" style="height:36px;width:auto;object-fit:contain;display:block;background:transparent;filter:none;box-shadow:none;"></div>
+    <div style="display:flex;align-items:center;margin-right:6px;min-width:0;"><img src="sunblogo-wide.webp" alt="SunnyBridge" style="width:min(205px,30vw);height:auto;object-fit:contain;display:block;background:transparent;filter:none;box-shadow:none;"></div>
   </div>
   <div class="acct-icon-wrap" id="acct-device-wrap" style="display:none;">
     <button type="button" class="acct-icon-btn" id="acct-icon-device" aria-label="在新设备登录" aria-haspopup="dialog" title="在新设备登录：生成绑定码，在新设备登录页输入（7 天有效，只能用一次）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg></button>
@@ -5834,7 +5834,7 @@ function buildProgressReportHTML(r) {
   var h = '<div class="report-page">';
   h += '<div class="report-header">';
   h += '<div class="header-top">';
-  h += '<div class="brand"><img src="sunblogo.webp" class="brand-logo" alt="SunnyBridge"></div>';
+  h += '<div class="brand"><img src="sunblogo-wide.webp" class="brand-logo" alt="SunnyBridge"></div>';
   h += '<div class="header-website">www.sunnybridge.qzz.io</div>';
   h += '</div>';
   h += '<div class="report-title"><h1>' + reportTitle + '</h1>';
@@ -6011,7 +6011,7 @@ function buildReportHTML(a) {
   // Header with logo + gradient
   h += '<div class="report-header">';
   h += '<div class="header-top">';
-  h += '<div class="brand"><img src="sunblogo.webp" class="brand-logo" alt="SunnyBridge"></div>';
+  h += '<div class="brand"><img src="sunblogo-wide.webp" class="brand-logo" alt="SunnyBridge"></div>';
   h += '<div class="header-website">www.sunnybridge.qzz.io</div>';
   h += '</div>';
   h += '<div class="report-title"><h1>体验课评估报告</h1>';
