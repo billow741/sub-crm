@@ -211,6 +211,42 @@
        DOM order (task-flow Tab order) is unchanged; columns assigned by class. */
     @media(min-width:900px){.fb-cols{grid-template-columns:minmax(320px,5fr) 7fr;align-items:start;grid-template-areas:none;grid-auto-rows:8px;grid-auto-flow:dense;column-gap:14px;row-gap:0}.fb-cols>*{grid-area:auto}.fb-a-lefttop,.fb-a-nextwrap{grid-column:1}.fb-a-content,.fb-a-pron,.fb-a-gram,.fb-a-stars,.fb-a-summary,.fb-a-status{grid-column:2}}
     @media(max-width:640px){.fb-star-anchor{display:none}.fb-tb-grid{grid-template-columns:1fr 1fr!important}.fb-body{padding:12px 12px 0}.fb-header{padding:10px 14px;gap:8px}.fb-header h2{font-size:16px}}
+    /* ── Upcoming calendar view (design 2026-12-16) ── */
+    .up-view-toggle{display:inline-flex;background:#E8EEF4;border-radius:10px;padding:3px;gap:2px}
+    .up-view-btn{padding:7px 16px;border-radius:8px;font-size:13px;font-weight:600;color:#5B6B7B;background:transparent;border:none;cursor:pointer;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+    .up-view-btn.active{background:#fff;color:#1D6FB8;box-shadow:0 1px 4px rgba(20,60,100,.15)}
+    .upcal-layout{display:flex;gap:16px;align-items:flex-start}
+    .upcal-main{flex:1;min-width:0}
+    .upcal-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+    .upcal-nav-btn{width:36px;height:36px;border:1px solid #DBEAFE;background:#fff;border-radius:9px;color:#1D6FB8;font-size:16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+    .upcal-nav-btn:hover{background:#EFF6FC}
+    .upcal-month{font-size:16px;font-weight:700;color:#12314E;min-width:150px}
+    .upcal-today-btn{padding:7px 16px;border:1px solid #BFE0F3;background:#fff;border-radius:9px;color:#1D6FB8;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}
+    .upcal-today-btn:hover{background:#EFF6FC}
+    .upcal-grid{background:#fff;border:1px solid #E2EAF2;border-radius:14px;padding:10px}
+    .upcal-weekdays,.upcal-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+    .upcal-weekdays{margin-bottom:6px}
+    .upcal-weekdays span{text-align:center;font-size:12px;font-weight:600;color:#7A8CA0;padding:4px 0}
+    .upcal-day{border:1px solid #E6EEF6;background:#FCFDFE;border-radius:10px;min-height:92px;padding:6px;text-align:left;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:4px;align-items:stretch;min-width:0}
+    .upcal-day:hover{border-color:#93C9E9}
+    .upcal-day.other-month{opacity:.45}
+    .upcal-day.today{border:2px solid #D97706;background:#FFFBEB;padding:5px}
+    .upcal-day.selected{border:2px solid #1D6FB8;background:#EFF6FC;padding:5px}
+    .upcal-day.today.selected{border-color:#1D6FB8;box-shadow:inset 0 0 0 2px #F59E0B}
+    .upcal-daynum{font-size:13px;font-weight:700;color:#23405E;display:flex;align-items:center;gap:6px}
+    .upcal-today-tag{font-size:10px;font-weight:700;background:#D97706;color:#fff;border-radius:999px;padding:1px 7px}
+    .upcal-chip{font-size:11px;font-weight:600;border-radius:6px;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+    .upcal-chip.a{background:#DCEFF9;color:#144E7E}
+    .upcal-chip.b{background:#D9F2E2;color:#14532D}
+    .upcal-more{font-size:11px;font-weight:600;color:#5B6B7B;padding:0 2px}
+    .upcal-detail{width:300px;flex-shrink:0;background:#fff;border:1px solid #E2EAF2;border-radius:14px;padding:16px;margin-top:48px}
+    .upcal-detail h3{font-size:16px;font-weight:700;color:#12314E}
+    .upcal-detail-sub{font-size:13px;color:#7A8CA0;margin:2px 0 12px}
+    .upcal-class-card{border:1px solid #E2EAF2;border-left:4px solid #1D6FB8;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+    .upcal-class-time{font-weight:700;color:#12314E;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .upcal-class-meta{font-size:13px;color:#43586C;margin-top:4px;line-height:1.55}
+    .upcal-detail-hint{font-size:13px;color:#7A8CA0;line-height:1.6}
+    @media(max-width:900px){.upcal-layout{flex-direction:column}.upcal-detail{width:100%;margin-top:0}.upcal-day{min-height:64px;padding:4px}.upcal-day.today,.upcal-day.selected{padding:3px}.upcal-chip{font-size:10px;padding:1px 4px}.upcal-chip-name{display:none}.upcal-today-tag{display:none}.upcal-month{min-width:0;font-size:15px}}
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
 <script>
@@ -412,11 +448,34 @@ window.copyText=async function(text,btn){
 
     <!-- Upcoming -->
     <section id="upcoming-section" class="hidden">
-      <h2 class="text-lg font-semibold text-gray-900 mb-3 flex items-center gap-2">
-        <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>
-        Upcoming (<span id="upcoming-count">0</span>)
-      </h2>
-      <div class="bg-white rounded-lg shadow sb-table-wrap">
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
+          <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>
+          Upcoming (<span id="upcoming-count">0</span>)
+        </h2>
+        <div class="up-view-toggle" role="group" aria-label="Upcoming view">
+          <button type="button" id="upcoming-view-list-btn" class="up-view-btn active" aria-pressed="true" onclick="setUpcomingView('list')"><i data-lucide="list" class="w-4 h-4"></i>List</button>
+          <button type="button" id="upcoming-view-calendar-btn" class="up-view-btn" aria-pressed="false" onclick="setUpcomingView('calendar')"><i data-lucide="calendar-days" class="w-4 h-4"></i>Calendar</button>
+        </div>
+      </div>
+      <div id="upcoming-calendar-wrap" class="hidden">
+        <div class="upcal-layout">
+          <div class="upcal-main">
+            <div class="upcal-toolbar">
+              <button type="button" id="upcal-prev-btn" class="upcal-nav-btn" aria-label="Previous month" onclick="upCalNav(-1)">‹</button>
+              <span id="upcal-month-label" class="upcal-month"></span>
+              <button type="button" id="upcal-next-btn" class="upcal-nav-btn" aria-label="Next month" onclick="upCalNav(1)">›</button>
+              <button type="button" id="upcal-today-btn" class="upcal-today-btn" onclick="upCalToday()">Today</button>
+            </div>
+            <div class="upcal-grid">
+              <div class="upcal-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div id="upcal-days" class="upcal-days"></div>
+            </div>
+          </div>
+          <aside id="upcal-detail" class="upcal-detail" aria-live="polite"></aside>
+        </div>
+      </div>
+      <div id="upcoming-list-wrap" class="bg-white rounded-lg shadow sb-table-wrap">
         <table class="min-w-[640px] w-full divide-y divide-gray-200">
          <thead class="bg-gray-50">
          <tr>
@@ -2991,8 +3050,168 @@ function getDayOfWeek(dateStr) {
   return isNaN(d.getTime()) ? '' : days[d.getDay()];
 }
 
+// ===== Upcoming: List / Calendar views =====
+var window_upcomingClasses = [];
+var upCalView = 'list';
+try { if (localStorage.getItem('sb_upcoming_view') === 'calendar') upCalView = 'calendar'; } catch (e) {}
+var upCalYear = null, upCalMonth = null, upCalSelected = null, upCalInited = false;
+
+function setUpcomingView(view) {
+  upCalView = (view === 'calendar') ? 'calendar' : 'list';
+  try { localStorage.setItem('sb_upcoming_view', upCalView); } catch (e) {}
+  applyUpcomingView();
+}
+
+function applyUpcomingView() {
+  var listWrap = document.getElementById('upcoming-list-wrap');
+  var calWrap = document.getElementById('upcoming-calendar-wrap');
+  var listBtn = document.getElementById('upcoming-view-list-btn');
+  var calBtn = document.getElementById('upcoming-view-calendar-btn');
+  var isCal = upCalView === 'calendar';
+  if (listWrap) listWrap.classList.toggle('hidden', isCal);
+  if (calWrap) calWrap.classList.toggle('hidden', !isCal);
+  if (listBtn) { listBtn.classList.toggle('active', !isCal); listBtn.setAttribute('aria-pressed', String(!isCal)); }
+  if (calBtn) { calBtn.classList.toggle('active', isCal); calBtn.setAttribute('aria-pressed', String(isCal)); }
+  if (isCal) renderUpcomingCalendar();
+  if (window.refreshIcons) window.refreshIcons();
+}
+
+// Calendar shows today's scheduled classes too (list stays upcoming-only);
+// data comes from the same classes payload, nothing extra is fetched.
+function upCalAllClasses() {
+  var today = getLocalDate();
+  var all = (typeof window_allTeacherClasses !== 'undefined' && window_allTeacherClasses) ? window_allTeacherClasses : window_upcomingClasses;
+  return all.filter(function(c) { return c.status === 'scheduled' && /^\d{4}-\d{2}-\d{2}$/.test(String(c.date || '')) && c.date >= today; })
+    .slice().sort(function(a, b) { return a.date.localeCompare(b.date) || String(a.start_time || '').localeCompare(String(b.start_time || '')); });
+}
+
+function upCalDateStr(y, m, d) {
+  return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+
+function classDurationMin(c) {
+  var mins = 0;
+  if (c.end_time && c.start_time) {
+    var st = String(c.start_time).split(':'), et = String(c.end_time).split(':');
+    mins = (parseInt(et[0]) * 60 + parseInt(et[1])) - (parseInt(st[0]) * 60 + parseInt(st[1]));
+    if (mins < 0) mins += 1440;
+  }
+  if (!mins) mins = c.duration || Math.round((c.hours || 0) * 60);
+  return mins || 0;
+}
+
+function upCalEndTime(c) {
+  if (c.end_time) return formatTime(c.end_time);
+  var mins = classDurationMin(c);
+  var m = String(c.start_time || '').match(/^(\d{2}):(\d{2})/);
+  if (!m || !mins) return '';
+  var total = (parseInt(m[1]) * 60 + parseInt(m[2]) + mins) % 1440;
+  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+}
+
+function upCalNav(delta) {
+  var d = new Date(upCalYear, upCalMonth + delta, 1);
+  upCalYear = d.getFullYear(); upCalMonth = d.getMonth();
+  renderUpcomingCalendar();
+}
+
+function upCalToday() {
+  var now = new Date();
+  upCalYear = now.getFullYear(); upCalMonth = now.getMonth();
+  upCalSelected = getLocalDate();
+  renderUpcomingCalendar();
+}
+
+function upCalSelect(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return;
+  upCalSelected = dateStr;
+  var parts = dateStr.split('-');
+  var y = parseInt(parts[0]), m = parseInt(parts[1]) - 1;
+  if (y !== upCalYear || m !== upCalMonth) { upCalYear = y; upCalMonth = m; }
+  renderUpcomingCalendar();
+}
+
+function renderUpcomingCalendar() {
+  var daysEl = document.getElementById('upcal-days');
+  var labelEl = document.getElementById('upcal-month-label');
+  var detailEl = document.getElementById('upcal-detail');
+  if (!daysEl || !labelEl || !detailEl) return;
+
+  var today = getLocalDate();
+  if (!upCalInited) {
+    var now = new Date();
+    upCalYear = now.getFullYear(); upCalMonth = now.getMonth();
+    upCalSelected = window_upcomingClasses.length ? window_upcomingClasses[0].date : today;
+    upCalInited = true;
+  }
+
+  var monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  labelEl.textContent = monthNames[upCalMonth] + ' ' + upCalYear;
+
+  var byDate = {};
+  upCalAllClasses().forEach(function(c) {
+    if (!byDate[c.date]) byDate[c.date] = [];
+    byDate[c.date].push(c);
+  });
+
+  var first = new Date(upCalYear, upCalMonth, 1);
+  var offset = (first.getDay() + 6) % 7; // Monday-first
+  var daysInMonth = new Date(upCalYear, upCalMonth + 1, 0).getDate();
+  var cells = Math.ceil((offset + daysInMonth) / 7) * 7;
+
+  var html = '';
+  for (var i = 0; i < cells; i++) {
+    var cellDate = new Date(upCalYear, upCalMonth, 1 - offset + i);
+    var ds = upCalDateStr(cellDate.getFullYear(), cellDate.getMonth(), cellDate.getDate());
+    var dayClasses = byDate[ds] || [];
+    var cls = 'upcal-day';
+    if (cellDate.getMonth() !== upCalMonth) cls += ' other-month';
+    if (ds === today) cls += ' today';
+    if (ds === upCalSelected) cls += ' selected';
+    var aria = ds + (dayClasses.length ? (', ' + dayClasses.length + (dayClasses.length === 1 ? ' class' : ' classes')) : ', no classes');
+    html += '<button type="button" class="' + cls + '" data-upcal-date="' + ds + '" aria-label="' + escapeHtml(aria) + '" aria-pressed="' + String(ds === upCalSelected) + '" onclick="upCalSelect(\'' + ds + '\')">';
+    html += '<span class="upcal-daynum">' + cellDate.getDate() + (ds === today ? '<span class="upcal-today-tag">Today</span>' : '') + '</span>';
+    var shown = dayClasses.slice(0, 2);
+    for (var j = 0; j < shown.length; j++) {
+      var cc = shown[j];
+      var shortName = cc.student_english_name || cc.student_name || '';
+      html += '<span class="upcal-chip ' + (j % 2 ? 'b' : 'a') + '">' + escapeHtml(formatTime(cc.start_time)) + '<span class="upcal-chip-name"> ' + escapeHtml(shortName) + '</span></span>';
+    }
+    if (dayClasses.length > 2) html += '<span class="upcal-more">+' + (dayClasses.length - 2) + ' more</span>';
+    html += '</button>';
+  }
+  daysEl.innerHTML = html;
+
+  // Day detail panel
+  var sel = upCalSelected || today;
+  var selClasses = byDate[sel] || [];
+  var dowNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var monShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var sp = sel.split('-');
+  var selDate = new Date(parseInt(sp[0]), parseInt(sp[1]) - 1, parseInt(sp[2]));
+  var dHtml = '<h3>' + dowNames[selDate.getDay()] + ', ' + monShort[selDate.getMonth()] + ' ' + selDate.getDate() + '</h3>';
+  dHtml += '<div class="upcal-detail-sub">' + (selClasses.length ? (selClasses.length + (selClasses.length === 1 ? ' class scheduled' : ' classes scheduled')) : 'No classes scheduled') + '</div>';
+  if (!selClasses.length) {
+    dHtml += '<div class="upcal-detail-hint">Tap any day on the calendar to see its classes here.</div>';
+  }
+  selClasses.forEach(function(c) {
+    var dur = classDurationMin(c);
+    var end = upCalEndTime(c);
+    dHtml += '<div class="upcal-class-card">';
+    dHtml += '<div class="upcal-class-time">' + escapeHtml(formatTime(c.start_time)) + (end ? ' – ' + escapeHtml(end) : '') +
+      '<span class="text-xs px-2 py-1 rounded-full ' + (STATUS_COLORS[c.status] || 'bg-gray-100 text-gray-800') + '">' + statusLabel(c.status) + '</span></div>';
+    dHtml += '<div class="upcal-class-meta">Student: <b>' + escapeHtml(formatStudentName(c)) + '</b><br>Subject: ' + escapeHtml(c.subject || 'English') +
+      (dur ? ' · Duration: ' + dur + ' min' : '') + (c.is_trial ? ' · Trial' : '') + '</div>';
+    dHtml += '</div>';
+  });
+  detailEl.innerHTML = dHtml;
+}
+
 // ===== Render Upcoming =====
 function renderUpcoming(classes) {
+  window_upcomingClasses = classes.slice().sort(function(a, b) {
+    return a.date.localeCompare(b.date) || String(a.start_time || '').localeCompare(String(b.start_time || ''));
+  });
   var ubEl = document.getElementById('tab-upcoming-badge');
   if (ubEl) ubEl.textContent = classes.length;
   document.getElementById('upcoming-count').textContent = classes.length;
@@ -3001,6 +3220,7 @@ function renderUpcoming(classes) {
 
   if (classes.length === 0) {
     document.getElementById('upcoming-body').innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500 bg-white">No upcoming classes scheduled</td></tr>';
+    applyUpcomingView();
     if (upSec) {
       if (currentTeacherTab === 'upcoming') upSec.classList.remove('hidden');
       else upSec.classList.add('hidden');
@@ -3034,6 +3254,7 @@ function renderUpcoming(classes) {
   }
 
   document.getElementById('upcoming-body').innerHTML = html;
+  applyUpcomingView();
   if (upSec) {
     if (currentTeacherTab === 'upcoming') upSec.classList.remove('hidden');
     else upSec.classList.add('hidden');
