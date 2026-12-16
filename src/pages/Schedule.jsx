@@ -579,14 +579,14 @@ export default function Schedule() {
                 <button
                   onClick={handlePrevWeek}
                   className="p-1 hover:bg-white text-gray-600 rounded transition-colors"
-                  title="上一周"
+                  title="上一周" aria-label="上一周"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleNextWeek}
                   className="p-1 hover:bg-white text-gray-600 rounded transition-colors"
-                  title="下一周"
+                  title="下一周" aria-label="下一周"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -696,8 +696,8 @@ export default function Schedule() {
                                   e.stopPropagation();
                                   handleDeleteSchedule(schedule.id);
                                 }}
-                                className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-1 bg-rose-500 text-white rounded hover:bg-rose-600 transition-opacity shadow-xs"
-                                title="删除此排课"
+                                className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 p-1 bg-rose-500 text-white rounded hover:bg-rose-600 transition-opacity shadow-xs"
+                                title="删除此排课" aria-label="删除此排课"
                               >
                                 <Trash2 className="w-2.5 h-2.5" />
                               </button>

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   RefreshCw,
   Send,
@@ -49,7 +50,20 @@ export default function Comms() {
   const [teachers, setTeachers] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [sidebarTab, setSidebarTab] = useState('queue'); // 'queue' | 'all'
+  const [searchParams] = useSearchParams();
+  // 包E：待办直达 ?filter=pending|publish → 待办队列；overdue → 转交超时列表
+  const [sidebarTab, setSidebarTab] = useState(
+    searchParams.get('filter') === 'overdue' ? 'overdue' : 'queue'); // 'queue' | 'overdue' | 'all'
+  const [overdue, setOverdue] = useState([]);
+  const [overdueError, setOverdueError] = useState('');
+  const threadRef = useRef(null);
+  const selectConversation = useCallback((id) => {
+    setSelectedConversationId(id);
+    // 移动端上下堆叠：点选后自动滚到线程（桌面双栏不滚）
+    if (window.innerWidth < 1024) {
+      requestAnimationFrame(() => threadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }, []);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedConversationId, setSelectedConversationId] = useState(null);
 
@@ -100,6 +114,9 @@ export default function Comms() {
         commsOps.getQueue(),
         commsOps.getConversations()
       ]);
+      commsOps.getOverdue()
+        .then((rows) => { setOverdue(Array.isArray(rows) ? rows : []); setOverdueError(''); })
+        .catch((err) => { setOverdue([]); setOverdueError(err.message || '转交超时加载失败'); });
       const queueList = Array.isArray(queueData) ? queueData : [];
       const convsList = Array.isArray(convsData) ? convsData : [];
       setQueue(queueList);
@@ -555,6 +572,23 @@ export default function Comms() {
             </button>
             <button
               type="button"
+              onClick={() => setSidebarTab('overdue')}
+              title="已转交老师超 24 小时未回复"
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                sidebarTab === 'overdue'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              <span>转交超时</span>
+              {overdue.length > 0 && (
+                <span className="bg-danger-100 text-danger-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                  {overdue.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setSidebarTab('all')}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                 sidebarTab === 'all'
@@ -575,7 +609,7 @@ export default function Comms() {
             <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
             <input
               type="text"
-              placeholder="搜索学员姓名、英文名或消息内容..."
+              placeholder="搜索学员姓名、英文名或消息内容..." aria-label="搜索会话"
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               className="w-full pl-8 pr-7 py-1.5 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
@@ -584,7 +618,7 @@ export default function Comms() {
               <button
                 type="button"
                 onClick={() => setSearchKeyword('')}
-                className="absolute right-2.5 top-2 text-xs text-gray-400 hover:text-gray-600"
+                aria-label="清除搜索" className="absolute right-2.5 top-2 text-xs text-gray-500 hover:text-gray-700"
               >
                 ×
               </button>
@@ -594,7 +628,37 @@ export default function Comms() {
           {/* 列表渲染 */}
           <ListState loading={loadingData && queue.length === 0 && conversations.length === 0}
             error={loadError} loadingText="正在加载会话数据..." onRetry={() => fetchAllData(true)}>
-          {sidebarTab === 'queue' ? (
+          {sidebarTab === 'overdue' ? (
+            overdueError ? (
+              <Card><CardContent className="p-6 text-center space-y-3">
+                <p className="text-sm text-danger-700" role="alert">转交超时加载失败：{overdueError}（不是没有超时）</p>
+                <Button variant="outline" size="sm" onClick={() => fetchAllData(true)}>重试</Button>
+              </CardContent></Card>
+            ) : overdue.length === 0 ? (
+              <Card><CardContent className="p-6 text-center text-gray-500 space-y-2">
+                <CheckCircle2 size={36} className="mx-auto text-emerald-500" />
+                <p className="text-sm font-medium text-gray-800">暂无转交超时</p>
+                <p className="text-xs text-gray-500">已转交老师的消息均在 24 小时内。</p>
+              </CardContent></Card>
+            ) : (
+              <div className="space-y-2">
+                {overdue.map((msg) => (
+                  <button key={msg.id} type="button"
+                    onClick={() => selectConversation(msg.conversation_id)}
+                    className={`w-full text-left rounded-xl p-3.5 border block transition-all ${msg.conversation_id === selectedConversationId ? 'bg-danger-50/60 border-danger-500 ring-1 ring-danger-500' : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'}`}>
+                    <div className="text-sm font-bold text-gray-900 truncate">{msg.student_name}
+                      {msg.student_english_name && <span className="text-gray-500 font-normal"> ({msg.student_english_name})</span>}
+                    </div>
+                    <div className="text-[11px] text-gray-500 mt-1">
+                      老师: <strong className="text-gray-700">{msg.current_teacher_name || '未分配'}</strong>
+                      {' · '}转交于 {formatTime(msg.forwarded_at)}
+                    </div>
+                    <Badge variant="danger" className="text-[10px] px-1.5 py-0 mt-1.5">已等 {msg.waiting_hours} 小时</Badge>
+                  </button>
+                ))}
+              </div>
+            )
+          ) : sidebarTab === 'queue' ? (
             // ── 待办队列视图 ──
             filteredGroupedQueue.length === 0 ? (
               <Card>
@@ -604,7 +668,7 @@ export default function Comms() {
                     <p className="text-sm font-medium text-gray-800">
                       {searchKeyword ? '未找到匹配的待办会话' : '暂无待办事项'}
                     </p>
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-xs text-gray-500 mt-1">
                       {searchKeyword ? '请尝试更换搜索关键词' : '当前所有家长留言均已处理，外教回复均已放行。'}
                     </p>
                   </div>
@@ -628,7 +692,7 @@ export default function Comms() {
                     <button
                       key={group.conversation_id}
                       type="button"
-                      onClick={() => setSelectedConversationId(group.conversation_id)}
+                      onClick={() => selectConversation(group.conversation_id)}
                       className={`w-full text-left transition-all rounded-xl p-3.5 border block ${
                         isSelected
                           ? 'bg-primary-50/60 border-primary-500 shadow-sm ring-1 ring-primary-500'
@@ -696,7 +760,7 @@ export default function Comms() {
                     <button
                       key={conv.conversation_id}
                       type="button"
-                      onClick={() => setSelectedConversationId(conv.conversation_id)}
+                      onClick={() => selectConversation(conv.conversation_id)}
                       className={`w-full text-left transition-all rounded-xl p-3.5 border block ${
                         isSelected
                           ? 'bg-primary-50/60 border-primary-500 shadow-sm ring-1 ring-primary-500'
@@ -752,7 +816,7 @@ export default function Comms() {
         </div>
 
         {/* 右侧详情：会话 Thread 与分流操作 */}
-        <div className="lg:col-span-8 space-y-4">
+        <div ref={threadRef} className="lg:col-span-8 space-y-4 scroll-mt-20">
           {!selectedConversationId ? (
             <Card>
               <CardContent className="p-12 text-center text-gray-400">

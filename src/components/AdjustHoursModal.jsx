@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Plus, Minus } from 'lucide-react';
 import { studentOps } from '../store/api';
+import { useDialogA11y } from './Modal';
 
 /**
  * 调整学生总课时弹窗组件
@@ -10,6 +11,8 @@ export default function AdjustHoursModal({ studentInfo, onClose, onSuccess }) {
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const panelRef = useRef(null);
+  useDialogA11y(true, onClose, panelRef);
 
   // 快捷调整选项
   const quickAdjustments = [
@@ -60,7 +63,7 @@ export default function AdjustHoursModal({ studentInfo, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl p-5 w-full max-w-sm mx-4">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label="调整课时" tabIndex={-1} className="bg-white rounded-xl p-5 w-full max-w-sm mx-4 outline-none">
         <h2 className="text-lg font-semibold text-gray-800 mb-3">调整课时</h2>
 
         {/* 学生课时信息 */}
@@ -68,15 +71,15 @@ export default function AdjustHoursModal({ studentInfo, onClose, onSuccess }) {
           <div className="text-sm text-gray-500 mb-1">学生：{studentInfo?.name}</div>
           <div className="grid grid-cols-3 gap-3 mt-2">
             <div>
-              <div className="text-xs text-gray-400">总课时</div>
+              <div className="text-xs text-gray-500">总课时</div>
               <div className="text-lg font-bold text-gray-800">{totalHours}</div>
             </div>
             <div>
-              <div className="text-xs text-gray-400">已用</div>
+              <div className="text-xs text-gray-500">已用</div>
               <div className="text-lg font-bold text-gray-600">{usedHours}</div>
             </div>
             <div>
-              <div className="text-xs text-gray-400">剩余</div>
+              <div className="text-xs text-gray-500">剩余</div>
               <div className="text-lg font-bold text-primary-600">{remainingHours}</div>
             </div>
           </div>

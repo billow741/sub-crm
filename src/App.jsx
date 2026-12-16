@@ -23,7 +23,7 @@ import OrgSettlements from './pages/OrgSettlements';
 import OrgPackages from './pages/OrgPackages';
 import Textbooks from './pages/Textbooks';
 import Reports from './pages/Reports';
-import { getUserRole, logout } from './store';
+import { getUserRole, logout, getTodos } from './store';
 
 // 侧栏六域分组（包D）：现有路由全保留，学员详情 /students/:id 与
 // 教师巡检 /teacher/:teacherId 为隐藏路由，不进侧栏。
@@ -33,14 +33,14 @@ const NAV_GROUPS = [
     { to: '/', label: '仪表盘', icon: LayoutDashboard, end: true },
   ] },
   { label: '招生与学员', items: [
-    { to: '/leads', label: '预约线索', icon: Inbox },
+    { to: '/leads', label: '预约线索', icon: Inbox, badge: 'leads' },
     { to: '/students', label: '学生管理', icon: Users },
-    { to: '/comms', label: '家校沟通', icon: MessageSquare },
+    { to: '/comms', label: '家校沟通', icon: MessageSquare, badge: 'comms' },
   ] },
   { label: '教学运营', items: [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
-    { to: '/teachers', label: '教师管理', icon: GraduationCap },
+    { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachers' },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
   { label: '财务', items: [
@@ -59,7 +59,14 @@ const NAV_GROUPS = [
 
 function Sidebar({ isOpen, setIsOpen }) {
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [badges, setBadges] = useState(null); // 包E 待办角标：失败保持 null 不显示假数
   const location = useLocation();
+  useEffect(() => {
+    let alive = true;
+    getTodos().then((d) => { if (alive) setBadges(d?.badges || null); })
+      .catch(() => { if (alive) setBadges(null); });
+    return () => { alive = false; };
+  }, [location.pathname]);
   const userRole = getUserRole() || '';
   const canViewReports = userRole === 'admin' || userRole === 'super_admin' || userRole === 'org_admin';
 
@@ -104,7 +111,7 @@ function Sidebar({ isOpen, setIsOpen }) {
             if (items.length === 0) return null;
             return (
               <div key={group.label} className="mb-3 last:mb-0">
-                <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-gray-400">{group.label}</p>
+                <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-gray-500">{group.label}</p>
                 <div className="space-y-0.5">
                   {items.map((item) => (
                     <NavLink
@@ -114,7 +121,13 @@ function Sidebar({ isOpen, setIsOpen }) {
                       className={({ isActive }) => `flex items-center gap-3 px-3 py-2 rounded-lg text-[15px] transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none ${isActive ? 'bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold shadow-sm' : 'text-gray-600 hover:bg-primary-50 hover:text-primary-700'}`}
                     >
                       <item.icon size={19} aria-hidden="true" className="shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="flex-1">{item.label}</span>
+                      {item.badge && badges?.[item.badge] > 0 && (
+                        <span aria-label={`${badges[item.badge]} 项待办`}
+                          className="min-w-[20px] px-1.5 py-0.5 text-xs font-semibold text-center text-white bg-danger-500 rounded-full">
+                          {badges[item.badge] > 99 ? '99+' : badges[item.badge]}
+                        </span>
+                      )}
                     </NavLink>
                   ))}
                 </div>
@@ -136,7 +149,7 @@ function Sidebar({ isOpen, setIsOpen }) {
             <LogOut size={16} aria-hidden="true" />
             <span>退出登录</span>
           </button>
-          <div className="text-xs text-gray-400 text-center">
+          <div className="text-xs text-gray-500 text-center">
             © 2024 阳光桥在线英语
           </div>
         </div>

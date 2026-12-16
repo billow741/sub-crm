@@ -1369,7 +1369,7 @@ export default function Textbooks() {
                               <button
                                 type="button"
                                 onClick={() => removeVocabItem(i)}
-                                className="p-2 text-gray-300 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                className="p-2 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1426,7 +1426,7 @@ export default function Textbooks() {
                                 <button
                                   type="button"
                                   onClick={() => removePatternItem(i)}
-                                  className="p-1.5 text-gray-300 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                  className="p-1.5 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1736,7 +1736,7 @@ export default function Textbooks() {
                                 <button
                                   type="button"
                                   onClick={() => removeGrammarItem(i)}
-                                  className="p-1.5 text-gray-300 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                  className="p-1.5 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>

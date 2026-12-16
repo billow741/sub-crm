@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, Plus, Trash2, User, Clock, Search, CheckCircle, XCircle, AlertCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, Loader2, X } from 'lucide-react';
 import { classOps, studentOps, packageOps, teacherOps } from '../store';
+import { useSearchParams } from 'react-router-dom';
 import { organizationOps, API_BASE_URL } from '../store/api';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg } from '../store/api';
@@ -18,7 +19,9 @@ function Classes() {
   const [packages, setPackages] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrg, setSelectedOrgState] = useState('');
-  const [quickFilter, setQuickFilter] = useState({ teacher: '', status: '', dateRange: '' });
+  const [searchParams] = useSearchParams();
+  const [quickFilter, setQuickFilter] = useState({ teacher: '', status: '', dateRange: '',
+    feedback: searchParams.get('feedback') === 'missing' ? 'missing' : '' });
   const [showAddModal, setShowAddModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(null);
   const [videoModal, setVideoModal] = useState(null); // { url, title }
@@ -171,11 +174,11 @@ function Classes() {
 
   const clearFilters = () => {
     setSearchTerm('');
-    setQuickFilter({ teacher: '', status: '', dateRange: '' });
+    setQuickFilter({ teacher: '', status: '', dateRange: '', feedback: '' });
     setCurrentPage(1);
   };
 
-  const hasActiveFilter = searchTerm || quickFilter.teacher || quickFilter.status || quickFilter.dateRange;
+  const hasActiveFilter = searchTerm || quickFilter.teacher || quickFilter.status || quickFilter.dateRange || quickFilter.feedback;
 
   const filteredClasses = classes.filter(cls => {
     const student = students.find(s => s.id === cls.studentId);
@@ -198,8 +201,16 @@ function Classes() {
         matchesDate = cls.date >= range.start && cls.date <= range.end;
       }
     }
-    return matchesSearch && matchesTeacher && matchesStatus && matchesDate;
+    // 欠反馈口径同后端待办：已完课 + 日期 < 今天（上海）+ 无 fb_teacher_message/fb_submitted_at
+    const todaySh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    const matchesFeedback = !quickFilter.feedback || (cls.status === 'completed'
+      && String(cls.date) < todaySh
+      && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at);
+    return matchesSearch && matchesTeacher && matchesStatus && matchesDate && matchesFeedback;
   });
+  const missingFeedbackCount = classes.filter((cls) => cls.status === 'completed'
+    && String(cls.date) < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+    && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at).length;
 
   // 包A：原「添加上课记录」建幽灵课（无教师/时间、不扣时）。改为补录已完课：
   // 必选真教师+开始时间，complete_now 建课即完课原子扣时；in-flight+幂等键防重复提交。
@@ -290,7 +301,7 @@ function Classes() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
               <input
                 type="text"
-                placeholder="搜索学生姓名、老师或日期..."
+                placeholder="搜索学生姓名、老师或日期..." aria-label="搜索上课记录"
                 value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow"
@@ -358,6 +369,16 @@ function Classes() {
                 >{d.label}</button>
               ))}
             </div>
+
+            {/* 反馈 */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-medium text-gray-500 min-w-[40px]">反馈</span>
+              <button onClick={() => handleQuickFilter('feedback', 'missing')} aria-pressed={quickFilter.feedback === 'missing'}
+                title="昨日及更早已完课未填反馈（口径同仪表盘待办）"
+                className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${quickFilter.feedback === 'missing' ? 'bg-danger-500 text-white border-danger-500' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-danger-300 hover:text-danger-600'}`}>
+                欠反馈 {missingFeedbackCount}
+              </button>
+            </div>
           </div>
 
           {/* 已激活筛选标签 */}
@@ -403,7 +424,7 @@ function Classes() {
                     <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden lg:table-cell">所属机构</th>
                     <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">状态</th>
                     <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">反馈</th>
-                    <th className="px-4 md:px-6 py-4 text-right font-medium text-gray-500">操作</th>
+                    <th className="px-4 md:px-6 py-4 text-right font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -474,11 +495,15 @@ function Classes() {
                               <FileText size={16} aria-hidden="true" />
                               <span className="hidden sm:inline">查看报告</span>
                             </button>
+                          ) : (cls.status === 'completed'
+                              && String(cls.date) < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+                              && !String(cls.fb_teacher_message || '').trim() && !cls.fb_submitted_at) ? (
+                            <span className="text-danger-600 text-sm font-medium" title="昨日及更早已完课未填反馈">欠反馈</span>
                           ) : (
-                            <span className="text-gray-400 text-sm">-</span>
+                            <span className="text-gray-500 text-sm">-</span>
                           )}
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-right">
+                        <td className="px-4 md:px-6 py-4 text-right sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">
                           <button
                             onClick={() => handleDelete(cls.id)}
                             className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
@@ -505,18 +530,18 @@ function Classes() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              disabled={currentPage === 1} aria-label="上一页"
+              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
-              <ChevronLeft size={20} />
+              <ChevronLeft size={20} aria-hidden="true" />
             </button>
             <span className="px-4 py-2 text-sm font-medium">
               第 {currentPage} / {totalPages} 页
             </span>
             <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              disabled={currentPage === totalPages} aria-label="下一页"
+              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               <ChevronRight size={20} />
             </button>

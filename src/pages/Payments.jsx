@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { CreditCard, Plus, User, Calendar, Trash2, Search, DollarSign, Receipt, Loader2, ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { studentOps, paymentOps } from '../store';
 import OrgFilter from '../components/OrgFilter';
 import { newIdempotencyKey } from '../utils/escapeHtml';
@@ -26,7 +26,8 @@ export default function Payments() {
   const [paymentKey, setPaymentKey] = useState('');
   const [loading, setLoading] = useState(true);
   // 收款管理双子 Tab：收款记录｜薪资结算（薪资门锁定不露数，见 SalaryGate）
-  const [activeTab, setActiveTab] = useState('records');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'salary' ? 'salary' : 'records');
   const [, setSalaryTick] = useState(0);
   useEffect(() => {
     const bump = () => setSalaryTick(t => t + 1);

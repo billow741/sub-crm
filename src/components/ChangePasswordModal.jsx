@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { KeyRound, X } from 'lucide-react';
 import { changePassword } from '../store/api';
 import PasswordInput from './PasswordInput';
+import { useDialogA11y } from './Modal';
 
 // A方案改密弹窗（管理端/机构端共用）：POST /auth/change-password
 // forcedPrompt=true 为首次登录强提示：可「稍后再说」关闭，下次登录仍会提醒（不强制拦截，避免改密端点异常时锁死账号）。
@@ -13,13 +14,14 @@ export default function ChangePasswordModal({ open, onClose, forcedPrompt = fals
   const [done, setDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  if (!open) return null;
-
+  const panelRef = useRef(null);
   const reset = () => {
     setOldPassword(''); setNewPassword(''); setConfirmPassword('');
     setError(''); setDone(false); setSubmitting(false);
   };
-  const handleClose = () => { reset(); onClose(); };
+  const handleClose = useCallback(() => { reset(); onClose(); }, [onClose]);
+  useDialogA11y(open, handleClose, panelRef);
+  if (!open) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,7 +48,7 @@ export default function ChangePasswordModal({ open, onClose, forcedPrompt = fals
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-800/50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 relative">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label="修改密码" tabIndex={-1} className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 relative outline-none">
         <button type="button" onClick={handleClose} aria-label="关闭"
           className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
           <X size={18} />

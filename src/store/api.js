@@ -552,6 +552,12 @@ export async function getTodayClasses() {
   return result.data || [];
 }
 
+// 待办聚合（包E）：失败抛错由调用方显错误态，绝不回假 0
+export async function getTodos() {
+  const result = await request('/dashboard/todos');
+  return result.data;
+}
+
 // ============================================
 // 搜索
 // ============================================
@@ -717,6 +723,12 @@ export const leadOps = {
       method: 'DELETE'
     });
   },
+  async update(id, data) {
+    return request(`/leads/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  },
+  async createManual(data) {
+    return request('/leads/manual', { method: 'POST', body: JSON.stringify(data) });
+  },
   async clear(ids = null) {
     return request('/leads/clear', {
       method: 'POST',
@@ -877,6 +889,10 @@ export const companionPracticeOps = {
 // 家校沟通（管理端）相关操作
 // ============================================
 export const commsOps = {
+  getOverdue: async () => {
+    const result = await request('/communication/admin/overdue');
+    return result.data?.data || result.data || [];
+  },
   getQueue: async () => {
     const result = await request('/communication/admin/queue');
     return result.data?.data || result.data || [];

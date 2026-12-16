@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Plus, Edit, Trash2, Loader2, User } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { studentOps } from '../store';
+import { studentOps, classOps, leadOps } from '../store';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg, organizationOps, getSelectedOrg, getUserRole } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { showToast } from '../components/toast';
 import { PageShell, PageHeader } from '../components/PageShell';
+import { useDialogA11y } from '../components/Modal';
 
 export default function Students() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -18,8 +19,25 @@ export default function Students() {
   const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
+  const [lowOnly, setLowOnly] = useState(searchParams.get('low') === '1');
+  const [nextClass, setNextClass] = useState({}); // student_id -> {date,start_time,teacher_name}
+  const [nextClassError, setNextClassError] = useState(false);
+  useEffect(() => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    classOps.getAll({ date_from: today, status: 'scheduled' })
+      .then((rows) => {
+        const map = {};
+        (Array.isArray(rows) ? rows : [])
+          .sort((a, b) => `${a.date} ${a.start_time || ''}`.localeCompare(`${b.date} ${b.start_time || ''}`))
+          .forEach((c) => { if (!map[c.student_id]) map[c.student_id] = c; });
+        setNextClass(map); setNextClassError(false);
+      })
+      .catch(() => setNextClassError(true)); // 失败显「—」+ title，不编下节课
+  }, []);
   const [selectedOrg, setSelectedOrgState] = useState('');
   const [showModal, setShowModal] = useState(searchParams.get('action') === 'add');
+  const studentModalRef = useRef(null);
+  useDialogA11y(showModal, useCallback(() => setShowModal(false), []), studentModalRef);
   const [editingStudent, setEditingStudent] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orgs, setOrgs] = useState([]);
@@ -114,7 +132,17 @@ export default function Students() {
       if (editingStudent) {
         await studentOps.update(editingStudent.id, apiData);
       } else {
-        await studentOps.add(apiData);
+        const created = await studentOps.add(apiData);
+        const leadId = searchParams.get('lead_id');
+        if (leadId && created?.id) {
+          try {
+            await leadOps.update(leadId, { status: 'converted', student_id: created.id });
+            showToast('学员已创建，线索已标记已转化', 'success');
+          } catch (e) {
+            showToast('学员已创建，但线索转化回写失败：' + e.message, 'error');
+          }
+          setSearchParams({}, { replace: true });
+        }
       }
       setShowModal(false);
       setEditingStudent(null);
@@ -163,9 +191,13 @@ export default function Students() {
 
   const filteredStudents = students.filter(s => {
     const matchesSearch = s.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      s.english_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       s.phone?.includes(searchTerm);
     const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const remaining = s.remaining_hours != null ? parseFloat(s.remaining_hours)
+      : (parseFloat(s.total_hours) || 0) - (parseFloat(s.used_hours) || 0);
+    const matchesLow = !lowOnly || remaining <= 3;
+    return matchesSearch && matchesStatus && matchesLow;
   });
 
   const getStudentRemaining = (student) => {
@@ -201,7 +233,7 @@ export default function Students() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
           <input
             type="text"
-            placeholder="搜索学生姓名或电话..."
+            placeholder="搜索学生姓名或电话..." aria-label="搜索学生"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow"
@@ -213,7 +245,12 @@ export default function Students() {
             onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} 
             className="w-full sm:w-auto focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
           />
-          <select
+          <button type="button" onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly}
+            title="剩余课时 ≤3（含 ≤0）"
+            className={`px-4 py-2 rounded-lg border text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${lowOnly ? 'bg-danger-500 text-white border-danger-500' : 'bg-white text-gray-600 border-gray-200 hover:border-danger-300'}`}>
+            低课时 ≤3
+          </button>
+          <select aria-label="按状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full sm:w-auto px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow bg-white"
@@ -250,8 +287,9 @@ export default function Students() {
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500 hidden md:table-cell">所属机构</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">联系方式</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">剩余课时</th>
+                  <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500 hidden lg:table-cell">下节课</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">状态</th>
-                  <th className="text-right px-4 md:px-6 py-4 font-medium text-gray-500">操作</th>
+                  <th className="text-right px-4 md:px-6 py-4 font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -274,7 +312,7 @@ export default function Students() {
                                 <span className="truncate">{student.name}</span>
                                 {getGenderBadge(student.gender)}
                               </div>
-                              {student.english_name && <div className="text-sm text-gray-400 truncate">{student.english_name}</div>}
+                              {student.english_name && <div className="text-sm text-gray-500 truncate">{student.english_name}</div>}
                               <div className="text-xs md:text-sm text-gray-500 flex gap-2">
                                 {student.grade && <span>等级: {student.grade}</span>}
                                 {student.age && <span>年龄: {student.age}岁</span>}
@@ -289,7 +327,7 @@ export default function Students() {
                         </td>
                         <td className="px-4 md:px-6 py-4">
                           <div className="text-gray-600">{student.phone}</div>
-                          {student.email && <div className="text-xs text-gray-400 truncate max-w-[150px]" title={student.email}>{student.email}</div>}
+                          {student.email && <div className="text-xs text-gray-500 truncate max-w-[150px]" title={student.email}>{student.email}</div>}
                           {(student.parent_name || student.parentName) && (
                             <div className="text-xs text-gray-500 mt-0.5">家长: {student.parent_name || student.parentName}</div>
                           )}
@@ -301,6 +339,16 @@ export default function Students() {
                             {remaining} 节
                           </span>
                         </td>
+                        <td className="px-4 md:px-6 py-4 hidden lg:table-cell">
+                          {nextClass[student.id] ? (
+                            <span className="text-gray-700">{nextClass[student.id].date}
+                              {nextClass[student.id].start_time ? ` ${String(nextClass[student.id].start_time).slice(0, 5)}` : ''}
+                              {nextClass[student.id].teacher_name ? <span className="text-gray-500"> · {nextClass[student.id].teacher_name}</span> : null}
+                            </span>
+                          ) : (
+                            <span className="text-gray-500" title={nextClassError ? '下节课加载失败' : '暂无已排课程'}>—</span>
+                          )}
+                        </td>
                         <td className="px-4 md:px-6 py-4">
                           <Badge variant={
                             student.status === 'active' ? 'success' :
@@ -310,7 +358,7 @@ export default function Students() {
                             {student.status === 'active' ? '学习中' : student.status === 'inactive' ? '已暂停' : '已结课'}
                           </Badge>
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-right">
+                        <td className="px-4 md:px-6 py-4 text-right sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">
                           <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => handleEdit(student)}
@@ -340,7 +388,7 @@ export default function Students() {
       {/* 弹窗部分可稍后进一步封装 Modal 组件，此处先优化基础样式 */}
       {showModal && (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div ref={studentModalRef} role="dialog" aria-modal="true" aria-label={editingStudent ? '编辑学生' : '添加学生'} tabIndex={-1} className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden outline-none">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h2 className="text-xl font-semibold text-gray-800">
                 {editingStudent ? '编辑学生' : '添加学生'}
@@ -357,8 +405,8 @@ export default function Students() {
               <form id="student-form" onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">姓名 *</label>
-                    <input
+                    <label htmlFor="student-field-0" className="block text-sm font-medium text-gray-700 mb-1">姓名 *</label>
+                    <input id="student-field-0"
                       type="text"
                       required
                       value={formData.name}
@@ -367,8 +415,8 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">英文名 *</label>
-                    <input
+                    <label htmlFor="student-field-1" className="block text-sm font-medium text-gray-700 mb-1">英文名 *</label>
+                    <input id="student-field-1"
                       type="text"
                       required
                       value={formData.english_name}
@@ -378,8 +426,8 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">性别</label>
-                    <select
+                    <label htmlFor="student-field-2" className="block text-sm font-medium text-gray-700 mb-1">性别</label>
+                    <select id="student-field-2"
                       value={formData.gender}
                       onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
@@ -391,8 +439,8 @@ export default function Students() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">年龄</label>
-                    <input
+                    <label htmlFor="student-field-3" className="block text-sm font-medium text-gray-700 mb-1">年龄</label>
+                    <input id="student-field-3"
                       type="number"
                       value={formData.age}
                       onChange={(e) => setFormData({ ...formData, age: e.target.value })}
@@ -401,8 +449,8 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">电话</label>
-                    <input
+                    <label htmlFor="student-field-4" className="block text-sm font-medium text-gray-700 mb-1">电话</label>
+                    <input id="student-field-4"
                       type="tel"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -410,8 +458,8 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">邮箱</label>
-                    <input
+                    <label htmlFor="student-field-5" className="block text-sm font-medium text-gray-700 mb-1">邮箱</label>
+                    <input id="student-field-5"
                       type="email"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -419,8 +467,8 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">等级</label>
-                    <select
+                    <label htmlFor="student-field-6" className="block text-sm font-medium text-gray-700 mb-1">等级</label>
+                    <select id="student-field-6"
                       value={formData.grade}
                       onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
@@ -436,8 +484,8 @@ export default function Students() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">状态</label>
-                    <select
+                    <label htmlFor="student-field-7" className="block text-sm font-medium text-gray-700 mb-1">状态</label>
+                    <select id="student-field-7"
                       value={formData.status || 'active'}
                       onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
@@ -450,8 +498,8 @@ export default function Students() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">家长姓名</label>
-                  <input
+                  <label htmlFor="student-field-8" className="block text-sm font-medium text-gray-700 mb-1">家长姓名</label>
+                  <input id="student-field-8"
                     type="text"
                     value={formData.parentName}
                     onChange={(e) => setFormData({ ...formData, parentName: e.target.value })}
@@ -459,8 +507,8 @@ export default function Students() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">备注</label>
-                  <textarea
+                  <label htmlFor="student-field-9" className="block text-sm font-medium text-gray-700 mb-1">备注</label>
+                  <textarea id="student-field-9"
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                     rows={3}
@@ -470,8 +518,8 @@ export default function Students() {
                 
                 {orgs.length > 1 && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">所属机构</label>
-                    <select
+                    <label htmlFor="student-field-10" className="block text-sm font-medium text-gray-700 mb-1">所属机构</label>
+                    <select id="student-field-10"
                       value={formData.organization_id}
                       onChange={(e) => setFormData({ ...formData, organization_id: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"

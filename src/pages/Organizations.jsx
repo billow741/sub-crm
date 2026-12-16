@@ -178,12 +178,12 @@ export default function Organizations() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => handleEdit(org)} className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors">
-                      <Edit2 size={16} />
+                  <div className="flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
+                    <button onClick={() => handleEdit(org)} aria-label={`编辑机构 ${org.name || ''}`} title="编辑机构" className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                      <Edit2 size={16} aria-hidden="true" />
                     </button>
-                    <button onClick={() => handleDelete(org)} className="p-1.5 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-md transition-colors">
-                      <Trash2 size={16} />
+                    <button onClick={() => handleDelete(org)} aria-label={`删除机构 ${org.name || ''}`} title="删除机构" className="p-1.5 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500">
+                      <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
