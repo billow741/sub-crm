@@ -206,7 +206,10 @@
     .fb-btn-cancel{padding:10px 22px;border:1px solid #D1D5DB;border-radius:10px;background:#fff;min-height:44px}
     .fb-btn-submit{padding:10px 26px;border-radius:10px;background:#B45309;color:#fff;font-weight:700;min-height:44px}
     .fb-btn-submit:hover{background:#92400E}
-    @media(min-width:900px){.fb-cols{grid-template-columns:minmax(320px,5fr) 7fr;align-items:start;grid-template-areas:"lefttop content" "lefttop pron" "nextwrap gram" "nextwrap stars" "nextwrap summary" ". status"}}
+    /* Desktop two independent columns: fine 8px rows + per-card row span (JS below)
+       so the left column expanding (Key Points) never stretches right-column gaps.
+       DOM order (task-flow Tab order) is unchanged; columns assigned by class. */
+    @media(min-width:900px){.fb-cols{grid-template-columns:minmax(320px,5fr) 7fr;align-items:start;grid-template-areas:none;grid-auto-rows:8px;grid-auto-flow:dense;column-gap:14px;row-gap:0}.fb-cols>*{grid-area:auto}.fb-a-lefttop,.fb-a-nextwrap{grid-column:1}.fb-a-content,.fb-a-pron,.fb-a-gram,.fb-a-stars,.fb-a-summary,.fb-a-status{grid-column:2}}
     @media(max-width:640px){.fb-star-anchor{display:none}.fb-tb-grid{grid-template-columns:1fr 1fr!important}.fb-body{padding:12px 12px 0}.fb-header{padding:10px 14px;gap:8px}.fb-header h2{font-size:16px}}
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
@@ -5675,6 +5678,34 @@ async function submitChangePassword(e) {
     });
     wrap.appendChild(btn);
   });
+})();
+</script>
+<script>
+/* Feedback two-column layout: each card spans ceil((height+14px gap)/8px) fine
+   grid rows in its own column, so left/right columns stack independently and
+   expanding Key Points on the left never pushes right-column cards apart. */
+(function(){
+  var cols=document.querySelector('.fb-cols'); if(!cols) return;
+  var items=Array.prototype.slice.call(cols.children);
+  var mq=window.matchMedia('(min-width:900px)');
+  var running=false;
+  function layout(){
+    if(running) return; running=true;
+    if(!mq.matches){ items.forEach(function(i){ if(i.style.gridRowEnd) i.style.gridRowEnd=''; }); running=false; return; }
+    items.forEach(function(i){
+      var h=i.getBoundingClientRect().height;
+      if(!h) return;
+      var v='span '+Math.max(1,Math.ceil((h+14)/8));
+      if(i.style.gridRowEnd!==v) i.style.gridRowEnd=v;
+    });
+    running=false;
+  }
+  function schedule(){ layout(); }
+  if(window.ResizeObserver){ var ro=new ResizeObserver(schedule); items.forEach(function(i){ ro.observe(i); }); }
+  window.addEventListener('resize',schedule);
+  if(mq.addEventListener) mq.addEventListener('change',schedule);
+  document.addEventListener('DOMContentLoaded',schedule);
+  schedule();
 })();
 </script>
 </body>
