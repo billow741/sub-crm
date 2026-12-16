@@ -890,7 +890,7 @@ window.copyText=async function(text,btn){
     <div id="fb-suggestions-box" class="hidden mb-3 p-3 bg-gradient-to-b from-purple-50/90 to-white border border-purple-200 rounded-lg shadow-xs space-y-2.5">
       <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-purple-100">
         <div class="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-          <i data-lucide="book" class="w-4 h-4 text-purple-600"></i> <span id="fb-suggest-unit-title">Unit Content</span>
+          <i data-lucide="book" class="w-4 h-4 text-purple-600"></i> <span id="fb-suggest-unit-title">Unit Content</span> <button type="button" id="fb-suggest-retry-btn" onclick="refreshTextbookSuggestions()" class="hidden text-xs px-2 py-0.5 bg-blue-600 text-white font-semibold rounded-md">Retry</button>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" onclick="selectAllCoreVocab()" class="text-xs px-2 py-0.5 bg-purple-200 hover:bg-purple-300 text-purple-800 rounded font-medium"><i data-lucide="zap" class="w-3.5 h-3.5 inline-block align-[-2px]"></i> Select Core Words</button>
@@ -1293,7 +1293,8 @@ function getEffectiveApiBase() {
   return API_BASE;
 }
 
-async function apiGet(endpoint) {
+async function apiGet(endpoint, opts) {
+  var timeoutMs = (opts && opts.timeoutMs) || 8000;
   var isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
@@ -1304,7 +1305,7 @@ async function apiGet(endpoint) {
     var url = urls[i];
     try {
       var controller = new AbortController();
-      var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
+      var timeoutId = setTimeout(function() { controller.abort(); }, timeoutMs);
       var res = await fetch(url, { headers: window.__authHeaders(), signal: controller.signal });
       clearTimeout(timeoutId);
       if (res.status === 401) { window.handle401(); throw new Error('Session expired. Please log in again.'); }
@@ -2339,8 +2340,26 @@ async function refreshTextbookSuggestions(overrideUnit) {
   if (pFrom) url += '&page_from=' + encodeURIComponent(pFrom);
   if (pTo) url += '&page_to=' + encodeURIComponent(pTo);
 
+  if (toggleBtn) toggleBtn.classList.remove('hidden');
+  if (box) box.classList.remove('hidden');
+  isSuggestBoxOpen = true;
+  if (titleEl) titleEl.textContent = 'Loading key points…';
+  var retryBtn0 = document.getElementById('fb-suggest-retry-btn');
+  if (retryBtn0) retryBtn0.classList.add('hidden');
   try {
-    var res = await apiGet(url);
+    var res = null, lastErr = null;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try { res = await apiGet(url, { timeoutMs: 30000 }); lastErr = null; break; }
+      catch (err) {
+        lastErr = err;
+        if (__seq !== __suggestSeq) return; // 旧请求被新请求取代，静默退出不误报
+        var retryable = err && (err.name === 'AbortError' || /Failed to fetch|NetworkError|Load failed/.test(err.message || ''));
+        if (!retryable || attempt === 2) throw err;
+        await new Promise(function(r){ setTimeout(r, 800 * (attempt + 1)); });
+        if (__seq !== __suggestSeq) return;
+      }
+    }
+    if (lastErr) throw lastErr;
     if (__seq !== __suggestSeq) return; // 过期请求不覆盖新结果/不误报错误
     var data = (res && res.data) ? res.data : null;
     // 有页码范围严格按页过滤（后端 grammar 未过滤、unit为空时全书返回，前端兜底严筛）
@@ -2416,6 +2435,8 @@ async function refreshTextbookSuggestions(overrideUnit) {
     if (box) box.classList.remove('hidden');
     isSuggestBoxOpen = true;
     if (titleEl) titleEl.textContent = 'Could not load key points — please retry or type manually';
+    var retryBtn = document.getElementById('fb-suggest-retry-btn');
+    if (retryBtn) retryBtn.classList.remove('hidden');
     updateSuggestBtnLabel();
   }
 }
