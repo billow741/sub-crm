@@ -5,13 +5,14 @@ import {
   AlertTriangle, MessageSquare, FileText, Edit, Loader2, User, CheckCircle, 
   X, Calculator, FileCheck, FileSignature, BookOpen, Copy, ExternalLink, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, API_BASE_URL } from '../store';
+import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, teacherOps, API_BASE_URL } from '../store';
 import { request, textbookOps } from '../store/api';
 import AdjustHoursModal from '../components/AdjustHoursModal';
 import AppBindCard from '../components/AppBindCard';
 import CompanionPracticeCard from '../components/CompanionPracticeCard';
 import CompanionAssignmentsCard from '../components/CompanionAssignmentsCard';
 import { Card, CardHeader } from '../components/ui/Card';
+import { escapeHtml, newIdempotencyKey } from '../utils/escapeHtml';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 
@@ -40,7 +41,11 @@ export default function StudentDetail() {
   const [textbookProgress, setTextbookProgress] = useState([]);
   const [showAssessmentFeedback, setShowAssessmentFeedback] = useState(null);
   const [showProgressReportModal, setShowProgressReportModal] = useState(null);
-  const [classForm, setClassForm] = useState({ date: '', hours: 1, notes: '' });
+  const [classForm, setClassForm] = useState({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '' });
+  const [teachers, setTeachers] = useState([]);
+  const [addingClass, setAddingClass] = useState(false);
+  const [addClassKey, setAddClassKey] = useState('');
+  useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
   const [classPage, setClassPage] = useState(1);
   const [parentBindCode, setParentBindCode] = useState(null); // { code } 家长绑定码弹窗
   const [generatingBindCode, setGeneratingBindCode] = useState(false);
@@ -159,10 +164,19 @@ export default function StudentDetail() {
       alert(`课时不足！当前剩余 ${totalRemaining} 节，需要 ${hoursToConsume} 节。请先购买课时。`);
       return;
     }
+    if (!classForm.teacherId || !classForm.startTime) { alert('补录已完课须选择教师并填写开始时间'); return; }
+    if (addingClass) return;
+    setAddingClass(true);
     try {
-      await classOps.add(id, { ...classForm, studentId: id, hours: hoursToConsume });
+      await classOps.add(id, {
+        date: classForm.date, start_time: classForm.startTime,
+        teacher_id: Number(classForm.teacherId),
+        teacher: teachers.find((t) => String(t.id) === String(classForm.teacherId))?.name || '',
+        notes: classForm.notes, hours: hoursToConsume, complete_now: true,
+        idempotency_key: addClassKey || newIdempotencyKey('class-record'),
+      });
       setShowClassModal(false);
-      setClassForm({ date: '', hours: 1, notes: '' });
+      setClassForm({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '' });
       const [packagesData, classesData] = await Promise.all([
         packageOps.getByStudent(id),
         classOps.getByStudent(id)
@@ -174,6 +188,8 @@ export default function StudentDetail() {
       if (s) setStudent(s);
     } catch (err) {
       alert('添加失败：' + err.message);
+    } finally {
+      setAddingClass(false);
     }
   };
 
@@ -545,7 +561,7 @@ export default function StudentDetail() {
                 <Clock className="w-4 h-4 text-primary-600" />
                 最近上课
               </h3>
-              <Button variant="ghost" size="sm" onClick={() => setShowClassModal(true)}>
+              <Button variant="ghost" size="sm" onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowClassModal(true); }}>
                 <Plus className="w-4 h-4 mr-1" /> 添加
               </Button>
             </CardHeader>
@@ -709,7 +725,7 @@ export default function StudentDetail() {
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">记录每堂课的消课详情、教学进度、教师反馈与作业布置</p>
             </div>
-            <Button onClick={() => setShowClassModal(true)}>
+            <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowClassModal(true); }}>
               <Plus className="w-4 h-4 mr-1.5" /> 记录上课
             </Button>
           </CardHeader>
@@ -1138,6 +1154,27 @@ export default function StudentDetail() {
                   />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">授课教师 *</label>
+                  <select
+                    required value={classForm.teacherId}
+                    onChange={(e) => setClassForm({ ...classForm, teacherId: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                  >
+                    <option value="">选择授课老师</option>
+                    {teachers.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">开始时间 *</label>
+                  <input
+                    type="time" required value={classForm.startTime}
+                    onChange={(e) => setClassForm({ ...classForm, startTime: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">消耗课时 *</label>
                   <input
                     type="number" required min="0.1" step="0.01" value={classForm.hours} onChange={(e) => setClassForm({ ...classForm, hours: parseFloat(e.target.value) })}
@@ -1155,7 +1192,7 @@ export default function StudentDetail() {
               </div>
               <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
                 <Button variant="outline" type="button" onClick={() => setShowClassModal(false)}>取消</Button>
-                <Button type="submit">保存</Button>
+                <Button type="submit" disabled={addingClass}>{addingClass ? '提交中…' : '补录并扣时'}</Button>
               </div>
             </form>
           </Card>
@@ -1818,7 +1855,9 @@ export default function StudentDetail() {
   // ===== Report Window Function =====
   function openAssessmentReport(assessment) {
     const reportWindow = window.open('', '_blank', 'width=800,height=900');
-    reportWindow.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>评估报告 - ${assessment.student_name || ''}</title>`);
+    if (!reportWindow) { alert('浏览器拦截了打印窗口，请允许本站弹窗后重试'); return; }
+    reportWindow.opener = null;
+    reportWindow.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>评估报告 - ${escapeHtml(assessment.student_name || '')}</title>`);
     reportWindow.document.write(`<style>${getReportPrintCSS()}</style></head><body>`);
     reportWindow.document.write('<div id="loading" style="text-align:center;padding:60px;color:#94a3b8;">加载中...</div>');
     reportWindow.document.write('</body></html>');
@@ -1838,7 +1877,7 @@ export default function StudentDetail() {
       for (let i = 1; i <= 5; i++) h += `<span class="star ${i <= val ? 'active' : ''}">★</span>`;
       return h + '</span>';
     };
-    const esc = (s) => { if (!s) return ''; return String(s).replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c])); };
+    const esc = escapeHtml; // 真转义（旧映射表为空操作，教师字段可注入脚本）
 
     let html = '<div class="report-page">';
     html += '<div class="report-header">';

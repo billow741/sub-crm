@@ -6,6 +6,7 @@ import TeacherFilter from '../components/TeacherFilter';
 import CopyWeekModal from '../components/CopyWeekModal';
 import { setSelectedOrg, organizationOps } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
+import { newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 
@@ -67,6 +68,9 @@ export default function Schedule() {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [scheduleKey, setScheduleKey] = useState('');
+  const [copying, setCopying] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [selectedOrg, setSelectedOrgState] = useState('');
   const [selectedTeacherIds, setSelectedTeacherIds] = useState(new Set());
@@ -226,7 +230,7 @@ export default function Schedule() {
       organization_id: ''
     });
     setEditingSchedule(null);
-    setShowModal(true);
+    { setScheduleKey(newIdempotencyKey('schedule')); setShowModal(true); };
   };
 
   const handleEditSchedule = (schedule) => {
@@ -261,7 +265,7 @@ export default function Schedule() {
       is_trial: schedule.is_trial ? true : false,
       organization_id: orgId ? String(orgId) : ''
     });
-    setShowModal(true);
+    { setScheduleKey(newIdempotencyKey('schedule')); setShowModal(true); };
   };
 
   const handleDeleteSchedule = async (scheduleId) => {
@@ -317,6 +321,9 @@ export default function Schedule() {
 
   // 确认复制:对每条预览的课循环 POST
   const handleCopyConfirm = async (previewList, onProgress) => {
+    if (copying) return;
+    setCopying(true);
+    try {
     let done = 0;
     const errors = [];
 
@@ -365,7 +372,9 @@ export default function Schedule() {
       };
 
       try {
-        await classOps.add(newClass.student_id, newClass);
+        // 确定性幂等键：同一源课复制到同一日期重跑不双建
+        await classOps.add(newClass.student_id,
+          { ...newClass, idempotency_key: `copy-${item.source_id}-${item.new_date}` });
         done++;
         if (onProgress) onProgress(done);
       } catch (err) {
@@ -379,16 +388,22 @@ export default function Schedule() {
       alert(`✅ 成功复制 ${done} 条排课`);
     }
     loadData();
+    } finally {
+      setCopying(false);
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return; // 包A防重复提交
+    setSubmitting(true);
     
     try {
       // 计算结束时间
       const [hours, minutes] = formData.time.split(':').map(Number);
       if (hours < 8 || hours > 21) {
         alert('排课时间必须在 08:00 ~ 21:00 (8:00 AM - 9:00 PM) 之间');
+        setSubmitting(false);
         return;
       }
       const totalMinutes = hours * 60 + minutes + formData.duration;
@@ -436,15 +451,18 @@ export default function Schedule() {
       } else {
         if (!scheduleData.student_id) {
           alert('请选择学生');
+          setSubmitting(false);
           return;
         }
-        await classOps.add(scheduleData.student_id, scheduleData);
+        await classOps.add(scheduleData.student_id,
+          { ...scheduleData, idempotency_key: scheduleKey || newIdempotencyKey('schedule') });
       }
       
       setShowModal(false);
       setEditingSchedule(null);
       loadData();
     } catch (err) {
+      setScheduleKey(newIdempotencyKey('schedule')); // 失败后换键，允许改后重提
       // 后端冲突拦截（409）
       const msg = err?.message || '';
       if (msg.includes('TEACHER_CONFLICT') || msg.includes('教师时间冲突')) {
@@ -452,6 +470,8 @@ export default function Schedule() {
       } else {
         alert('保存失败：' + msg);
       }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -886,9 +906,10 @@ export default function Schedule() {
               <Button
                 type="submit"
                 form="schedule-form"
+                disabled={submitting}
                 className="flex-1"
               >
-                保存
+                {submitting ? '提交中…' : '保存'}
               </Button>
             </div>
           </div>

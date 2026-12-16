@@ -677,6 +677,9 @@ export default function Reports() {
                     </option>
                   ))}
                 </select>
+                <span className="text-xs text-gray-400">
+                  当前口径：{selectedOrgId === 'all' ? '全部机构' : (organizations.find((o) => String(o.id) === String(selectedOrgId))?.name || selectedOrgId)}
+                </span>
               </div>
             )}
           </div>

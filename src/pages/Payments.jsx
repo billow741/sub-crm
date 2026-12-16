@@ -3,6 +3,7 @@ import { CreditCard, Plus, User, Calendar, Trash2, Search, DollarSign, Receipt, 
 import { Link } from 'react-router-dom';
 import { studentOps, paymentOps } from '../store';
 import OrgFilter from '../components/OrgFilter';
+import { newIdempotencyKey } from '../utils/escapeHtml';
 import { setSelectedOrg, organizationOps } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -14,6 +15,8 @@ export default function Payments() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrg, setSelectedOrgState] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [paymentKey, setPaymentKey] = useState('');
   const [loading, setLoading] = useState(true);
   const [orgs, setOrgs] = useState([]);
   const [formData, setFormData] = useState({
@@ -56,13 +59,16 @@ export default function Payments() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return; // 包A防重复：in-flight 拦截连点，幂等键防重试双入账
+    setSubmitting(true);
     try {
       await paymentOps.add(formData.studentId, {
         amount: parseFloat(formData.amount) || 0,
         date: formData.date,
         payment_method: formData.method,
         description: formData.notes,
-        hours: parseFloat(formData.packageHours) || 0
+        hours: parseFloat(formData.packageHours) || 0,
+        idempotency_key: paymentKey || newIdempotencyKey('payment')
       });
 
       setShowModal(false);
@@ -79,6 +85,8 @@ export default function Payments() {
       loadPayments();
     } catch (err) {
       alert('保存失败：' + err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -165,7 +173,7 @@ export default function Payments() {
           <p className="text-sm text-gray-500 mt-1">管理学员课时缴费明细与流水统计</p>
         </div>
         <Button
-          onClick={() => setShowModal(true)}
+          onClick={() => { setPaymentKey(newIdempotencyKey('payment')); setShowModal(true); }}
           className="gap-2 self-start sm:self-auto shadow-sm"
         >
           <Plus className="w-4 h-4" />
@@ -535,9 +543,10 @@ export default function Payments() {
               <Button
                 type="submit"
                 form="payment-form"
+                disabled={submitting}
                 className="flex-1"
               >
-                确认收款
+                {submitting ? '提交中…' : '确认收款'}
               </Button>
             </div>
           </div>

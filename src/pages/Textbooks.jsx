@@ -88,26 +88,27 @@ export default function Textbooks() {
     return acc;
   }, {});
 
-  // AI 视觉模型设置 (支持 localStorage 持久化)
+  // AI 模型设置：密钥由服务端托管（Worker env 注入），前端永不持有/下发 apiKey（包A止血）。
+  // 本地只存 provider/baseUrl/model 偏好记录；旧 localStorage 里的密钥读到即清除。
   const [llmConfig, setLlmConfig] = useState(() => {
     try {
       const saved = localStorage.getItem('sb_llm_config');
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        const { apiKey: _dropped, ...rest } = parsed || {};
+        if (_dropped) localStorage.setItem('sb_llm_config', JSON.stringify(rest));
+        return { provider: 'nvidia', baseUrl: '', model: '', ...rest, apiKey: '' };
       }
     } catch {}
-    return {
-      provider: 'nvidia',
-      baseUrl: 'https://integrate.api.nvidia.com/v1',
-      apiKey: '',
-      model: 'minimaxai/minimax-m3.1-flash'
-    };
+    return { provider: 'nvidia', baseUrl: '', apiKey: '', model: '' };
   });
 
   const saveLlmConfig = (newCfg) => {
-    setLlmConfig(newCfg);
+    const { apiKey: _dropped, ...rest } = newCfg || {};
+    const clean = { ...rest, apiKey: '' };
+    setLlmConfig(clean);
     try {
-      localStorage.setItem('sb_llm_config', JSON.stringify(newCfg));
+      localStorage.setItem('sb_llm_config', JSON.stringify(rest));
     } catch {}
   };
 
@@ -441,14 +442,8 @@ export default function Textbooks() {
         fd.append('content_schema', JSON.stringify(curBook.content_schema));
       }
 
-      if (llmConfig.baseUrl) fd.append('llm_base_url', llmConfig.baseUrl);
-      if (llmConfig.apiKey) fd.append('llm_api_key', llmConfig.apiKey);
-      if (llmConfig.model) fd.append('llm_model', llmConfig.model);
 
       const headers = authHeaders();
-      if (llmConfig.baseUrl) headers['X-LLM-Base-Url'] = llmConfig.baseUrl;
-      if (llmConfig.apiKey) headers['X-LLM-Api-Key'] = llmConfig.apiKey;
-      if (llmConfig.model) headers['X-LLM-Model'] = llmConfig.model;
 
       const res = await fetch(`${API_BASE_URL}/textbooks/preview-unit/${selectedBookCode}/${selectedUnitNum}`, {
         method: 'POST',
@@ -2413,9 +2408,6 @@ A Day at the Beach ... 10`
         'Content-Type': 'application/json',
         ...authHeaders()
       };
-      if (llmConfig?.baseUrl) headers['X-LLM-Base-Url'] = llmConfig.baseUrl;
-      if (llmConfig?.apiKey) headers['X-LLM-Api-Key'] = llmConfig.apiKey;
-      if (llmConfig?.model) headers['X-LLM-Model'] = llmConfig.model;
 
       const resp = await fetch(`${API_BASE_URL}/textbooks/detect-toc/${bookCode}`, {
         method: 'POST',
@@ -2425,9 +2417,6 @@ A Day at the Beach ... 10`
           images: singleCollageBase64 ? [singleCollageBase64] : [],
           structure_type: isOxfordPhonics ? 'unit' : (bookSchema?.structure_type || (bookCode?.startsWith('WE') ? 'lesson' : 'unit')),
           book_name: bookName,
-          llm_base_url: llmConfig?.baseUrl,
-          llm_api_key: llmConfig?.apiKey,
-          llm_model: llmConfig?.model
         })
       });
       let json = {};
@@ -2812,14 +2801,8 @@ A Day at the Beach ... 10`
         }
 
         if (bookSchema) fd.append('content_schema', JSON.stringify(bookSchema));
-        if (llmConfig?.baseUrl) fd.append('llm_base_url', llmConfig.baseUrl);
-        if (llmConfig?.apiKey) fd.append('llm_api_key', llmConfig.apiKey);
-        if (llmConfig?.model) fd.append('llm_model', llmConfig.model);
 
         const reqHeaders = authHeaders();
-        if (llmConfig?.baseUrl) reqHeaders['X-LLM-Base-Url'] = llmConfig.baseUrl;
-        if (llmConfig?.apiKey) reqHeaders['X-LLM-Api-Key'] = llmConfig.apiKey;
-        if (llmConfig?.model) reqHeaders['X-LLM-Model'] = llmConfig.model;
 
         const res = await fetch(`${API_BASE_URL}/textbooks/preview-unit/${bookCode}/${item.unit_number}`, {
           method: 'POST',
@@ -4234,10 +4217,8 @@ function LlmSettingsModal({ config, onSave, onClose }) {
     setFetchingModels(true);
     setTestResult(null);
     try {
-      const q = new URLSearchParams();
-      if (form.baseUrl) q.set('base_url', form.baseUrl);
-      if (form.apiKey) q.set('api_key', form.apiKey);
-      const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models?${q.toString()}`, {
+      // 服务端托管：不带 base_url/api_key 覆盖参数（后端拒绝覆盖，密钥永不经浏览器）
+      const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models`, {
         headers: authHeaders()
       });
       const json = await resp.json();
@@ -4268,16 +4249,12 @@ function LlmSettingsModal({ config, onSave, onClose }) {
           'Content-Type': 'application/json',
           ...authHeaders()
         },
-        body: JSON.stringify({
-          base_url: form.baseUrl,
-          api_key: form.apiKey || undefined,
-          model: form.model
-        })
+        body: JSON.stringify({}) // 测试服务端托管配置，不下发任何密钥/覆盖参数
       });
       const json = await resp.json();
 
       if (json.data?.success) {
-        const keyInfo = form.apiKey ? '自定义 API Key' : '服务端预置 NVIDIA Key';
+        const keyInfo = '服务端托管密钥';
         setTestResult({
           success: true,
           msg: `✅ 连接成功！(使用: ${keyInfo})\n响应耗时: ${json.data.elapsed_ms}ms\n生效模型: ${json.data.model}\n模型回复: "${json.data.reply}"`
@@ -4299,12 +4276,8 @@ function LlmSettingsModal({ config, onSave, onClose }) {
 
   const handleSave = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!form.model || !form.model.trim()) {
-      alert('请填写有效的模型名称 (Model Name)');
-      return;
-    }
-    onSave(form);
-    alert(`✅ AI 模型配置已成功更新并生效！\n当前模型: ${form.model}`);
+    onSave({ ...form, apiKey: '' });
+    alert('✅ 本地偏好已保存。密钥与生效模型由服务端托管，此处选择仅作本地记录、不下发。');
     onClose();
   };
 
@@ -4321,7 +4294,7 @@ function LlmSettingsModal({ config, onSave, onClose }) {
             </div>
             <div>
               <h2 className="text-base font-bold text-gray-900">AI 大模型配置中心</h2>
-              <p className="text-xs text-gray-500 font-medium">支持自由手动修改模型名称、实时拉取最新模型、切换 NVIDIA NIM 或自定义接口</p>
+              <p className="text-xs text-gray-500 font-medium">密钥与生效模型由服务端托管；此处仅记录本地偏好，测试连接测的是服务端配置</p>
             </div>
           </div>
           <Button variant="ghost" size="sm" onClick={onClose} className="w-8 h-8 p-0 rounded-full bg-white hover:bg-gray-100">
@@ -4484,13 +4457,13 @@ function LlmSettingsModal({ config, onSave, onClose }) {
             <div>
               <label className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-bold text-gray-700">API Key (密钥)</span>
-                <Badge variant="secondary" className="text-[10px] bg-gray-200 text-gray-600 border-0">保存在本地浏览器中，调用时直接传输</Badge>
+                <Badge variant="secondary" className="text-[10px] bg-gray-200 text-gray-600 border-0">服务端托管 · 前端不持有密钥</Badge>
               </label>
               <PasswordInput
                 
                 value={form.apiKey || ''}
                 onChange={e => setForm({ ...form, apiKey: e.target.value })}
-                placeholder="留空则自动使用服务端配置的 NVIDIA NIM Key (如需使用个人 Key 可输入 nvapi-...)"
+                placeholder="密钥由服务端托管，无需也不可在此填写" disabled
                 className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
               />
             </div>

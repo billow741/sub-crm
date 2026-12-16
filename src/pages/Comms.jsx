@@ -60,8 +60,14 @@ export default function Comms() {
   const [actionForms, setActionForms] = useState({});
   // 底部回复与内部备注状态
   const [bottomActionTab, setBottomActionTab] = useState('reply'); // 'reply' | 'note'
-  const [directReplyText, setDirectReplyText] = useState('');
-  const [internalNoteText, setInternalNoteText] = useState('');
+  // 包A草稿按会话隔离：{ [conversation_id]: { reply, note } }，切会话不串话、切回恢复
+  const [drafts, setDrafts] = useState({});
+  const directReplyText = drafts[selectedConversationId]?.reply || '';
+  const internalNoteText = drafts[selectedConversationId]?.note || '';
+  const setDirectReplyText = (v) => setDrafts((prev) => ({
+    ...prev, [selectedConversationId]: { ...prev[selectedConversationId], reply: v } }));
+  const setInternalNoteText = (v) => setDrafts((prev) => ({
+    ...prev, [selectedConversationId]: { ...prev[selectedConversationId], note: v } }));
 
   // 正在提交的状态: { [key]: boolean }
   const [submitting, setSubmitting] = useState({});

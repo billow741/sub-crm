@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Database, Settings, Calculator, Sparkles } from 'lucide-react';
+import { Database, Settings, Calculator, Sparkles, AlertTriangle } from 'lucide-react';
 import { adminOps, request } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';

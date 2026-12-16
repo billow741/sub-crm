@@ -4,6 +4,7 @@ import { request, organizationOps } from '../store/api';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { newIdempotencyKey } from '../utils/escapeHtml';
 
 export default function OrgSettlements() {
   const [settlements, setSettlements] = useState([]);
@@ -17,6 +18,9 @@ export default function OrgSettlements() {
   const [genForm, setGenForm] = useState({ org_id: '', period_start: '', period_end: '' });
   const [previewData, setPreviewData] = useState(null);
   const [payRef, setPayRef] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [genKey, setGenKey] = useState('');
 
   useEffect(() => {
     loadOrgs();
@@ -64,13 +68,16 @@ export default function OrgSettlements() {
   };
 
   const handleGenerate = async () => {
+    if (generating || !previewData) return; // 包A防重复：in-flight + 幂等键 + 必须先预览
+    setGenerating(true);
     try {
       await request('/org-settlements/generate', {
         method: 'POST',
         body: {
-          org_id: parseInt(genForm.org_id),
+          org_id: genForm.org_id, // 机构 id 为字符串，不 parseInt（新机构 NaN 坑）
           period_start: genForm.period_start,
           period_end: genForm.period_end,
+          idempotency_key: genKey || newIdempotencyKey('org-settle'),
         },
       });
       alert('✅ 结算单已生成');
@@ -80,10 +87,15 @@ export default function OrgSettlements() {
       loadSettlements();
     } catch (e) {
       alert('生成失败: ' + e.message);
+      setGenKey(newIdempotencyKey('org-settle'));
+    } finally {
+      setGenerating(false);
     }
   };
 
   const handlePay = async () => {
+    if (paying) return;
+    setPaying(true);
     try {
       await request(`/org-settlements/${showPayModal}/pay`, {
         method: 'POST',
@@ -95,6 +107,8 @@ export default function OrgSettlements() {
       loadSettlements();
     } catch (e) {
       alert('收款失败: ' + e.message);
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -137,7 +151,12 @@ export default function OrgSettlements() {
     ]);
     
     // Combine and add BOM for Excel UTF-8 support
-    const csvContent = '\uFEFF' + [headers, ...rows].map(e => e.join(',')).join('\n');
+    const csvCell = (v) => {
+      let t = v == null ? '' : String(v);
+      if (/^[=+\-@]/.test(t)) t = "'" + t; // 防 CSV 公式注入
+      return '"' + t.replace(/"/g, '""') + '"';
+    };
+    const csvContent = '\uFEFF' + [headers, ...rows].map(e => e.map(csvCell).join(',')).join('\n');
     
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -149,19 +168,22 @@ export default function OrgSettlements() {
     document.body.removeChild(link);
   };
 
-  const totalPending = settlements.filter(s => s.status === 'pending').reduce((sum, s) => sum + (s.amount_due_cny || 0), 0);
-  const totalPaid = settlements.filter(s => s.status === 'paid').reduce((sum, s) => sum + (s.amount_due_cny || 0), 0);
+  // 包A口径修正：待付含 partial 未付余额；已付按 paid_amount 求和（旧口径 paid 单余额恒 0）
+  const totalPending = settlements.filter(s => ['pending', 'partial'].includes(s.status))
+    .reduce((sum, s) => sum + (s.balance_due ?? s.amount_due_cny ?? 0), 0);
+  const totalPaid = settlements.reduce((sum, s) => sum + (s.paid_amount || 0), 0);
 
   const getStatusVariant = (status) => {
     switch (status) {
       case 'pending': return 'warning';
+      case 'partial': return 'warning';
       case 'paid': return 'success';
       default: return 'secondary';
     }
   };
 
   const getStatusLabel = (status) => {
-    const labels = { pending: '待付款', paid: '已付款' };
+    const labels = { pending: '待付款', partial: '部分付款', paid: '已付款', cancelled: '已取消' };
     return labels[status] || status;
   };
 
@@ -173,7 +195,7 @@ export default function OrgSettlements() {
           <p className="text-sm text-gray-500 mt-1">管理与合作机构之间的财务结算对账</p>
         </div>
         <Button
-          onClick={() => setShowGenModal(true)}
+          onClick={() => { setGenKey(newIdempotencyKey('org-settle')); setShowGenModal(true); }}
           className="shadow-sm"
         >
           <Plus className="w-5 h-5 mr-1" />
@@ -225,6 +247,7 @@ export default function OrgSettlements() {
             >
               <option value="">全部状态</option>
               <option value="pending">待付款</option>
+              <option value="partial">部分付款</option>
               <option value="paid">已付款</option>
             </select>
           </div>
@@ -279,7 +302,7 @@ export default function OrgSettlements() {
                       <Button variant="ghost" size="sm" onClick={() => loadDetail(s.id)} className="text-gray-500 hover:text-primary-600 p-1.5 h-auto">
                         <Eye className="w-4 h-4" />
                       </Button>
-                      {s.status === 'pending' && (
+                      {['pending', 'partial'].includes(s.status) && (
                         <>
                           <Button variant="ghost" size="sm" onClick={() => setShowPayModal(s.id)} className="text-gray-500 hover:text-success-600 p-1.5 h-auto" title="确认收款">
                             <CheckCircle className="w-4 h-4" />
@@ -316,7 +339,7 @@ export default function OrgSettlements() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">选择机构</label>
                 <select
                   value={genForm.org_id}
-                  onChange={(e) => setGenForm({ ...genForm, org_id: e.target.value })}
+                  onChange={(e) => { setGenForm({ ...genForm, org_id: e.target.value }); setPreviewData(null); }}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                 >
                   <option value="">请选择机构...</option>
@@ -326,12 +349,12 @@ export default function OrgSettlements() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
-                  <input type="date" value={genForm.period_start} onChange={(e) => setGenForm({ ...genForm, period_start: e.target.value })}
+                  <input type="date" value={genForm.period_start} onChange={(e) => { setGenForm({ ...genForm, period_start: e.target.value }); setPreviewData(null); }}
                     className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">结束日期</label>
-                  <input type="date" value={genForm.period_end} onChange={(e) => setGenForm({ ...genForm, period_end: e.target.value })}
+                  <input type="date" value={genForm.period_end} onChange={(e) => { setGenForm({ ...genForm, period_end: e.target.value }); setPreviewData(null); }}
                     className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
                 </div>
               </div>
@@ -358,7 +381,12 @@ export default function OrgSettlements() {
                     </div>
                   </div>
                   {previewData.total_classes === 0 && (
-                    <p className="text-xs text-danger-500 mt-3 text-center">该周期内无符合条件的完课记录</p>
+                    <p className="text-xs text-danger-500 mt-3 text-center">该周期内无未结算的完课记录</p>
+                  )}
+                  {previewData.excluded_billed_count > 0 && (
+                    <p className="text-xs text-warning-600 mt-3 text-center">
+                      已排除 {previewData.excluded_billed_count} 节已被其他结算单 bill 的课程（防重复收费）
+                    </p>
                   )}
                 </div>
               )}
@@ -367,8 +395,8 @@ export default function OrgSettlements() {
               <Button variant="outline" onClick={() => { setShowGenModal(false); setPreviewData(null); }}>
                 取消
               </Button>
-              <Button onClick={handleGenerate} disabled={!previewData || previewData.total_classes === 0}>
-                确认生成结算单
+              <Button onClick={handleGenerate} disabled={!previewData || previewData.total_classes === 0 || generating}>
+                {generating ? '生成中…' : '确认生成结算单'}
               </Button>
             </div>
           </Card>
@@ -406,7 +434,7 @@ export default function OrgSettlements() {
             </div>
             <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
               <Button variant="outline" onClick={() => { setShowPayModal(null); setPayRef(''); }}>取消</Button>
-              <Button variant="success" onClick={handlePay}>确认已收款</Button>
+              <Button variant="success" onClick={handlePay} disabled={paying}>{paying ? '提交中…' : '确认已收款'}</Button>
             </div>
           </Card>
         </div>

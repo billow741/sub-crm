@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, Plus, Trash2, User, Clock, Search, CheckCircle, XCircle, AlertCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, Loader2, X } from 'lucide-react';
-import { classOps, studentOps, packageOps } from '../store';
+import { classOps, studentOps, packageOps, teacherOps } from '../store';
 import { organizationOps, request, API_BASE_URL } from '../store/api';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
+import { escapeHtml as esc, newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 
@@ -25,10 +26,16 @@ function Classes() {
     studentId: '',
     packageId: '',
     date: new Date().toISOString().slice(0, 10),
+    startTime: '10:00',
     hours: 1,
+    teacherId: '',
     teacher: '',
     notes: ''
   });
+  const [teachers, setTeachers] = useState([]);
+  const [addingClass, setAddingClass] = useState(false);
+  const [addClassKey, setAddClassKey] = useState('');
+  useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
   const [orgs, setOrgs] = useState([]);
   const [assessments, setAssessments] = useState([]);
 
@@ -189,27 +196,33 @@ function Classes() {
     return matchesSearch && matchesTeacher && matchesStatus && matchesDate;
   });
 
+  // 包A：原「添加上课记录」建幽灵课（无教师/时间、不扣时）。改为补录已完课：
+  // 必选真教师+开始时间，complete_now 建课即完课原子扣时；in-flight+幂等键防重复提交。
   const handleAddClass = async () => {
-    if (!newClass.studentId) return;
-
-    await classOps.add(newClass.studentId, {
-      packageId: newClass.packageId || null,
-      date: newClass.date,
-      hours: parseFloat(newClass.hours) || 1,
-      teacher: newClass.teacher,
-      notes: newClass.notes
-    });
-
-    loadData();
-    setShowAddModal(false);
-    setNewClass({
-      studentId: '',
-      packageId: '',
-      date: new Date().toISOString().slice(0, 10),
-      hours: 1,
-      teacher: '',
-      notes: ''
-    });
+    if (!newClass.studentId || !newClass.teacherId || !newClass.startTime || addingClass) return;
+    setAddingClass(true);
+    try {
+      await classOps.add(newClass.studentId, {
+        date: newClass.date,
+        start_time: newClass.startTime,
+        hours: parseFloat(newClass.hours) || 1,
+        teacher_id: Number(newClass.teacherId),
+        teacher: teachers.find((t) => String(t.id) === String(newClass.teacherId))?.name || newClass.teacher,
+        notes: newClass.notes,
+        complete_now: true,
+        idempotency_key: addClassKey || newIdempotencyKey('class-record'),
+      });
+      loadData();
+      setShowAddModal(false);
+      setNewClass({
+        studentId: '', packageId: '', date: new Date().toISOString().slice(0, 10),
+        startTime: '10:00', hours: 1, teacherId: '', teacher: '', notes: ''
+      });
+    } catch (e) {
+      alert('补录失败：' + e.message);
+    } finally {
+      setAddingClass(false);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -258,7 +271,7 @@ function Classes() {
           <h1 className="text-2xl font-bold text-gray-800">上课记录</h1>
           <p className="text-gray-500 mt-1">共 {classes.length} 条记录</p>
         </div>
-        <Button onClick={() => setShowAddModal(true)} className="w-full sm:w-auto">
+        <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowAddModal(true); }} className="w-full sm:w-auto">
           <Plus size={20} className="mr-2" aria-hidden="true" /> 
           添加记录
         </Button>
@@ -516,7 +529,7 @@ function Classes() {
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-              <h2 className="text-xl font-bold text-gray-800">添加上课记录</h2>
+              <h2 className="text-xl font-bold text-gray-800">补录已完课</h2>
               <button 
                 onClick={() => setShowAddModal(false)}
                 className="text-gray-400 hover:text-gray-600 p-2 rounded-lg hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
@@ -545,8 +558,9 @@ function Classes() {
 
               {newClass.studentId && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">关联课时包</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">关联课时包（个人课包已退役，补录按学生总账扣时，此项不生效）</label>
                   <select
+                    disabled
                     value={newClass.packageId}
                     onChange={(e) => setNewClass({ ...newClass, packageId: e.target.value })}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
@@ -572,6 +586,15 @@ function Classes() {
                   />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">开始时间 *</label>
+                  <input
+                    type="time"
+                    value={newClass.startTime}
+                    onChange={(e) => setNewClass({ ...newClass, startTime: e.target.value })}
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">课时数</label>
                   <input
                     type="number"
@@ -584,14 +607,17 @@ function Classes() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">老师</label>
-                <input
-                  type="text"
-                  value={newClass.teacher}
-                  onChange={(e) => setNewClass({ ...newClass, teacher: e.target.value })}
-                  placeholder="授课老师姓名"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">老师 *</label>
+                <select
+                  value={newClass.teacherId}
+                  onChange={(e) => setNewClass({ ...newClass, teacherId: e.target.value })}
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                >
+                  <option value="">选择授课老师</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -616,10 +642,10 @@ function Classes() {
               </Button>
               <Button
                 onClick={handleAddClass}
-                disabled={!newClass.studentId}
+                disabled={!newClass.studentId || !newClass.teacherId || !newClass.startTime || addingClass}
                 className="flex-1"
               >
-                添加记录
+                {addingClass ? '提交中…' : '补录并扣时'}
               </Button>
             </div>
           </div>
@@ -878,8 +904,9 @@ function Classes() {
                       {icon:'🌟',title:'课堂表现 Classroom Performance',items:[['classroom_interaction','参与度与互动 Engagement & Interaction']]},
                     ];
                     const stars = (n) => [1,2,3,4,5].map(i => `<span class="star${i<=(n||0)?' active':''}">★</span>`).join('');
-                    const esc = (s) => (s||'').replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>');
                     const win = window.open('', '_blank');
+                    if (!win) { alert('浏览器拦截了打印窗口，请允许本站弹窗后重试'); return; }
+                    win.opener = null; // 打印窗与管理端隔离，防同源脚本回读 token
                     win.document.write(`<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>体验课评估报告</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap');
