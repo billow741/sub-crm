@@ -493,14 +493,34 @@ return {ok:false};});})();
       <img src="sunblogo.webp" alt="SunnyBridge" style="width:100%;height:100%;object-fit:contain;">
     </div>
     <h1 class="logo-title">SunnyBridge 家长端</h1>
-    <p class="logo-subtitle">请输入绑定码（或点开老师发的绑定链接自动进入）</p>
+    <p class="logo-subtitle">用账号密码登录，或输入绑定码（点开老师发的绑定链接也可自动进入）</p>
   </div>
 
-  <div class="form-group">
-    <input type="password" id="password-input" class="form-input" placeholder="请输入绑定码" onkeydown="if(event.key==='Enter')checkPassword()">
+  <div class="mode-toggle">
+    <button id="tab-bind" onclick="switchLoginTab('bind')" class="mode-btn mode-btn--active">绑定码进入</button>
+    <button id="tab-account" onclick="switchLoginTab('account')" class="mode-btn">账号密码登录</button>
   </div>
-  <div id="password-error" class="password-error">绑定码无效或已使用，请联系老师重新生成</div>
-  <button onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
+
+  <div id="login-bind-panel">
+    <div class="form-group">
+      <input type="password" id="password-input" class="form-input" placeholder="请输入绑定码" onkeydown="if(event.key==='Enter')checkPassword()">
+    </div>
+    <div id="password-error" class="password-error">绑定码无效或已使用，请联系老师重新生成</div>
+    <button onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>
+    <p class="hint-text" style="text-align:center;margin-top:14px;">首次进入后，可在首页「账号密码登录」设置用户名和密码，以后换浏览器直接登录。</p>
+  </div>
+
+  <div id="login-account-panel" style="display:none;">
+    <div class="form-group">
+      <input type="text" id="account-username" class="form-input" placeholder="用户名" autocomplete="username" onkeydown="if(event.key==='Enter')loginWithPassword()">
+    </div>
+    <div class="form-group">
+      <input type="password" id="account-password" class="form-input" placeholder="密码" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginWithPassword()">
+    </div>
+    <div id="account-error" class="password-error">用户名或密码不正确</div>
+    <button id="account-login-btn" onclick="loginWithPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">登录</button>
+    <p class="hint-text" style="text-align:center;margin-top:14px;">忘记密码？用绑定链接登录后，在首页「账号密码登录」重新设置即可。还没设置过账号密码的，请先用绑定码进入。</p>
+  </div>
 </div>
 
 <!-- ===== Main Content (Search) ===== -->
@@ -602,8 +622,46 @@ function switchMode(mode) {
   </script>
 </div>
 
-<!-- A方案：绑定码换 token -->
+<!-- A方案：绑定码换 token；账号密码登录（portal=parent 门户隔离） -->
 <script>
+function switchLoginTab(tab) {
+    var isBind = tab === 'bind';
+    document.getElementById('login-bind-panel').style.display = isBind ? 'block' : 'none';
+    document.getElementById('login-account-panel').style.display = isBind ? 'none' : 'block';
+    document.getElementById('tab-bind').classList.toggle('mode-btn--active', isBind);
+    document.getElementById('tab-account').classList.toggle('mode-btn--active', !isBind);
+}
+async function loginWithPassword() {
+    var username = document.getElementById('account-username').value.trim();
+    var password = document.getElementById('account-password').value;
+    var err = document.getElementById('account-error');
+    err.style.display = 'none';
+    if (!username || !password) {
+        err.textContent = '请输入用户名和密码';
+        err.style.display = 'block';
+        return;
+    }
+    var btn = document.getElementById('account-login-btn');
+    btn.disabled = true; btn.textContent = '登录中…';
+    try {
+        var res = await fetch(API_BASE + '/auth/login', { method:'POST', credentials:'include',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({username: username, password: password, portal: 'parent'}) });
+        var json = await res.json();
+        var d = json.data || json;
+        if (!res.ok || !d.token) throw new Error((json.error && json.error.message) || '用户名或密码不正确');
+        localStorage.setItem('crm_token', d.token);
+        var ids = ((d.account || {}).student_ids || []).map(String);
+        var cur = localStorage.getItem('sb_student_id');
+        var sid = (cur && ids.indexOf(String(cur)) >= 0) ? cur : ids[0];
+        if (sid) localStorage.setItem('sb_student_id', String(sid));
+        window.location.href = './index.html' + (sid ? '?student_id=' + sid : '');
+    } catch (e) {
+        err.textContent = e.message || '用户名或密码不正确';
+        err.style.display = 'block';
+        btn.disabled = false; btn.textContent = '登录';
+    }
+}
 async function checkPassword() {
     var code = document.getElementById('password-input').value.trim();
     try {

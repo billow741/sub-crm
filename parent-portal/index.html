@@ -1929,6 +1929,39 @@ return {ok:false};});})();
     <p id="new-device-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
   </div>
 
+  <!-- ===== 账号密码登录：绑定后自设用户名+密码，换浏览器直接登录 ===== -->
+  <div class="compact-card" id="credentials-card" style="margin-bottom:14px;">
+    <div class="compact-card__head">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="font-size:13px;font-weight:700;color:#1E293B;">🔑 账号密码登录</span>
+      </div>
+    </div>
+    <p id="credentials-desc" style="font-size:12px;color:#64748B;line-height:1.6;margin:2px 0 10px;">设置用户名和密码后，换手机、换浏览器都能直接用账号密码登录，不用再点绑定链接。</p>
+    <div id="credentials-status" style="display:none;font-size:12.5px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:0 0 10px;line-height:1.6;"></div>
+    <div id="credentials-form" style="display:none;">
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <input id="cred-username" type="text" autocomplete="username" placeholder="用户名（3-32 位字母、数字或 ._-）" style="padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+        <div id="cred-old-wrap" style="display:none;position:relative;">
+          <input id="cred-old-password" type="password" autocomplete="current-password" placeholder="旧密码（修改时必填；刚用绑定链接登录可不填）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <button type="button" class="cred-eye" data-target="cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+        </div>
+        <div style="position:relative;">
+          <input id="cred-password" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <button type="button" class="cred-eye" data-target="cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+        </div>
+        <div style="position:relative;">
+          <input id="cred-password2" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="padding:10px 40px 10px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;color:#334155;box-sizing:border-box;width:100%;" />
+          <button type="button" class="cred-eye" data-target="cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:#94A3B8;font-size:15px;">👁</button>
+        </div>
+        <button type="button" id="cred-submit" style="padding:11px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">保存</button>
+      </div>
+      <p style="font-size:11.5px;color:#94A3B8;line-height:1.6;margin:8px 0 0;">忘记密码：用绑定链接登录后，30 分钟内可在此直接设置新密码（旧密码可不填）。</p>
+    </div>
+    <button type="button" id="cred-toggle" style="display:none;padding:9px 14px;border:1px solid #BFDBFE;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:12.5px;font-weight:700;cursor:pointer;">修改用户名 / 密码</button>
+    <p id="credentials-error" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+    <p id="credentials-ok" style="display:none;font-size:13px;font-weight:700;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
+  </div>
+
   <!-- ===== 2. 近期排课 & 课前预习并排双栏 (Schedule & Preview Dashboard Grid) ===== -->
   <div class="portal-grid" id="portal-grid">
     <!-- 左栏：📅 近期课表 (今日课程 + 待上课程) -->
@@ -2561,6 +2594,94 @@ async function apiPost(endpoint, body) {
       makeButton(ids[i], label);
     }
   }).catch(function () { document.getElementById('new-device-card').style.display = 'none'; });
+})();
+
+// ===== 账号密码登录卡：未设置引导设置，已设置显示用户名+修改入口 =====
+(function () {
+  var card = document.getElementById('credentials-card');
+  if (!card) return;
+  var state = { hasPassword: false, usernameCustom: false, username: '' };
+  function showError(msg) {
+    var e = document.getElementById('credentials-error');
+    e.textContent = msg; e.style.display = 'block';
+    document.getElementById('credentials-ok').style.display = 'none';
+  }
+  function render() {
+    var form = document.getElementById('credentials-form');
+    var status = document.getElementById('credentials-status');
+    var toggle = document.getElementById('cred-toggle');
+    var desc = document.getElementById('credentials-desc');
+    if (state.hasPassword && state.usernameCustom) {
+      status.textContent = '✅ 已设置账号密码登录，用户名：' + state.username + '。换浏览器时在登录页用这个用户名和密码即可进入。';
+      status.style.display = 'block';
+      desc.style.display = 'none';
+      form.style.display = 'none';
+      toggle.style.display = 'inline-block';
+    } else {
+      status.style.display = 'none';
+      desc.style.display = 'block';
+      form.style.display = 'block';
+      toggle.style.display = 'none';
+    }
+    document.getElementById('cred-old-wrap').style.display = state.hasPassword ? 'block' : 'none';
+    if (state.usernameCustom) document.getElementById('cred-username').value = state.username;
+  }
+  document.querySelectorAll('.cred-eye').forEach(function (btn) {
+    btn.onclick = function () {
+      var inp = document.getElementById(btn.dataset.target);
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.textContent = inp.type === 'password' ? '👁' : '🙈';
+      inp.focus();
+    };
+  });
+  document.getElementById('cred-toggle').onclick = function () {
+    document.getElementById('credentials-form').style.display = 'block';
+    this.style.display = 'none';
+  };
+  document.getElementById('cred-submit').onclick = async function () {
+    var username = document.getElementById('cred-username').value.trim();
+    var password = document.getElementById('cred-password').value;
+    var password2 = document.getElementById('cred-password2').value;
+    var oldPassword = document.getElementById('cred-old-password').value;
+    document.getElementById('credentials-error').style.display = 'none';
+    document.getElementById('credentials-ok').style.display = 'none';
+    if (!state.usernameCustom && !username) { showError('请先填写用户名。'); return; }
+    if (!state.hasPassword && !password) { showError('请填写新密码。'); return; }
+    if (password && password !== password2) { showError('两次输入的新密码不一致，请检查。'); return; }
+    var body = {};
+    if (username && username !== state.username) body.username = username;
+    if (!state.usernameCustom && username) body.username = username;
+    if (password) body.password = password;
+    if (oldPassword) body.old_password = oldPassword;
+    if (!body.username && !body.password) { showError('没有要保存的修改：改用户名或填写新密码。'); return; }
+    this.disabled = true; this.textContent = '保存中…';
+    try {
+      var r = await apiPost('/auth/parent/set-credentials', body);
+      var acc = (r.data || r).account || {};
+      state.hasPassword = !!acc.has_password;
+      state.usernameCustom = !!acc.username_custom;
+      state.username = acc.username || state.username;
+      document.getElementById('cred-password').value = '';
+      document.getElementById('cred-password2').value = '';
+      document.getElementById('cred-old-password').value = '';
+      render();
+      var ok = document.getElementById('credentials-ok');
+      ok.textContent = '✅ 保存成功。以后换浏览器，用用户名「' + state.username + '」和密码在登录页即可进入。';
+      ok.style.display = 'block';
+    } catch (err) {
+      showError('保存失败：' + (err.message || '请稍后再试'));
+    } finally {
+      this.disabled = false; this.textContent = '保存';
+    }
+  };
+  apiGet('/auth/me').then(function (d) {
+    var me = d.data || d;
+    if (me.role !== 'parent') { card.style.display = 'none'; return; }
+    state.hasPassword = !!me.has_password;
+    state.usernameCustom = !!me.username_custom;
+    state.username = me.username || '';
+    render();
+  }).catch(function () { card.style.display = 'none'; });
 })();
 
 // ===== 主流程 =====
