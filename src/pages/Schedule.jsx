@@ -40,12 +40,12 @@ const getStatusStyle = (status) => {
         icon: <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" /> 
       };
     case 'scheduled':
-      // 待上课用饱和 logo 蓝，与已完成的浅绿拉开色相+明度双重对比
+      // 待上课用饱和暖橙/琥珀，与已完成的浅绿拉开色相+明度双重对比（Roger 不要蓝色）
       return {
-        bg: 'bg-primary-200 border-primary-500 border-l-4 border-l-primary-600 hover:bg-primary-300/70',
-        text: 'text-primary-950',
-        subtext: 'text-primary-800',
-        icon: <Clock className="w-3.5 h-3.5 text-primary-700 flex-shrink-0" />
+        bg: 'bg-amber-200 border-amber-500 border-l-4 border-l-amber-600 hover:bg-amber-300/70',
+        text: 'text-amber-950',
+        subtext: 'text-amber-800',
+        icon: <Clock className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
       };
     case 'cancelled':
       return {
