@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink, Share2, Lock, DollarSign, Loader2 } from 'lucide-react';
+import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink, Lock, DollarSign, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { teacherOps } from '../store';
 import { teacherPaymentOps } from '../store/api';
@@ -242,7 +242,7 @@ export default function Teachers() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-900 tracking-tight">教师管理</h1>
-              <p className="text-sm text-gray-500 mt-1">管理中外教教师信息、授课权限与独立工作台分享</p>
+              <p className="text-sm text-gray-500 mt-1">管理中外教教师信息与授课权限</p>
             </div>
             <Button
               onClick={() => {
@@ -558,23 +558,6 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
     });
   };
 
-  const [shareUrl, setShareUrl] = useState(null);
-
-  const handleGenerateShareLink = async () => {
-    try {
-      const data = await request(`/teacher/share/${teacher.id}/generate-token`, {
-        method: 'POST'
-      });
-      if (data.data?.token) {
-        const url = `${window.location.origin}/teacher/share/${data.data.token}`;
-        setShareUrl(url);
-        navigator.clipboard.writeText(url);
-        alert('分享链接已复制到剪贴板！');
-      }
-    } catch (e) {
-      alert('生成分享链接失败');
-    }
-  };
 
   const orgNames = getOrgNames();
 
@@ -601,15 +584,6 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
         </div>
 
         <div className="flex items-center gap-1">
-          {/* 分享链接按钮 */}
-          <button
-            onClick={handleGenerateShareLink}
-            className="p-1.5 hover:bg-emerald-50 text-gray-400 hover:text-emerald-600 rounded-lg transition-colors"
-            title="生成无密码课表分享链接"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-          </button>
-
           {/* 教师门户链接 */}
           <Link
             to={`/teacher/${teacher.id}`}

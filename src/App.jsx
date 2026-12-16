@@ -16,7 +16,6 @@ import Classes from './pages/Classes';
 import Teachers from './pages/Teachers';
 import Schedule from './pages/Schedule';
 import TeacherPortal from './pages/TeacherPortal';
-import TeacherShare from './pages/TeacherShare';
 import Organizations from './pages/Organizations';
 import OrgLogin from './pages/OrgLogin';
 import OrgPortal from './pages/OrgPortal';
@@ -193,7 +192,6 @@ function App() {
                   <Route path="/teachers" element={<Teachers />} />
                   <Route path="/schedule" element={<Schedule />} />
                   <Route path="/teacher/:teacherId" element={<TeacherPortal />} />
-                  <Route path="/teacher/share/:token" element={<TeacherShare />} />
                   <Route path="/organizations" element={<Organizations />} />
                   <Route path="/org-settlements" element={<OrgSettlements />} />
                   <Route path="/org-packages" element={<OrgPackages />} />
