@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Package, Plus, CheckCircle, Eye, DollarSign, X } from 'lucide-react';
+import { Package, CheckCircle, Eye, DollarSign, X } from 'lucide-react';
 import { request, organizationOps, fetchAllPages } from '../store/api';
 import ListState from '../components/ListState';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
+import { newIdempotencyKey } from '../utils/escapeHtml';
 
 export default function OrgPackages() {
   const [packages, setPackages] = useState([]);
@@ -13,10 +14,9 @@ export default function OrgPackages() {
   const [filterOrg, setFilterOrg] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [payKey, setPayKey] = useState('');
   const [showPayModal, setShowPayModal] = useState(null);
   const [showAllocModal, setShowAllocModal] = useState(null);
-  const [createForm, setCreateForm] = useState({ org_id: '', total_hours: '', unit_price_cny: '80', notes: '' });
   const [payForm, setPayForm] = useState({ paid_amount_cny: '', payment_ref: '' });
 
   useEffect(() => { loadOrgs(); }, []);
@@ -45,26 +45,6 @@ export default function OrgPackages() {
     }
   };
 
-  const handleCreate = async () => {
-    try {
-      await request('/org-packages', {
-        method: 'POST',
-        body: {
-          org_id: parseInt(createForm.org_id),
-          total_hours: parseFloat(createForm.total_hours),
-          unit_price_cny: parseFloat(createForm.unit_price_cny),
-          notes: createForm.notes,
-        },
-      });
-      showToast('✅ 课时包已创建', 'success');
-      setShowCreateModal(false);
-      setCreateForm({ org_id: '', total_hours: '', unit_price_cny: '80', notes: '' });
-      loadPackages();
-    } catch (e) {
-      showToast('创建失败: ' + e.message, 'error');
-    }
-  };
-
   const handlePay = async () => {
     try {
       await request(`/org-packages/${showPayModal}/pay`, {
@@ -72,6 +52,7 @@ export default function OrgPackages() {
         body: {
           paid_amount_cny: parseFloat(payForm.paid_amount_cny),
           payment_ref: payForm.payment_ref,
+          idempotency_key: payKey || newIdempotencyKey('org-package-pay'),
         },
       });
       showToast('✅ 收款已记录', 'success');
@@ -114,12 +95,12 @@ export default function OrgPackages() {
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">机构课时包</h1>
-          <p className="text-sm text-gray-500 mt-1">管理合作机构批量采购的预付课时</p>
+          <h1 className="text-2xl font-bold text-gray-900">机构课时包（历史预付）</h1>
+          <p className="text-sm text-gray-500 mt-1">历史包只收款对账，不再新建、不自动扣课；新机构课时在学员页「分配机构课时」走后付结算</p>
         </div>
-        <Button onClick={() => setShowCreateModal(true)} className="shadow-sm">
-          <Plus className="w-5 h-5 mr-1" /> 新建课时包
-        </Button>
+      </div>
+      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        钱模型定版：个人/家长充值预付扣个人课时；机构分配课时后付结算。历史预付包剩余课时不要再分配给学员（会与结算重复收费），只收未付金额，收款自动入统一流水。
       </div>
 
       {/* 统计卡片 */}
@@ -205,7 +186,7 @@ export default function OrgPackages() {
                         <Eye size={16} />
                       </button>
                       {p.status !== 'paid' && (
-                        <button onClick={() => setShowPayModal(p.id)} className="p-1.5 text-gray-400 hover:text-success-600 hover:bg-success-50 rounded-lg transition-colors" title="标记收款">
+                        <button onClick={() => { setPayKey(newIdempotencyKey('org-package-pay')); setShowPayModal(p.id); }} className="p-1.5 text-gray-400 hover:text-success-600 hover:bg-success-50 rounded-lg transition-colors" title="标记收款">
                           <DollarSign size={16} />
                         </button>
                       )}
@@ -218,69 +199,6 @@ export default function OrgPackages() {
         </div>
         </ListState>
       </Card>
-
-      {/* 创建课时包 Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in">
-          <Card className="w-full max-w-md shadow-2xl border-0 overflow-hidden">
-            <CardHeader className="flex items-center justify-between border-b border-gray-100 bg-white">
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <Plus className="w-5 h-5 text-primary-600" />
-                新建课时包
-              </h2>
-              <Button variant="ghost" size="sm" onClick={() => setShowCreateModal(false)} className="w-8 h-8 p-0 rounded-full">
-                <X className="w-5 h-5 text-gray-400" />
-              </Button>
-            </CardHeader>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">选择合作机构</label>
-                <select
-                  value={createForm.org_id}
-                  onChange={(e) => setCreateForm({ ...createForm, org_id: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                >
-                  <option value="">请选择机构...</option>
-                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">总课时 (50min/节)</label>
-                  <input type="number" value={createForm.total_hours}
-                    onChange={(e) => setCreateForm({ ...createForm, total_hours: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" placeholder="如 50" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">课时单价 (¥)</label>
-                  <input type="number" value={createForm.unit_price_cny}
-                    onChange={(e) => setCreateForm({ ...createForm, unit_price_cny: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" placeholder="如 80" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">备注说明</label>
-                <textarea value={createForm.notes}
-                  onChange={(e) => setCreateForm({ ...createForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" rows="2" />
-              </div>
-              
-              {createForm.total_hours && createForm.unit_price_cny && (
-                <div className="bg-primary-50 border border-primary-100 rounded-lg p-3 text-sm flex items-center justify-between">
-                  <span className="text-primary-800">预计订单总额</span>
-                  <span className="font-bold text-lg text-primary-700">¥{(parseFloat(createForm.total_hours || 0) * parseFloat(createForm.unit_price_cny || 0)).toLocaleString()}</span>
-                </div>
-              )}
-            </div>
-            <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
-              <Button variant="outline" onClick={() => setShowCreateModal(false)}>取消</Button>
-              <Button onClick={handleCreate} disabled={!createForm.org_id || !createForm.total_hours}>
-                确认创建
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
 
       {/* 标记收款 Modal */}
       {showPayModal && (

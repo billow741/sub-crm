@@ -108,12 +108,19 @@ export default function Dashboard() {
     {
       title: '本月收入',
       value: `¥${(stats?.revenueThisMonth || 0).toLocaleString()}`,
+      // 包B三线合并：个人充值+机构包实收+机构结算实收
+      sub: stats?.revenueBreakdown
+        ? `个人 ¥${(stats.revenueBreakdown.personal || 0).toLocaleString()} · 机构 ¥${((stats.revenueBreakdown.org_package || 0) + (stats.revenueBreakdown.org_settlement || 0)).toLocaleString()}`
+        : undefined,
       icon: CreditCard,
       color: 'bg-emerald-500',
     },
     {
       title: '待收账款',
       value: `¥${(stats?.pendingReceivables || 0).toLocaleString()}`,
+      sub: stats?.pendingBreakdown
+        ? `结算 ¥${(stats.pendingBreakdown.org_settlements || 0).toLocaleString()} · 历史包 ¥${(stats.pendingBreakdown.org_packages || 0).toLocaleString()}`
+        : undefined,
       icon: Receipt,
       color: 'bg-danger-500',
     },
@@ -184,6 +191,7 @@ export default function Dashboard() {
               </div>
               <div className="text-2xl md:text-3xl font-bold text-gray-800">{card.value}</div>
               <div className="text-sm text-gray-500 mt-1">{card.title}</div>
+              {card.sub && <div className="text-xs text-gray-400 mt-0.5">{card.sub}</div>}
             </CardContent>
           </Card>
         ))}

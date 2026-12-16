@@ -1575,6 +1575,18 @@ export default function Reports() {
                             <span>有效付款笔数:</span>
                             <span className="font-medium text-gray-700">{finSummary.recharge?.cash_count || 0} 笔</span>
                           </div>
+                          {finSummary.recharge?.cash_breakdown && (
+                            <div className="flex justify-between text-[11px]">
+                              <span>个人 ¥{(finSummary.recharge.cash_breakdown.personal || 0).toLocaleString()}</span>
+                              <span>机构结算 ¥{(finSummary.recharge.cash_breakdown.org_settlement || 0).toLocaleString()} · 历史包 ¥{(finSummary.recharge.cash_breakdown.org_package || 0).toLocaleString()}</span>
+                            </div>
+                          )}
+                          {finSummary.receivables && (
+                            <div className="flex justify-between text-[11px] text-amber-700">
+                              <span>待收合计 ¥{(finSummary.receivables.total || 0).toLocaleString()}</span>
+                              <span>结算 ¥{(finSummary.receivables.org_settlements || 0).toLocaleString()} · 历史包 ¥{(finSummary.receivables.org_packages || 0).toLocaleString()}</span>
+                            </div>
+                          )}
                           <div className="pt-1.5 border-t border-gray-100 text-purple-600 font-medium flex justify-between">
                             <span>赠送课时 (gift):</span>
                             <span>{finSummary.recharge?.gift?.hours || 0} 课时 ({finSummary.recharge?.gift?.count || 0} 笔)</span>
@@ -1603,6 +1615,11 @@ export default function Reports() {
                             <span>消课总课时:</span>
                             <span className="font-medium text-gray-700">{finSummary.consumption_revenue?.total_hours || 0} 课时</span>
                           </div>
+                          <div className="flex justify-between text-[11px]">
+                            <span>个人 {finSummary.consumption_revenue?.personal_hours || 0}h · ¥{(finSummary.consumption_revenue?.personal_amount_cny || 0).toLocaleString()}</span>
+                            <span>机构 {finSummary.consumption_revenue?.org_hours || 0}h · ¥{(finSummary.consumption_revenue?.org_amount_cny || 0).toLocaleString()}</span>
+                          </div>
+                          <div className="text-[11px] text-gray-400">确认收入单价按历史加权（累计售出金额÷累计课时）</div>
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px]">
                             <span>计费 {finSummary.consumption_revenue?.priced_hours || 0}h</span>
                             <span className="text-warning-600">未定价 {finSummary.consumption_revenue?.unpriced_hours || 0}h</span>

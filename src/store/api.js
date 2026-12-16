@@ -538,7 +538,9 @@ export async function getStats() {
     activeStudents: data.this_month?.active_students || 0,
     classesThisMonth: data.this_month?.classes || 0,
     revenueThisMonth: data.this_month?.revenue || 0,
+    revenueBreakdown: data.this_month?.revenue_breakdown || null,
     pendingReceivables: data.this_month?.pending_receivables || 0,
+    pendingBreakdown: data.this_month?.pending_receivables_breakdown || null,
     warningStudents: data.warnings?.low_balance_students?.length || 0,
     warningStudentDetails: data.warnings?.low_balance_students || [],
   };

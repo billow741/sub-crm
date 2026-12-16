@@ -42,7 +42,10 @@ export default function StudentDetail() {
   const [textbookProgress, setTextbookProgress] = useState([]);
   const [showAssessmentFeedback, setShowAssessmentFeedback] = useState(null);
   const [showProgressReportModal, setShowProgressReportModal] = useState(null);
-  const [classForm, setClassForm] = useState({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '' });
+  const [classForm, setClassForm] = useState({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '', hourSource: '' });
+  const [showOrgAllocModal, setShowOrgAllocModal] = useState(false);
+  const [orgAllocForm, setOrgAllocForm] = useState({ hours: '', note: '' });
+  const [allocatingOrg, setAllocatingOrg] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [addingClass, setAddingClass] = useState(false);
   const [addClassKey, setAddClassKey] = useState('');
@@ -157,11 +160,16 @@ export default function StudentDetail() {
   const handleAddClass = async (e) => {
     e.preventDefault();
     const hoursToConsume = classForm.hours || 1;
-    const totalRemaining = student ? (student.remaining_hours !== undefined && student.remaining_hours !== null
+    // 包B按轨验余额：机构轨看机构分配池，个人轨看预付池，未选按后端默认（有机构余额走机构）
+    const orgRemaining = student?.org_remaining_hours ?? 0;
+    const useOrg = classForm.hourSource === 'org' || (!classForm.hourSource && orgRemaining > 0);
+    const totalRemaining = useOrg ? orgRemaining : (student ? (student.remaining_hours !== undefined && student.remaining_hours !== null
       ? student.remaining_hours
-      : Math.round(((student.total_hours ?? student.package_summary?.total_hours ?? 0) - (student.used_hours ?? student.package_summary?.used_hours ?? 0)) * 100) / 100) : 0;
+      : Math.round(((student.total_hours ?? student.package_summary?.total_hours ?? 0) - (student.used_hours ?? student.package_summary?.used_hours ?? 0)) * 100) / 100) : 0);
     if (totalRemaining < hoursToConsume) {
-      showToast(`课时不足！当前剩余 ${totalRemaining} 节，需要 ${hoursToConsume} 节。请先购买课时。`, 'error');
+      showToast(useOrg
+        ? `机构分配课时不足！当前剩余 ${totalRemaining} 节，请先分配机构课时。`
+        : `个人预付课时不足！当前剩余 ${totalRemaining} 节，需要 ${hoursToConsume} 节。请先充值。`, 'error');
       return;
     }
     if (!classForm.teacherId || !classForm.startTime) { showToast('补录已完课须选择教师并填写开始时间', 'error'); return; }
@@ -173,10 +181,11 @@ export default function StudentDetail() {
         teacher_id: Number(classForm.teacherId),
         teacher: teachers.find((t) => String(t.id) === String(classForm.teacherId))?.name || '',
         notes: classForm.notes, hours: hoursToConsume, complete_now: true,
+        ...(classForm.hourSource ? { hour_source: classForm.hourSource } : {}),
         idempotency_key: addClassKey || newIdempotencyKey('class-record'),
       });
       setShowClassModal(false);
-      setClassForm({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '' });
+      setClassForm({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '', hourSource: '' });
       const [packagesData, classesData] = await Promise.all([
         packageOps.getByStudent(id),
         classOps.getByStudent(id)
@@ -213,6 +222,25 @@ export default function StudentDetail() {
 
   const handleAdjustSuccess = async () => {
     loadStudent();
+  };
+
+  const handleOrgAllocate = async (e) => {
+    e.preventDefault();
+    const hours = parseFloat(orgAllocForm.hours);
+    if (!(hours > 0) || allocatingOrg) return;
+    setAllocatingOrg(true);
+    try {
+      await request(`/students/${id}/org-allocate-hours`, {
+        method: 'PATCH', body: { hours, note: orgAllocForm.note || '机构分配课时' },
+      });
+      showToast('机构课时已分配（后付结算）', 'success');
+      setShowOrgAllocModal(false);
+      setOrgAllocForm({ hours: '', note: '' });
+      const s = await studentOps.getById(id);
+      if (s) setStudent(s);
+    } catch (err) {
+      showToast('分配失败：' + err.message, 'error');
+    } finally { setAllocatingOrg(false); }
   };
 
   const totalRemaining = student ? (student.remaining_hours !== undefined && student.remaining_hours !== null
@@ -464,12 +492,14 @@ export default function StudentDetail() {
         {/* 快速统计 */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-gray-100">
           <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
-            <div className="text-sm text-gray-500 mb-1">总课时</div>
-            <div className="text-2xl font-bold text-gray-900">{Math.round((parseFloat(student?.total_hours ?? student?.package_summary?.total_hours) || 0) * 100) / 100}</div>
+            <div className="text-sm text-gray-500 mb-1">个人预付剩余</div>
+            <div className="text-2xl font-bold text-gray-900">{totalRemaining}</div>
+            <div className="text-xs text-gray-400 mt-0.5">总 {Math.round((parseFloat(student?.total_hours ?? student?.package_summary?.total_hours) || 0) * 100) / 100} · 已用 {student?.used_hours ?? 0}</div>
           </div>
           <div className="bg-primary-50/50 rounded-xl p-4 border border-primary-100">
-            <div className="text-sm text-primary-600/80 mb-1">剩余课时</div>
-            <div className="text-2xl font-bold text-primary-600">{totalRemaining}</div>
+            <div className="text-sm text-primary-600/80 mb-1">机构分配剩余（后付）</div>
+            <div className="text-2xl font-bold text-primary-600">{student?.org_remaining_hours ?? 0}</div>
+            <div className="text-xs text-gray-400 mt-0.5">分配 {student?.org_total_hours ?? 0} · 已用 {student?.org_used_hours ?? 0}</div>
           </div>
           <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
             <div className="text-sm text-gray-500 mb-1">上课次数</div>
@@ -517,12 +547,20 @@ export default function StudentDetail() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
-              <h3 className="font-bold text-gray-900">课时余额</h3>
+              <h3 className="font-bold text-gray-900">课时余额（双池互斥）</h3>
               {student && (
-                <Button variant="ghost" size="sm" onClick={() => setShowAdjustModal(true)}>
-                  <Calculator className="w-4 h-4 mr-1" />
-                  调整课时
-                </Button>
+                <div className="flex gap-1">
+                  {(student.org_id || student.organization_id) && (
+                    <Button variant="ghost" size="sm" onClick={() => setShowOrgAllocModal(true)}>
+                      <Plus className="w-4 h-4 mr-1" />
+                      分配机构课时
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setShowAdjustModal(true)}>
+                    <Calculator className="w-4 h-4 mr-1" />
+                    调整个人课时
+                  </Button>
+                </div>
               )}
             </CardHeader>
             <div className="p-6">
@@ -968,10 +1006,12 @@ export default function StudentDetail() {
                       <tr key={hc.id} className="hover:bg-gray-50/50">
                         <td className="px-6 py-4 text-gray-500">{hc.created_at || '-'}</td>
                         <td className="px-6 py-4">
-                          <Badge variant={hc.type === 'payment' ? 'success' : hc.type === 'class' ? 'danger' : 'warning'}>
-                            {hc.type === 'payment' && '购买课时'}
-                            {hc.type === 'class' && '上课消耗'}
+                          <Badge variant={hc.type === 'payment' || hc.type === 'org_allocate' ? 'success' : hc.type === 'class' || hc.type === 'org_class' ? 'danger' : 'warning'}>
+                            {hc.type === 'payment' && '个人充值'}
+                            {hc.type === 'class' && '上课消耗（个人）'}
                             {hc.type === 'adjust' && '手动调整'}
+                            {hc.type === 'org_allocate' && '机构分配'}
+                            {hc.type === 'org_class' && '上课消耗（机构）'}
                           </Badge>
                         </td>
                         <td className="px-6 py-4 text-gray-700">{hc.description || hc.detail_text || '-'}</td>
@@ -1180,6 +1220,16 @@ export default function StudentDetail() {
                     type="number" required min="0.1" step="0.01" value={classForm.hours} onChange={(e) => setClassForm({ ...classForm, hours: parseFloat(e.target.value) })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">课时来源</label>
+                  <select value={classForm.hourSource}
+                    onChange={(e) => setClassForm({ ...classForm, hourSource: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
+                    <option value="">自动（有机构分配余额走机构后付，否则个人预付）</option>
+                    <option value="personal">个人预付（扣个人池，不进机构结算）</option>
+                    <option value="org">机构分配（扣机构池，进机构结算）</option>
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">备注</label>
@@ -1711,6 +1761,49 @@ export default function StudentDetail() {
               </Button>
               <Button variant="outline" onClick={() => setShowAssessmentFeedback(null)}>关闭</Button>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {/* 分配机构课时弹窗（包B后付授信） */}
+      {showOrgAllocModal && student && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-sm shadow-2xl border-0 overflow-hidden">
+            <CardHeader className="flex items-center justify-between border-b border-gray-100 bg-white">
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <Plus className="w-5 h-5 text-primary-600" /> 分配机构课时
+              </h2>
+              <Button variant="ghost" size="sm" onClick={() => setShowOrgAllocModal(false)} className="w-8 h-8 p-0 rounded-full">
+                <X className="w-5 h-5 text-gray-400" />
+              </Button>
+            </CardHeader>
+            <form onSubmit={handleOrgAllocate}>
+              <div className="p-5 space-y-4">
+                <p className="text-sm text-gray-500">
+                  分配后完课扣机构池、按周期后付结算，不扣个人预付课时。当前机构剩余 {student.org_remaining_hours ?? 0} 节。
+                </p>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">分配课时 *</label>
+                  <input type="number" required min="0.01" step="0.01" value={orgAllocForm.hours}
+                    onChange={(e) => setOrgAllocForm({ ...orgAllocForm, hours: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="如 10" autoFocus />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">备注</label>
+                  <input type="text" value={orgAllocForm.note}
+                    onChange={(e) => setOrgAllocForm({ ...orgAllocForm, note: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="如：月初配课" />
+                </div>
+              </div>
+              <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
+                <Button variant="outline" type="button" onClick={() => setShowOrgAllocModal(false)}>取消</Button>
+                <Button type="submit" disabled={allocatingOrg || !orgAllocForm.hours}>
+                  {allocatingOrg ? '分配中…' : '确认分配'}
+                </Button>
+              </div>
+            </form>
           </Card>
         </div>
       )}

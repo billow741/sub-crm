@@ -131,11 +131,16 @@ export default function Payments() {
     return student.english_name ? `${student.name} (${student.english_name})` : student.name;
   };
 
-  const getOrgName = (orgId) => {
+  const getOrgName = (payment) => {
+    if (payment.org_name) return payment.org_name;
+    const orgId = payment.org_id || payment.organization_id;
     if (!orgId) return '总部';
     const org = orgs.find(o => String(o.id) === String(orgId));
     return org ? org.name : '总部';
   };
+  // 包B现金来源：个人充值预付 / 机构结算后付实收 / 历史机构包实收
+  const sourceLabels = { personal: '个人充值', org_settlement: '机构结算', org_package: '历史机构包' };
+  const isOrgCash = (payment) => payment.source && payment.source !== 'personal';
 
   const methodLabels = {
     wechat: '微信支付',
@@ -191,7 +196,7 @@ export default function Payments() {
     <PageShell>
       <PageHeader
         title="收款管理"
-        subtitle="学员收款流水与教师薪资结算"
+        subtitle="统一现金流水：个人充值+机构结算/历史包实收，与教师薪资结算"
         actions={activeTab === 'records' ? (
           <Button
             onClick={() => { setPaymentKey(newIdempotencyKey('payment')); setShowModal(true); }}
@@ -330,18 +335,28 @@ export default function Payments() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm whitespace-nowrap">
-                        <Link 
-                          to={`/students/${payment.studentId || payment.student_id}`} 
+                        {isOrgCash(payment) ? (
+                          <span className="flex items-center gap-1.5 font-medium text-gray-900">
+                            <User className="w-4 h-4 text-gray-400" />
+                            {getStudentName(payment)}
+                          </span>
+                        ) : (
+                        <Link
+                          to={`/students/${payment.studentId || payment.student_id}`}
                           className="flex items-center gap-1.5 font-medium text-gray-900 hover:text-primary-600 transition-colors"
                         >
                           <User className="w-4 h-4 text-gray-400" />
                           {getStudentName(payment)}
                         </Link>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-sm whitespace-nowrap hidden sm:table-cell">
                         <Badge variant="primary">
-                          {getOrgName(payment.organization_id)}
+                          {getOrgName(payment)}
                         </Badge>
+                        {isOrgCash(payment) && (
+                          <Badge variant="warning" className="ml-1">{sourceLabels[payment.source] || payment.source}</Badge>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-sm whitespace-nowrap">
                         <Badge variant={getMethodVariant(payment)}>
@@ -366,6 +381,9 @@ export default function Payments() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
+                        {isOrgCash(payment) ? (
+                          <span className="text-xs text-gray-400" title="机构现金流水在机构结算/课时包处处理">—</span>
+                        ) : (
                         <button
                           onClick={() => handleDelete(payment.id)}
                           className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
@@ -373,6 +391,7 @@ export default function Payments() {
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                        )}
                       </td>
                     </tr>
                   ))}

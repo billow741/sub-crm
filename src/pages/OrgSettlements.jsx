@@ -199,7 +199,7 @@ export default function OrgSettlements() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">机构结算</h1>
-          <p className="text-sm text-gray-500 mt-1">管理与合作机构之间的财务结算对账</p>
+          <p className="text-sm text-gray-500 mt-1">只结算机构分配课时（后付）；个人预付课时不进结算，两轨互斥</p>
         </div>
         <Button
           onClick={() => { setGenKey(newIdempotencyKey('org-settle')); setShowGenModal(true); }}
@@ -375,6 +375,11 @@ export default function OrgSettlements() {
                   </div>
                   {previewData.total_classes === 0 && (
                     <p className="text-xs text-danger-500 mt-3 text-center">该周期内无未结算的完课记录</p>
+                  )}
+                  {previewData.excluded_personal_count > 0 && (
+                    <p className="text-xs text-gray-500 mt-3 text-center">
+                      已排除 {previewData.excluded_personal_count} 节个人预付课时（不进机构结算）
+                    </p>
                   )}
                   {previewData.excluded_billed_count > 0 && (
                     <p className="text-xs text-warning-600 mt-3 text-center">

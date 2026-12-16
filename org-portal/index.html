@@ -380,7 +380,7 @@ async function renderDashboard(main) {
         </div>
         <div class="bg-white rounded-xl shadow-sm p-5 border">
           <div class="flex items-center justify-between">
-            <div><p class="text-xs text-gray-500 font-medium">课时池待分配</p><p class="text-2xl font-bold text-emerald-600 mt-1">${unallocatedHours}</p></div>
+            <div><p class="text-xs text-gray-500 font-medium">历史包待分配</p><p class="text-2xl font-bold text-emerald-600 mt-1">${unallocatedHours}</p></div>
             <div class="w-10 h-10 bg-emerald-50 rounded-lg flex items-center justify-center"><i class="ri-inbox-archive-line text-emerald-500 text-lg"></i></div>
           </div>
           <p class="text-xs text-gray-400 mt-2">池中可自由分配</p>
@@ -1228,7 +1228,7 @@ async function renderHoursPool(main) {
         <div class="bg-white rounded-xl shadow-sm p-5 border text-center">
           <p class="text-xs text-gray-500 font-medium">已分配课时</p><p class="text-2xl font-bold text-purple-600 mt-1">${allocH}</p></div>
         <div class="bg-white rounded-xl shadow-sm p-5 border text-center">
-          <p class="text-xs text-gray-500 font-medium">课时池待分配</p><p class="text-2xl font-bold text-emerald-600 mt-1">${unallocH}</p></div>
+          <p class="text-xs text-gray-500 font-medium">历史包待分配</p><p class="text-2xl font-bold text-emerald-600 mt-1">${unallocH}</p></div>
         <div class="bg-white rounded-xl shadow-sm p-5 border text-center">
           <p class="text-xs text-gray-500 font-medium">学生已上课时</p><p class="text-2xl font-bold text-orange-600 mt-1">${usedH}</p></div>
       </div>`;
@@ -1397,7 +1397,7 @@ function showAllocateModal(studentCount) {
   let opts = students.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.english_name||'')}) — 剩余 ${s.total_hours} 节</option>`).join('');
   const html = `<div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50" id="alloc-modal">
     <div class="bg-white rounded-xl shadow-xl p-6 w-[440px] max-h-[90vh] overflow-y-auto">
-      <h2 class="text-lg font-bold mb-4">分配课时给学生</h2>
+      <h2 class="text-lg font-bold mb-4">分配机构课时给学生（后付结算）</h2><p class="text-sm text-gray-500 mb-3">分配后完课扣机构池、按周期结算，不扣学生个人预付课时。</p>
       <form id="alloc-form">
         <div class="space-y-3">
           <div><label class="text-sm text-gray-600 block mb-1">选择学生</label>
