@@ -533,7 +533,7 @@ return {ok:false};});})();
 
   <div id="login-bind-panel">
     <div class="form-group">
-      <label class="sr-only" for="password-input">绑定码</label><input type="text" id="password-input" aria-describedby="password-error" aria-label="绑定码" class="form-input" placeholder="请输入绑定码" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" onkeydown="if(event.key==='Enter')checkPassword()">
+      <label class="sr-only" for="password-input">绑定码</label><input type="text" id="password-input" aria-describedby="password-error" aria-label="绑定码" class="form-input" placeholder="请输入绑定码" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" onkeydown="if(event.key==='Enter')checkPassword()">
     </div>
     <div id="password-error" class="password-error" role="alert" aria-live="polite">绑定码无效或已使用，请联系老师重新生成</div>
     <button id="bind-login-btn" onclick="checkPassword()" class="btn-portal btn-portal--primary" style="margin-top: 8px;">进入</button>

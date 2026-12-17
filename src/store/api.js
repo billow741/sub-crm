@@ -837,27 +837,6 @@ export const reportOps = {
   },
 };
 
-// ============================================
-// App 绑定（学伴）相关操作
-// ============================================
-export const appBindOps = {
-  createBindCode: async (studentId) => {
-    const result = await request('/bridge/bind-codes', {
-      method: 'POST',
-      body: { student_id: studentId },
-    });
-    return result?.data ?? result;
-  },
-  // 学伴二期③多孩：一次为多名学员各生成一枚绑定码
-  createBindCodes: async (studentIds) => {
-    const result = await request('/bridge/bind-codes', {
-      method: 'POST',
-      body: { student_ids: studentIds },
-    });
-    return result?.data ?? result;
-  },
-};
-
 // 学伴二期④：老师作业布置/列表/撤下（管理端与教师端共用接口）
 export const companionAssignmentOps = {
   list: async (studentId, status = 'all') => {

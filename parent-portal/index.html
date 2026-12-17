@@ -2018,7 +2018,7 @@ return {ok:false};});})();
     <div style="font-size:14px;font-weight:700;color:var(--sb-dark);margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
     <p style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
     <div style="display:flex;gap:8px;margin-top:10px;">
-      <label class="sr-only" for="no-student-bind-code">绑定码</label><input id="no-student-bind-code" aria-describedby="no-student-bind-error" aria-label="绑定码" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--sb-border);border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:var(--sb-dark);box-sizing:border-box;" />
+      <label class="sr-only" for="no-student-bind-code">绑定码</label><input id="no-student-bind-code" aria-describedby="no-student-bind-error" aria-label="绑定码" type="text" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--sb-border);border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:var(--sb-dark);box-sizing:border-box;" />
       <button type="button" id="no-student-bind-btn" style="padding:10px 16px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">绑定</button>
     </div>
     <p id="no-student-bind-error" role="alert" aria-live="polite" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
@@ -2066,7 +2066,7 @@ return {ok:false};});})();
     <p id="new-device-error" role="alert" aria-live="polite" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>
     <div style="border-top:1px solid rgba(28,36,75,0.06);margin-top:12px;padding-top:12px;">
       <div style="display:flex;gap:8px;">
-        <label class="sr-only" for="merge-bind-code">其他孩子的绑定码</label><input id="merge-bind-code" aria-describedby="merge-bind-error" aria-label="其他孩子的绑定码" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" class="acct-input" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" />
+        <label class="sr-only" for="merge-bind-code">其他孩子的绑定码</label><input id="merge-bind-code" aria-describedby="merge-bind-error" aria-label="其他孩子的绑定码" type="text" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" class="acct-input" placeholder="输入其他孩子的绑定码" title="已有其他孩子的绑定码？输入后合并到当前账号，顶部可切换孩子" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;" />
         <button type="button" id="merge-bind-btn" class="acct-btn acct-btn--secondary" title="把该孩子合并到当前账号">合并绑定</button>
       </div>
       <p id="merge-bind-error" role="alert" aria-live="polite" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:10px 0 0;line-height:1.6;"></p>

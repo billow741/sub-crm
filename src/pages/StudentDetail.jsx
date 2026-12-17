@@ -8,7 +8,6 @@ import {
 import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, teacherOps, API_BASE_URL } from '../store';
 import { request, textbookOps, fetchAllPages } from '../store/api';
 import AdjustHoursModal from '../components/AdjustHoursModal';
-import AppBindCard from '../components/AppBindCard';
 import CompanionPracticeCard from '../components/CompanionPracticeCard';
 import CompanionAssignmentsCard from '../components/CompanionAssignmentsCard';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -51,7 +50,7 @@ export default function StudentDetail() {
   const [addClassKey, setAddClassKey] = useState('');
   useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
   const [classPage, setClassPage] = useState(1);
-  const [parentBindCode, setParentBindCode] = useState(null); // { code } 家长绑定码弹窗
+  const [parentBindCode, setParentBindCode] = useState(null); // { code } 绑定码弹窗（12 位统一码：家长端/RN App/网站学伴通用）
   const [generatingBindCode, setGeneratingBindCode] = useState(false);
   const [bindCodeCopied, setBindCodeCopied] = useState(false);
   const [bindCodeCopyHint, setBindCodeCopyHint] = useState('');
@@ -340,7 +339,7 @@ export default function StudentDetail() {
       const code = (r.data || r).code;
       if (!code) throw new Error('生成失败，请稍后再试');
       setParentBindCode({ code });
-    } catch (e) { showToast('生成家长绑定码失败：' + e.message, 'error'); }
+    } catch (e) { showToast('生成绑定码失败：' + e.message, 'error'); }
     finally { setGeneratingBindCode(false); }
   };
 
@@ -442,18 +441,18 @@ export default function StudentDetail() {
                 <ExternalLink className="w-4 h-4 mr-1.5" /> 访问家长端
               </Button>
               <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleGenerateParentBindCode} disabled={generatingBindCode}>
-                {generatingBindCode ? '生成中…' : '生成家长绑定码'}
+                {generatingBindCode ? '生成中…' : '生成绑定码'}
               </Button>
             </div>
             <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
               解除家长绑定
             </Button>
             {parentBindCode && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="家长绑定码">
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="绑定码">
                 <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-                  <div className="text-base font-bold text-slate-900">家长绑定码</div>
+                  <div className="text-base font-bold text-slate-900">绑定码</div>
                   <p className="mt-2 text-sm leading-6 text-slate-500">
-                    把下面的绑定码发给家长，家长打开家长端登录页，在「绑定码进入」输入此码即可登录（7 天有效，只能用一次）。
+                    把下面的绑定码发给家长：同一张码可在家长端、RN App 或网站学伴任一处输入绑定（7 天有效，只能用一次，大小写须照抄）。每台设备各生成一张，不要多台共用同一张。
                   </p>
                   <input
                     id="parent-bind-code-input"
@@ -515,9 +514,6 @@ export default function StudentDetail() {
           </div>
         </div>
       </Card>
-
-      {/* App 绑定（学伴） */}
-      <AppBindCard studentId={student.id} />
 
       {/* 课后练习（学伴回流，只读） */}
       <CompanionPracticeCard studentId={student.id} />
