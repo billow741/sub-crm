@@ -2806,10 +2806,10 @@ async function apiGet(endpoint) {
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
     : [API_BASE + endpoint];
-  var lastErr = null;
+  var lastErr = null, timedOut = false;
   for (var i = 0; i < urls.length; i++) {
     var controller = new AbortController();
-    var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
+    var timeoutId = setTimeout(function() { timedOut = true; controller.abort(); }, 8000);
     try {
       var res = await fetch(urls[i], { headers: { ...window.__authHeaders() }, signal: controller.signal });
       var json = null;
@@ -2827,7 +2827,8 @@ async function apiGet(endpoint) {
       console.warn('API route failed:', urls[i], err && err.message);
     }
   }
-  throw apiError(0, '网络连接失败，请检查网络后重试');
+  throw timedOut ? apiError(0, '请求超时（网络较慢），请稍后重试', 'TIMEOUT')
+                 : apiError(0, '网络连接失败，请检查网络后重试', 'NETWORK');
 }
 
 async function apiPost(endpoint, body) {
@@ -2837,9 +2838,11 @@ async function apiPost(endpoint, body) {
   var urls = isLocal
     ? ['http://localhost:8787/api/v1' + endpoint, API_BASE + endpoint]
     : [API_BASE + endpoint];
+  var timedOut = false;
   for (var i = 0; i < urls.length; i++) {
     var controller = new AbortController();
-    var timeoutId = setTimeout(function() { controller.abort(); }, 8000);
+    // 写操作放宽到 20 秒：弱网下 8 秒 abort 会把已保存误报失败（2026-12-18 家长设密实测）
+    var timeoutId = setTimeout(function() { timedOut = true; controller.abort(); }, 20000);
     try {
       var res = await fetch(urls[i], {
         method: 'POST',
@@ -2862,7 +2865,8 @@ async function apiPost(endpoint, body) {
       console.warn('API POST route failed:', urls[i], err && err.message);
     }
   }
-  throw apiError(0, '网络连接失败，请检查网络后重试');
+  throw timedOut ? apiError(0, '请求超时（网络较慢），请稍后重试', 'TIMEOUT')
+                 : apiError(0, '网络连接失败，请检查网络后重试', 'NETWORK');
 }
 
 // ===== 在新设备登录：自助生成绑定码（多孩按学员分别生成）=====
@@ -3036,7 +3040,10 @@ async function apiPost(endpoint, body) {
     document.getElementById('credentials-error').style.display = 'none';
     document.getElementById('credentials-ok').style.display = 'none';
     if (!state.usernameCustom && !username) { showError('请先填写用户名。'); return; }
+    // 保存前预校验（与后端同口径），当场提示不发请求，弱网下不白等超时
+    if (username && username !== state.username && !/^[A-Za-z0-9._-]{3,32}$/.test(username)) { showError('用户名须为 3-32 位字母、数字或 ._-，请修改后再保存。'); return; }
     if (!state.hasPassword && !password) { showError('请填写新密码。'); return; }
+    if (password && !(password.length >= 10 && /[A-Za-z]/.test(password) && /[0-9]/.test(password))) { showError('密码至少 10 位，且须含字母和数字，请修改后再保存。'); return; }
     if (password && password !== password2) { showError('两次输入的新密码不一致，请检查。'); return; }
     var body = {};
     if (username && username !== state.username) body.username = username;
@@ -3059,7 +3066,20 @@ async function apiPost(endpoint, body) {
       ok.textContent = '✅ 保存成功';
       ok.style.display = 'block';
     } catch (err) {
-      showError('保存失败：' + (err.message || '请稍后再试'));
+      var codeTag = err && (err.code || err.status) ? '（错误码：' + (err.code || err.status) + '）' : '';
+      showError('保存失败：' + (err.message || '请稍后再试') + codeTag);
+      // 失败后刷新账号状态：超时可能服务端已保存，翻「已设置」避免反复重试撞用户名占用
+      try {
+        var me2 = (await apiGet('/auth/me')).data || {};
+        if (me2.has_password && me2.username_custom) {
+          state.hasPassword = true; state.usernameCustom = true; state.username = me2.username || state.username;
+          render();
+          var ok2 = document.getElementById('credentials-ok');
+          document.getElementById('credentials-error').style.display = 'none';
+          ok2.textContent = '✅ 其实已保存成功（' + state.username + '），下次可用账号密码登录';
+          ok2.style.display = 'block';
+        }
+      } catch (e2) { /* 刷新失败保留原错误提示 */ }
     } finally {
       this.disabled = false; this.textContent = '保存';
     }
