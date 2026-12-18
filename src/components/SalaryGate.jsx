@@ -7,7 +7,7 @@ import PasswordInput from './PasswordInput';
 import { showToast } from './toast';
 
 /*
- * SalaryGate：薪资结算密码门（原教师管理页内逻辑抽出，包D 迁入收款管理）。
+ * SalaryGate：薪资结算密码门（原教师管理页内逻辑抽出，包D 迁入收付管理）。
  * 未解锁时只渲染锁定卡、不挂载 children、不发任何薪资请求，锁定态不露数；
  * 解锁后才渲染 children（TeacherPayments）。
  * 后端 403 SALARY_LOCKED 广播 crm:salary-locked 时自动回锁并卸载 children。

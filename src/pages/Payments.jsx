@@ -25,7 +25,7 @@ export default function Payments() {
   const [submitting, setSubmitting] = useState(false);
   const [paymentKey, setPaymentKey] = useState('');
   const [loading, setLoading] = useState(true);
-  // 收款管理双子 Tab：收款记录｜薪资结算（薪资门锁定不露数，见 SalaryGate）
+  // 收付管理双子 Tab：收款记录｜薪资结算（薪资门锁定不露数，见 SalaryGate）
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'salary' ? 'salary' : 'records');
   const [, setSalaryTick] = useState(0);
@@ -195,7 +195,7 @@ export default function Payments() {
   return (
     <PageShell>
       <PageHeader
-        title="收款管理"
+        title="收付管理"
         subtitle="统一现金流水：个人充值+机构结算/历史包实收，与教师薪资结算"
         actions={activeTab === 'records' ? (
           <Button
@@ -209,7 +209,7 @@ export default function Payments() {
       />
 
       {/* 双子 Tab：收款记录｜薪资结算 */}
-      <div className="flex items-center gap-2 border-b border-gray-200" role="tablist" aria-label="收款管理">
+      <div className="flex items-center gap-2 border-b border-gray-200" role="tablist" aria-label="收付管理">
         <button
           type="button" role="tab" aria-selected={activeTab === 'records'}
           onClick={() => setActiveTab('records')}
