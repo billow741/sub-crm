@@ -35,9 +35,6 @@ export default function Teachers() {
   const [loadError, setLoadError] = useState('');
   const [summaryByTeacher, setSummaryByTeacher] = useState({});
   const [summaryError, setSummaryError] = useState('');
-  const [overdueClasses, setOverdueClasses] = useState([]);
-  const [ignoredOverdueIds, setIgnoredOverdueIds] = useState([]);
-  const [showOverdue, setShowOverdue] = useState(false);
   const [ignoring, setIgnoring] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -84,7 +81,7 @@ export default function Teachers() {
     }
   };
 
-  // 卡片摘要 + 跨日欠反馈：拉全课程按教师汇总（今日课/待反馈/未填链接）
+  // 卡片摘要：拉全课程按教师汇总（今日课/待反馈/未填链接）；欠反馈明细已迁报错中心
   const loadClassSummary = async () => {
     try {
       setSummaryError('');
@@ -92,13 +89,12 @@ export default function Teachers() {
         classOps.getAll(),
         request('/dashboard/alert-ignores').catch(() => ({ data: [] })),
       ]);
-      // 报错忽略（服务端持久化）：已忽略的课不计未填链接/待反馈/跨日欠反馈，不删课不改状态
+      // 报错忽略（服务端持久化）：已忽略的课不计未填链接/待反馈，不删课不改状态
       const ignoreRows = Array.isArray(ignoresRes?.data) ? ignoresRes.data : [];
       const ignoredLink = new Set(ignoreRows.filter(r => r.alert_type === 'missing_link').map(r => Number(r.class_id)));
       const ignoredFb = new Set(ignoreRows.filter(r => r.alert_type === 'overdue_feedback').map(r => Number(r.class_id)));
       const today = localDateStr();
       const byTeacher = {};
-      const overdue = [];
       (Array.isArray(classes) ? classes : []).forEach(cls => {
         const tid = String(cls.teacher_id ?? '');
         if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0, noLinkClassIds: [] };
@@ -109,12 +105,9 @@ export default function Teachers() {
             sum.noLink += 1; sum.noLinkClassIds.push(cls.id);
           }
         }
-        if (isOverdueFeedback(cls) && !ignoredFb.has(Number(cls.id))) { sum.pendingFeedback += 1; overdue.push(cls); }
+        if (isOverdueFeedback(cls) && !ignoredFb.has(Number(cls.id))) sum.pendingFeedback += 1;
       });
-      overdue.sort((a, b) => (`${a.date}${a.start_time || ''}`).localeCompare(`${b.date}${b.start_time || ''}`));
       setSummaryByTeacher(byTeacher);
-      setOverdueClasses(overdue);
-      setIgnoredOverdueIds([...ignoredFb]);
     } catch (err) {
       console.error('Load class summary error:', err);
       setSummaryError(err.message || '课程摘要加载失败');
@@ -134,18 +127,6 @@ export default function Teachers() {
       showToast('忽略失败：' + err.message, 'error');
     } finally { setIgnoring(false); }
   };
-  const restoreOverdueIgnores = async () => {
-    if (!ignoredOverdueIds.length || ignoring) return;
-    setIgnoring(true);
-    try {
-      await request('/dashboard/alert-ignores/restore', { method: 'POST', body: { alert_type: 'overdue_feedback', class_ids: ignoredOverdueIds } });
-      showToast('已恢复欠反馈提醒', 'success');
-      await loadClassSummary();
-    } catch (err) {
-      showToast('恢复失败：' + err.message, 'error');
-    } finally { setIgnoring(false); }
-  };
-
   // 机构多选切换
   const toggleOrg = (orgId) => {
     const id = parseInt(orgId);
@@ -268,46 +249,10 @@ export default function Teachers() {
         )}
       />
 
-          {/* 跨日欠反馈（极简） */}
-          {summaryError ? (
+          {summaryError && (
             <Card className="p-4 border-rose-200 bg-rose-50/60 text-sm text-rose-700 flex items-center justify-between gap-3">
-              <span>课程摘要加载失败：{summaryError}（卡片摘要与欠反馈暂不可用）</span>
+              <span>课程摘要加载失败：{summaryError}（卡片摘要暂不可用）</span>
               <Button variant="outline" size="sm" onClick={loadClassSummary} className="bg-white shrink-0">重试</Button>
-            </Card>
-          ) : (overdueClasses.length > 0 || ignoredOverdueIds.length > 0) && (
-            <Card className={`p-4 ${overdueClasses.length > 0 ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-gray-50/60'}`}>
-              <div className="flex items-center justify-between gap-3">
-                <button type="button" onClick={() => setShowOverdue(v => !v)} className={`flex-1 flex items-center justify-between text-sm font-semibold text-left ${overdueClasses.length > 0 ? 'text-red-700' : 'text-gray-500'}`}>
-                  <span>{overdueClasses.length > 0 ? `跨日欠反馈 ${overdueClasses.length} 节（已下课未填反馈）` : '跨日欠反馈已全部忽略'}</span>
-                  {overdueClasses.length > 0 && <span className="text-xs font-medium">{showOverdue ? '收起' : '展开'}</span>}
-                </button>
-                {overdueClasses.length > 0 && (
-                  <Button variant="outline" size="sm" disabled={ignoring} className="bg-white shrink-0"
-                    onClick={() => ignoreAlerts('overdue_feedback', overdueClasses.map(c => c.id), `这 ${overdueClasses.length} 节欠反馈`)}>
-                    全部忽略
-                  </Button>
-                )}
-              </div>
-              {showOverdue && overdueClasses.length > 0 && (
-                <div className="mt-3 space-y-1.5 text-sm text-gray-700 max-h-64 overflow-y-auto">
-                  {overdueClasses.map(cls => (
-                    <div key={cls.id} className="flex items-center justify-between gap-3 bg-white rounded-lg px-3 py-2">
-                      <span className="truncate">{cls.date} {String(cls.start_time || '').substring(0, 5)} · {cls.teacher_name || teachers.find(t => String(t.id) === String(cls.teacher_id))?.name || `教师#${cls.teacher_id}`} · {cls.student_name || ''}</span>
-                      <span className="shrink-0 flex items-center gap-3">
-                        <button type="button" disabled={ignoring} onClick={() => ignoreAlerts('overdue_feedback', [cls.id], '这节欠反馈')}
-                          className="text-gray-400 hover:text-gray-600 text-xs font-medium">忽略</button>
-                        <Link to={`/teacher/${cls.teacher_id}`} className="text-primary-600 hover:underline text-xs font-medium">去门户</Link>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {ignoredOverdueIds.length > 0 && (
-                <div className="mt-2 text-xs text-gray-400 flex items-center gap-2">
-                  <span>已忽略 {ignoredOverdueIds.length} 节历史欠反馈</span>
-                  <button type="button" disabled={ignoring} onClick={restoreOverdueIgnores} className="text-primary-600 hover:underline font-medium">恢复提醒</button>
-                </div>
-              )}
             </Card>
           )}
 

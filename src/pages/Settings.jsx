@@ -5,8 +5,11 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import RegisteredAccounts from '../components/RegisteredAccounts';
+import AlertCenter from '../components/AlertCenter';
+import { useSearchParams } from 'react-router-dom';
 
 export default function SettingsPage() {
+  const [searchParams] = useSearchParams();
   const [message, setMessage] = useState({ type: '', text: '' });
   const [stats, setStats] = useState({ students: 0, packages: 0, classes: 0, payments: 0 });
   const [coefficient, setCoefficient] = useState('0.66');
@@ -168,6 +171,9 @@ export default function SettingsPage() {
 
       {/* 注册账号管理：搜索 + 管理员重置 */}
       <RegisteredAccounts />
+
+      {/* 报错中心：九类分组忽略/恢复，待办格深链 ?type= 直达分组 */}
+      <AlertCenter focusType={searchParams.get('type') || ''} />
 
       <div className="pt-8 pb-4 text-center">
         <Badge variant="secondary" className="bg-gray-100 text-gray-400 font-mono text-[10px]">

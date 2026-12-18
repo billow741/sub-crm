@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Users, Package, CreditCard, Calendar, AlertTriangle, ArrowRight, Loader2, Clock, Receipt } from 'lucide-react';
 import { getStats, getTodayClasses, getTodos } from '../store';
-import { request } from '../store/api';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -19,27 +18,6 @@ export default function Dashboard() {
     catch (err) { setTodos(null); setTodosError(err.message || '待办加载失败'); }
   }, []);
   useEffect(() => { loadTodos(); }, [loadTodos]);
-
-  // 统一报错列表（2026-12-18 Roger 定）：待办九格逐条列出含未填链接，每条可忽略/恢复
-  const [alerts, setAlerts] = useState(null);
-  const [alertsError, setAlertsError] = useState('');
-  const [alertBusy, setAlertBusy] = useState(false);
-  const loadAlerts = useCallback(async () => {
-    try { setAlertsError(''); const r = await request('/dashboard/alerts'); setAlerts(r.data || r); }
-    catch (err) { setAlerts(null); setAlertsError(err.message || '报错列表加载失败'); }
-  }, []);
-  useEffect(() => { loadAlerts(); }, [loadAlerts]);
-  const actAlerts = async (alertType, entityIds, label, restore = false) => {
-    if (!entityIds.length || alertBusy) return;
-    if (!restore && !window.confirm(`忽略${label}？数据不变，只是不再报错；新发生的仍会报。`)) return;
-    setAlertBusy(true);
-    try {
-      await request(`/dashboard/alert-ignores${restore ? '/restore' : ''}`,
-        { method: 'POST', body: { alert_type: alertType, entity_ids: entityIds } });
-      await Promise.all([loadAlerts(), loadTodos()]);
-    } catch (err) { setAlertsError(err.message || '操作失败'); }
-    finally { setAlertBusy(false); }
-  };
 
   const loadStats = useCallback(async () => {
     try {
@@ -175,15 +153,15 @@ export default function Dashboard() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {[
-                { key: 'new_leads', label: '新线索', to: '/leads?status=new' },
-                { key: 'comms_pending_forward', label: '家校待转交', to: '/comms?filter=pending' },
-                { key: 'comms_pending_publish', label: '家校待放行', to: '/comms?filter=publish' },
-                { key: 'comms_forward_overdue', label: '转交超时', to: '/comms?filter=overdue', hint: `超 ${todos.forward_overdue_hours || 24} 小时未回` },
-                { key: 'overdue_feedback', label: '欠反馈', to: '/classes?feedback=missing', hint: todos.items.overdue_feedback?.oldest_date ? `最早 ${todos.items.overdue_feedback.oldest_date}` : '昨日及更早' },
-                { key: 'today_missing_link', label: '今日未填会议链接', to: '/schedule' },
-                { key: 'low_hours', label: '课时 ≤3', to: '/students?low=1', hint: todos.items.low_hours?.depleted_count ? `含 ≤0 共 ${todos.items.low_hours.depleted_count} 人` : undefined },
-                { key: 'org_settlements_pending', label: '机构待结算', to: '/org-settlements', hint: todos.items.org_settlements_pending?.balance_due ? `待收 ¥${todos.items.org_settlements_pending.balance_due.toLocaleString()}` : undefined },
-                { key: 'teacher_unsettled', label: '教师未结课', to: '/payments?tab=salary', hint: todos.items.teacher_unsettled?.teachers ? `${todos.items.teacher_unsettled.teachers} 位教师` : undefined },
+                { key: 'new_leads', label: '新线索', to: '/settings?type=new_lead' },
+                { key: 'comms_pending_forward', label: '家校待转交', to: '/settings?type=comms_pending_forward' },
+                { key: 'comms_pending_publish', label: '家校待放行', to: '/settings?type=comms_pending_publish' },
+                { key: 'comms_forward_overdue', label: '转交超时', to: '/settings?type=comms_forward_overdue', hint: `超 ${todos.forward_overdue_hours || 24} 小时未回` },
+                { key: 'overdue_feedback', label: '欠反馈', to: '/settings?type=overdue_feedback', hint: todos.items.overdue_feedback?.oldest_date ? `最早 ${todos.items.overdue_feedback.oldest_date}` : '昨日及更早' },
+                { key: 'today_missing_link', label: '今日未填会议链接', to: '/settings?type=missing_link' },
+                { key: 'low_hours', label: '课时 ≤3', to: '/settings?type=low_hours', hint: todos.items.low_hours?.depleted_count ? `含 ≤0 共 ${todos.items.low_hours.depleted_count} 人` : undefined },
+                { key: 'org_settlements_pending', label: '机构待结算', to: '/settings?type=org_settlement_pending', hint: todos.items.org_settlements_pending?.balance_due ? `待收 ¥${todos.items.org_settlements_pending.balance_due.toLocaleString()}` : undefined },
+                { key: 'teacher_unsettled', label: '教师未结课', to: '/settings?type=teacher_unsettled', hint: todos.items.teacher_unsettled?.teachers ? `${todos.items.teacher_unsettled.teachers} 位教师` : undefined },
               ].filter((it) => todos.items[it.key]).map((it) => {
                 const count = todos.items[it.key].count;
                 const active = count > 0;
@@ -196,67 +174,6 @@ export default function Dashboard() {
                   </Link>
                 );
               })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 统一报错列表：九类逐条，含未填链接；忽略只隐藏报错不改数据，可恢复 */}
-      <Card>
-        <CardContent>
-          <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 bg-danger-100 rounded-lg">
-              <AlertTriangle className="w-5 h-5 text-danger-600" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-semibold text-gray-800">报错列表</h2>
-            {alerts && <span className="text-sm text-gray-500">{alerts.total} 条{alerts.ignored_total ? ` · 已忽略 ${alerts.ignored_total}` : ''}</span>}
-          </div>
-          {alertsError ? (
-            <div className="flex items-center justify-between gap-3 p-4 bg-danger-50 border border-danger-200 rounded-lg" role="alert">
-              <span className="text-sm text-danger-700">报错列表加载失败：{alertsError}（不是没有报错）</span>
-              <button onClick={loadAlerts} className="px-3 py-1.5 text-sm bg-danger-500 text-white rounded-lg hover:bg-danger-600 focus-visible:ring-2 focus-visible:ring-danger-500 focus-visible:outline-none">重试</button>
-            </div>
-          ) : !alerts ? (
-            <div className="h-[72px] bg-gray-100 rounded-lg animate-pulse" aria-busy="true" />
-          ) : alerts.items.length === 0 ? (
-            <p className="text-sm text-gray-500 py-4 text-center">暂无报错</p>
-          ) : (
-            <div className="space-y-4">
-              {Object.entries(alerts.items.reduce((g, it) => { (g[it.alert_type] ||= []).push(it); return g; }, {}))
-                .map(([type, rows]) => {
-                  const active = rows.filter((r) => !r.ignored);
-                  const ignored = rows.filter((r) => r.ignored);
-                  return (
-                    <div key={type}>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-semibold text-gray-800">{rows[0].title} {active.length} 条{ignored.length ? ` · 已忽略 ${ignored.length}` : ''}</span>
-                        {active.length > 1 && (
-                          <button type="button" disabled={alertBusy}
-                            onClick={() => actAlerts(type, active.map((r) => r.entity_id), `这 ${active.length} 条${rows[0].title}`)}
-                            className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">全部忽略</button>
-                        )}
-                      </div>
-                      <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
-                        {rows.map((r) => (
-                          <li key={`${type}-${r.entity_id}`} className={`flex items-center justify-between gap-3 px-3 py-2 ${r.ignored ? 'opacity-50 bg-gray-50' : ''}`}>
-                            <span className="text-sm text-gray-700 min-w-0 truncate" title={r.detail}>
-                              {r.date && <span className="text-gray-500 mr-2">{r.date}</span>}{r.detail}
-                            </span>
-                            {r.ignored ? (
-                              <button type="button" disabled={alertBusy}
-                                onClick={() => actAlerts(type, [r.entity_id], '', true)}
-                                className="text-xs shrink-0 px-2.5 py-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-white disabled:opacity-50">恢复提醒</button>
-                            ) : (
-                              <button type="button" disabled={alertBusy}
-                                onClick={() => actAlerts(type, [r.entity_id], `这条${r.title}`)}
-                                className="text-xs shrink-0 px-2.5 py-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">忽略</button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })}
             </div>
           )}
         </CardContent>
