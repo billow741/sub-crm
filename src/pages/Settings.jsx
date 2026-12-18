@@ -4,6 +4,7 @@ import { adminOps, request } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import RegisteredAccounts from '../components/RegisteredAccounts';
 
 export default function SettingsPage() {
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -164,6 +165,9 @@ export default function SettingsPage() {
           </Card>
         </div>
       </div>
+
+      {/* 注册账号管理：搜索 + 管理员重置 */}
+      <RegisteredAccounts />
 
       <div className="pt-8 pb-4 text-center">
         <Badge variant="secondary" className="bg-gray-100 text-gray-400 font-mono text-[10px]">
