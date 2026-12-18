@@ -529,8 +529,26 @@ export const courseOps = {
 // 统计数据
 // ============================================
 export async function getStats() {
-  const result = await request('/dashboard/stats');
+  // 课时预警与报错中心同口径（Roger 定）：在读学生剩余 ≤3 节，含 0 与负数。
+  // 后端 /dashboard/stats 的 low_balance_students 旧口径为 >0 且 ≤3、不筛状态，
+  // 故前端拉学员列表同口径计算；拉取失败才回落后端旧列表，不假空。
+  const [result, students] = await Promise.all([
+    request('/dashboard/stats'),
+    studentOps.getAll().catch(() => null),
+  ]);
   const data = result.data;
+  const lowHours = Array.isArray(students)
+    ? students
+      .filter((s) => s.status === 'active')
+      .map((s) => ({
+        id: s.id, name: s.name, phone: s.phone ?? null,
+        remaining_hours: Math.round(((parseFloat(s.total_hours) || 0)
+          - (parseFloat(s.used_hours) || 0)) * 100) / 100,
+      }))
+      .filter((s) => s.remaining_hours <= 3)
+      .sort((a, b) => a.remaining_hours - b.remaining_hours
+        || String(a.name).localeCompare(String(b.name), 'zh-CN'))
+    : null;
 
   return {
     todayClasses: data.today?.classes || 0,
@@ -541,8 +559,10 @@ export async function getStats() {
     revenueBreakdown: data.this_month?.revenue_breakdown || null,
     pendingReceivables: data.this_month?.pending_receivables || 0,
     pendingBreakdown: data.this_month?.pending_receivables_breakdown || null,
-    warningStudents: data.warnings?.low_balance_students?.length || 0,
-    warningStudentDetails: data.warnings?.low_balance_students || [],
+    warningStudents: lowHours ? lowHours.length
+      : (data.warnings?.low_balance_students?.length || 0),
+    warningStudentDetails: lowHours ? lowHours.slice(0, 10)
+      : (data.warnings?.low_balance_students || []),
   };
 }
 

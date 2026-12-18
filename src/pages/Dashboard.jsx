@@ -291,7 +291,7 @@ export default function Dashboard() {
                   </Badge>
                 )}
               </div>
-              <p className="text-sm text-gray-500 mb-4">剩余课时不足 3 节的学生</p>
+              <p className="text-sm text-gray-500 mb-4">剩余课时 ≤3 节的在读学生</p>
 
               {stats?.warningStudentDetails?.length > 0 ? (
                 <div className="space-y-3">
