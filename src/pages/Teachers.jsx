@@ -35,8 +35,7 @@ export default function Teachers() {
   const [loadError, setLoadError] = useState('');
   const [summaryByTeacher, setSummaryByTeacher] = useState({});
   const [summaryError, setSummaryError] = useState('');
-  const [overdueClasses, setOverdueClasses] = useState([]);
-  const [showOverdue, setShowOverdue] = useState(false);
+  const [ignoring, setIgnoring] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [accounts, setAccounts] = useState([]);
@@ -82,33 +81,52 @@ export default function Teachers() {
     }
   };
 
-  // 卡片摘要 + 跨日欠反馈：拉全课程按教师汇总（今日课/待反馈/未填链接）
+  // 卡片摘要：拉全课程按教师汇总（今日课/待反馈/未填链接）；欠反馈明细已迁报错中心
   const loadClassSummary = async () => {
     try {
       setSummaryError('');
-      const classes = await classOps.getAll();
+      const [classes, ignoresRes] = await Promise.all([
+        classOps.getAll(),
+        request('/dashboard/alert-ignores').catch(() => ({ data: [] })),
+      ]);
+      // 报错忽略（服务端持久化）：已忽略的课不计未填链接/待反馈，不删课不改状态
+      const ignoreRows = Array.isArray(ignoresRes?.data) ? ignoresRes.data : [];
+      const ignoredLink = new Set(ignoreRows.filter(r => r.alert_type === 'missing_link').map(r => Number(r.class_id)));
+      const ignoredFb = new Set(ignoreRows.filter(r => r.alert_type === 'overdue_feedback').map(r => Number(r.class_id)));
       const today = localDateStr();
       const byTeacher = {};
-      const overdue = [];
       (Array.isArray(classes) ? classes : []).forEach(cls => {
         const tid = String(cls.teacher_id ?? '');
-        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0 };
+        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0, noLinkClassIds: [] };
         const sum = byTeacher[tid];
         if (cls.date === today && cls.status !== 'cancelled' && cls.status !== 'absent') {
           sum.today += 1;
-          if (!String(cls.class_link || '').trim()) sum.noLink += 1;
+          if (!String(cls.class_link || '').trim() && !ignoredLink.has(Number(cls.id))) {
+            sum.noLink += 1; sum.noLinkClassIds.push(cls.id);
+          }
         }
-        if (isOverdueFeedback(cls)) { sum.pendingFeedback += 1; overdue.push(cls); }
+        if (isOverdueFeedback(cls) && !ignoredFb.has(Number(cls.id))) sum.pendingFeedback += 1;
       });
-      overdue.sort((a, b) => (`${a.date}${a.start_time || ''}`).localeCompare(`${b.date}${b.start_time || ''}`));
       setSummaryByTeacher(byTeacher);
-      setOverdueClasses(overdue);
     } catch (err) {
       console.error('Load class summary error:', err);
       setSummaryError(err.message || '课程摘要加载失败');
     }
   };
 
+  // 忽略报错：只写 alert_ignores，不删课程、不改反馈/链接状态；新发生的照常报
+  const ignoreAlerts = async (alertType, classIds, label) => {
+    if (!classIds.length || ignoring) return;
+    if (!window.confirm(`忽略${label}？课程数据与反馈状态不变，只是不再报错；之后新发生的仍会报。`)) return;
+    setIgnoring(true);
+    try {
+      await request('/dashboard/alert-ignores', { method: 'POST', body: { alert_type: alertType, class_ids: classIds } });
+      showToast('已忽略，不再报错', 'success');
+      await loadClassSummary();
+    } catch (err) {
+      showToast('忽略失败：' + err.message, 'error');
+    } finally { setIgnoring(false); }
+  };
   // 机构多选切换
   const toggleOrg = (orgId) => {
     const id = parseInt(orgId);
@@ -231,28 +249,10 @@ export default function Teachers() {
         )}
       />
 
-          {/* 跨日欠反馈（极简） */}
-          {summaryError ? (
+          {summaryError && (
             <Card className="p-4 border-rose-200 bg-rose-50/60 text-sm text-rose-700 flex items-center justify-between gap-3">
-              <span>课程摘要加载失败：{summaryError}（卡片摘要与欠反馈暂不可用）</span>
+              <span>课程摘要加载失败：{summaryError}（卡片摘要暂不可用）</span>
               <Button variant="outline" size="sm" onClick={loadClassSummary} className="bg-white shrink-0">重试</Button>
-            </Card>
-          ) : overdueClasses.length > 0 && (
-            <Card className="p-4 border-red-200 bg-red-50/60">
-              <button type="button" onClick={() => setShowOverdue(v => !v)} className="w-full flex items-center justify-between text-sm font-semibold text-red-700">
-                <span>跨日欠反馈 {overdueClasses.length} 节（已下课未填反馈）</span>
-                <span className="text-xs font-medium">{showOverdue ? '收起' : '展开'}</span>
-              </button>
-              {showOverdue && (
-                <div className="mt-3 space-y-1.5 text-sm text-gray-700 max-h-64 overflow-y-auto">
-                  {overdueClasses.map(cls => (
-                    <div key={cls.id} className="flex items-center justify-between gap-3 bg-white rounded-lg px-3 py-2">
-                      <span className="truncate">{cls.date} {String(cls.start_time || '').substring(0, 5)} · {cls.teacher_name || teachers.find(t => String(t.id) === String(cls.teacher_id))?.name || `教师#${cls.teacher_id}`} · {cls.student_name || ''}</span>
-                      <Link to={`/teacher/${cls.teacher_id}`} className="shrink-0 text-primary-600 hover:underline text-xs font-medium">去门户</Link>
-                    </div>
-                  ))}
-                </div>
-              )}
             </Card>
           )}
 
@@ -300,7 +300,7 @@ export default function Teachers() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {activeTeachers.map(teacher => (
-                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
+                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} onIgnoreNoLink={(ids) => ignoreAlerts('missing_link', ids, `${teacher.name} 今日未填链接`)} />
                   ))}
                 </div>
                 {activeTeachers.length === 0 && (
@@ -319,7 +319,7 @@ export default function Teachers() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-75">
                     {inactiveTeachers.map(teacher => (
-                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
+                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} onIgnoreNoLink={(ids) => ignoreAlerts('missing_link', ids, `${teacher.name} 今日未填链接`)} />
                     ))}
                   </div>
                 </div>
@@ -523,7 +523,7 @@ export default function Teachers() {
   );
 }
 
-function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged, summary: summaryProp }) {
+function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged, summary: summaryProp, onIgnoreNoLink }) {
   const summary = summaryProp || { today: 0, pendingFeedback: 0, noLink: 0 };
   const getOrgNames = () => {
     const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : [1]);
@@ -621,7 +621,13 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
           </div>
           <div className={`rounded-lg py-1.5 ${summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
             <div className={`text-sm font-bold ${summary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{summary.noLink}</div>
-            <div className="text-[11px] text-gray-500">未填链接</div>
+            <div className="text-[11px] text-gray-500">
+              未填链接
+              {summary.noLink > 0 && onIgnoreNoLink && (
+                <button type="button" onClick={() => onIgnoreNoLink(summary.noLinkClassIds || [])}
+                  className="ml-1 text-gray-400 hover:text-gray-600 font-medium" title="忽略今日未填链接报错（不改课程数据）">忽略</button>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -153,15 +153,15 @@ export default function Dashboard() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {[
-                { key: 'new_leads', label: '新线索', to: '/leads?status=new' },
-                { key: 'comms_pending_forward', label: '家校待转交', to: '/comms?filter=pending' },
-                { key: 'comms_pending_publish', label: '家校待放行', to: '/comms?filter=publish' },
-                { key: 'comms_forward_overdue', label: '转交超时', to: '/comms?filter=overdue', hint: `超 ${todos.forward_overdue_hours || 24} 小时未回` },
-                { key: 'overdue_feedback', label: '欠反馈', to: '/classes?feedback=missing', hint: todos.items.overdue_feedback?.oldest_date ? `最早 ${todos.items.overdue_feedback.oldest_date}` : '昨日及更早' },
-                { key: 'today_missing_link', label: '今日未填会议链接', to: '/schedule' },
-                { key: 'low_hours', label: '课时 ≤3', to: '/students?low=1', hint: todos.items.low_hours?.depleted_count ? `含 ≤0 共 ${todos.items.low_hours.depleted_count} 人` : undefined },
-                { key: 'org_settlements_pending', label: '机构待结算', to: '/org-settlements', hint: todos.items.org_settlements_pending?.balance_due ? `待收 ¥${todos.items.org_settlements_pending.balance_due.toLocaleString()}` : undefined },
-                { key: 'teacher_unsettled', label: '教师未结课', to: '/payments?tab=salary', hint: todos.items.teacher_unsettled?.teachers ? `${todos.items.teacher_unsettled.teachers} 位教师` : undefined },
+                { key: 'new_leads', label: '新线索', to: '/settings?type=new_lead' },
+                { key: 'comms_pending_forward', label: '家校待转交', to: '/settings?type=comms_pending_forward' },
+                { key: 'comms_pending_publish', label: '家校待放行', to: '/settings?type=comms_pending_publish' },
+                { key: 'comms_forward_overdue', label: '转交超时', to: '/settings?type=comms_forward_overdue', hint: `超 ${todos.forward_overdue_hours || 24} 小时未回` },
+                { key: 'overdue_feedback', label: '欠反馈', to: '/settings?type=overdue_feedback', hint: todos.items.overdue_feedback?.oldest_date ? `最早 ${todos.items.overdue_feedback.oldest_date}` : '昨日及更早' },
+                { key: 'today_missing_link', label: '今日未填会议链接', to: '/settings?type=missing_link' },
+                { key: 'low_hours', label: '课时 ≤3', to: '/settings?type=low_hours', hint: todos.items.low_hours?.depleted_count ? `含 ≤0 共 ${todos.items.low_hours.depleted_count} 人` : undefined },
+                { key: 'org_settlements_pending', label: '机构待结算', to: '/settings?type=org_settlement_pending', hint: todos.items.org_settlements_pending?.balance_due ? `待收 ¥${todos.items.org_settlements_pending.balance_due.toLocaleString()}` : undefined },
+                { key: 'teacher_unsettled', label: '教师未结课', to: '/settings?type=teacher_unsettled', hint: todos.items.teacher_unsettled?.teachers ? `${todos.items.teacher_unsettled.teachers} 位教师` : undefined },
               ].filter((it) => todos.items[it.key]).map((it) => {
                 const count = todos.items[it.key].count;
                 const active = count > 0;

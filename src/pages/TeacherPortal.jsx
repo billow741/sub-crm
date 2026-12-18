@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
 import { hasFeedback } from '../utils/feedback';
+import { loadAlertIgnores } from '../utils/alertIgnores';
 
 const STATUS_LABELS = {
   scheduled: '已预约',
@@ -58,8 +59,9 @@ const durationLabel = (cls) => {
   }
   return '';
 };
-function FeedbackBadge({ cls }) {
+function FeedbackBadge({ cls, ignored }) {
   const st = feedbackState(cls);
+  if (st==='pending' && ignored) return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-400 whitespace-nowrap" title="已忽略欠反馈报错">已忽略待反馈</span>;
   if (st==='done') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 whitespace-nowrap"><CheckCircle className="w-3.5 h-3.5" />已反馈</span>;
   if (st==='pending') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700 whitespace-nowrap"><AlertTriangle className="w-3.5 h-3.5" />待反馈</span>;
   if (st==='other') return <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]||cls.status}</Badge>;
@@ -88,6 +90,7 @@ export default function TeacherPortal() {
   const [textbooksList, setTextbooksList] = useState([]);
   const [suggestData, setSuggestData] = useState(null);
   const [loadingSuggest, setLoadingSuggest] = useState(false);
+  const [alertIgnores, setAlertIgnores] = useState({ missingLink: new Set(), overdueFeedback: new Set() });
 
   useEffect(() => {
     loadTeacherData();
@@ -140,7 +143,8 @@ export default function TeacherPortal() {
       setTeacher(teacherData);
 
       // 门户只拉本教师课程（后端 teacher_id 过滤 + 分页拉全），不再拉全校前端过滤
-      const teacherClasses = await classOps.getAll({ teacher_id: teacherId });
+      const [teacherClasses, ignores] = await Promise.all([classOps.getAll({ teacher_id: teacherId }), loadAlertIgnores()]);
+      setAlertIgnores(ignores);
       setAllTeacherClasses(teacherClasses);
 
       const today = localDateStr();
@@ -262,8 +266,8 @@ export default function TeacherPortal() {
   const summary = {
     total: dayClasses.length,
     done: dayClasses.filter(c=>feedbackState(c)==='done').length,
-    pending: dayClasses.filter(c=>feedbackState(c)==='pending').length,
-    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!String(c.class_link||'').trim()).length,
+    pending: dayClasses.filter(c=>feedbackState(c)==='pending' && !alertIgnores.overdueFeedback.has(Number(c.id))).length,
+    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!String(c.class_link||'').trim()&&!alertIgnores.missingLink.has(Number(c.id))).length,
   };
   const copyLink = async (cls) => {
     const url = extractUrl(cls.class_link) || String(cls.class_link||'').trim();
@@ -361,7 +365,7 @@ export default function TeacherPortal() {
               {dayClasses.map(cls => {
                 const url = extractUrl(cls.class_link);
                 const rawLink = String(cls.class_link||'').trim();
-                const pending = feedbackState(cls)==='pending';
+                const pending = feedbackState(cls)==='pending' && !alertIgnores.overdueFeedback.has(Number(cls.id));
                 return (
                 <Card key={cls.id} className={`hover:shadow-md transition-shadow ${pending?'border-l-4 border-l-red-500':''}`}>
                   <CardContent className="p-4 flex flex-col md:flex-row md:items-center gap-3 md:gap-5">
@@ -381,10 +385,12 @@ export default function TeacherPortal() {
                         <button type="button" onClick={()=>copyLink(cls)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Copy className="w-3 h-3" />{copiedId===cls.id?'已复制':'复制'}</button>
                       </>) : (cls.status==='cancelled'||cls.status==='absent'
                         ? <span className="text-sm text-gray-400">{STATUS_LABELS[cls.status]}</span>
+                        : alertIgnores.missingLink.has(Number(cls.id))
+                        ? <span className="text-sm text-gray-400" title="已忽略未填链接报错">已忽略未填链接</span>
                         : <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600"><AlertTriangle className="w-4 h-4" />未填上课链接</span>)}
                     </div>
                     <div className="shrink-0 flex items-center gap-2">
-                      <FeedbackBadge cls={cls} />
+                      <FeedbackBadge cls={cls} ignored={alertIgnores.overdueFeedback.has(Number(cls.id))} />
                       <Button variant={cls.status==='scheduled'?'primary':'outline'} size="sm" onClick={()=>handleOpenFeedback(cls)}>{cls.status==='scheduled'?'提交反馈':'编辑反馈'}</Button>
                     </div>
                   </CardContent>
@@ -424,7 +430,7 @@ export default function TeacherPortal() {
                           </td>
                           <td className="px-5 py-3 font-medium text-gray-700">{cls.student_name}</td>
                           <td className="px-5 py-3 text-gray-600">{cls.subject}</td>
-                          <td className="px-5 py-3"><FeedbackBadge cls={cls} /></td>
+                          <td className="px-5 py-3"><FeedbackBadge cls={cls} ignored={alertIgnores.overdueFeedback.has(Number(cls.id))} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -467,7 +473,7 @@ export default function TeacherPortal() {
                           <td className="px-5 py-3">
                             <div className="flex flex-col gap-1.5">
                               <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]}</Badge>
-                              <FeedbackBadge cls={cls} />
+                              <FeedbackBadge cls={cls} ignored={alertIgnores.overdueFeedback.has(Number(cls.id))} />
                             </div>
                           </td>
                           <td className="px-5 py-3">

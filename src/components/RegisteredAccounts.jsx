@@ -131,14 +131,14 @@ export default function RegisteredAccounts() {
 
   return (
     <Card className="overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-      <CardHeader className="bg-gray-50/50 border-b border-gray-100 flex items-center gap-2 px-6 py-4">
+      <CardHeader className="bg-gray-50/50 border-b border-gray-100 flex items-center gap-2 px-4 py-3">
         <span className="flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-primary-600" />
           <h2 className="font-bold text-gray-900 text-base">注册账号</h2>
         </span>
         <span className="text-xs text-gray-400">家长/注册账号 · 重置后全设备下线、首次登录须改密</span>
       </CardHeader>
-      <CardContent className="p-6 space-y-4">
+      <CardContent className="!p-4 space-y-3">
         <div className="relative max-w-sm">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -176,10 +176,10 @@ export default function RegisteredAccounts() {
               const students = studentList(a);
               return (
                 <tr key={a.id}>
-                  <td className="py-3 pr-3 font-medium text-gray-800 whitespace-nowrap">
+                  <td className="py-2 pr-3 font-medium text-gray-800 whitespace-nowrap">
                     {a.username || <span className="text-gray-400">（未设用户名）</span>}
                   </td>
-                  <td className="py-3 pr-3">
+                  <td className="py-2 pr-3">
                     {students.length === 0 ? (
                       <span className="text-gray-400 text-xs">未绑定学员</span>
                     ) : (
@@ -193,13 +193,13 @@ export default function RegisteredAccounts() {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap">
+                  <td className="py-2 pr-3 whitespace-nowrap">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${!set ? 'bg-gray-100 text-gray-500' : a.must_change_password ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
                       {!set ? '未设密' : a.must_change_password ? '待首次改密' : '已设密'}
                     </span>
                   </td>
-                  <td className="py-3 pr-3 text-gray-400 text-xs whitespace-nowrap hidden sm:table-cell">{(a.created_at || '').slice(0, 10)}</td>
-                  <td className="py-3 text-right whitespace-nowrap">
+                  <td className="py-2 pr-3 text-gray-400 text-xs whitespace-nowrap hidden sm:table-cell">{(a.created_at || '').slice(0, 10)}</td>
+                  <td className="py-2 text-right whitespace-nowrap">
                     {set ? (
                       <button onClick={() => openReset(a)} className="text-xs px-2 py-1 rounded-md text-gray-500 hover:text-primary-600 hover:bg-primary-50 transition-colors">重置密码</button>
                     ) : (
@@ -227,7 +227,7 @@ export default function RegisteredAccounts() {
       {target && (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100">
+            <div className="px-4 py-3 border-b border-gray-100">
               <h2 className="text-base font-bold text-gray-800">重置密码 · {target.username}</h2>
               <p className="text-xs text-gray-500 mt-1">重置后该账号现有登录全部失效，首次登录须改密。</p>
             </div>

@@ -13,6 +13,7 @@ import ListState from '../components/ListState';
 import { fetchAllPages } from '../store/api';
 import { showToast } from '../components/toast';
 import { hasFeedback, hasFeedbackBody } from '../utils/feedback';
+import { loadAlertIgnores } from '../utils/alertIgnores';
 
 function Classes() {
   const [classes, setClasses] = useState([]);
@@ -46,6 +47,7 @@ function Classes() {
   useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
   const [orgs, setOrgs] = useState([]);
   const [assessments, setAssessments] = useState([]);
+  const [ignoredFeedbackIds, setIgnoredFeedbackIds] = useState(new Set());
 
   const loadData = useCallback(async () => {
     try {
@@ -53,11 +55,13 @@ function Classes() {
       setLoadError('');
       const classParams = {};
       if (selectedOrg) classParams.org_id = selectedOrg;
-      const [classesData, studentsData, packagesData] = await Promise.all([
+      const [classesData, studentsData, packagesData, ignores] = await Promise.all([
         classOps.getAll(classParams),
         studentOps.getAll(),
-        packageOps.getAll()
+        packageOps.getAll(),
+        loadAlertIgnores()
       ]);
+      setIgnoredFeedbackIds(ignores.overdueFeedback);
 
       // 加载评估报告
       try {
@@ -185,9 +189,11 @@ function Classes() {
     () => new Set(assessments.map(a => String(a.class_id))), [assessments]);
   // 欠反馈口径同后端待办：已完成 + 日期 < 今天（上海）+ 无任一历史反馈字段/评估报告
   const todaySh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-  const isMissingFeedback = (cls) => cls.status === 'completed'
+  const isMissingFeedbackRaw = (cls) => cls.status === 'completed'
     && String(cls.date) < todaySh
     && !hasFeedback(cls, assessmentClassIds.has(String(cls.id)));
+  // 已忽略欠反馈不计筛选/计数（口径同教师卡/统一报错列表），行内灰显已忽略
+  const isMissingFeedback = (cls) => isMissingFeedbackRaw(cls) && !ignoredFeedbackIds.has(Number(cls.id));
 
   const filteredClasses = classes.filter(cls => {
     const student = students.find(s => s.id === cls.studentId);
@@ -500,6 +506,8 @@ function Classes() {
                             </button>
                           ) : isMissingFeedback(cls) ? (
                             <span className="text-danger-600 text-sm font-medium" title="昨日及更早已完课未填反馈">欠反馈</span>
+                          ) : isMissingFeedbackRaw(cls) ? (
+                            <span className="text-gray-400 text-sm" title="已忽略欠反馈报错">已忽略欠反馈</span>
                           ) : (
                             <span className="text-gray-500 text-sm">-</span>
                           )}
