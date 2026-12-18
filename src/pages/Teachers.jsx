@@ -35,7 +35,6 @@ export default function Teachers() {
   const [loadError, setLoadError] = useState('');
   const [summaryByTeacher, setSummaryByTeacher] = useState({});
   const [summaryError, setSummaryError] = useState('');
-  const [ignoring, setIgnoring] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [accounts, setAccounts] = useState([]);
@@ -97,12 +96,12 @@ export default function Teachers() {
       const byTeacher = {};
       (Array.isArray(classes) ? classes : []).forEach(cls => {
         const tid = String(cls.teacher_id ?? '');
-        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0, noLinkClassIds: [] };
+        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0 };
         const sum = byTeacher[tid];
         if (cls.date === today && cls.status !== 'cancelled' && cls.status !== 'absent') {
           sum.today += 1;
           if (!String(cls.class_link || '').trim() && !ignoredLink.has(Number(cls.id))) {
-            sum.noLink += 1; sum.noLinkClassIds.push(cls.id);
+            sum.noLink += 1;
           }
         }
         if (isOverdueFeedback(cls) && !ignoredFb.has(Number(cls.id))) sum.pendingFeedback += 1;
@@ -114,19 +113,7 @@ export default function Teachers() {
     }
   };
 
-  // 忽略报错：只写 alert_ignores，不删课程、不改反馈/链接状态；新发生的照常报
-  const ignoreAlerts = async (alertType, classIds, label) => {
-    if (!classIds.length || ignoring) return;
-    if (!window.confirm(`忽略${label}？课程数据与反馈状态不变，只是不再报错；之后新发生的仍会报。`)) return;
-    setIgnoring(true);
-    try {
-      await request('/dashboard/alert-ignores', { method: 'POST', body: { alert_type: alertType, class_ids: classIds } });
-      showToast('已忽略，不再报错', 'success');
-      await loadClassSummary();
-    } catch (err) {
-      showToast('忽略失败：' + err.message, 'error');
-    } finally { setIgnoring(false); }
-  };
+  // 忽略只在报错中心（设置页）操作，教师卡不设忽略按钮（2026-12-18 Roger 定）
   // 机构多选切换
   const toggleOrg = (orgId) => {
     const id = parseInt(orgId);
@@ -300,7 +287,7 @@ export default function Teachers() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {activeTeachers.map(teacher => (
-                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} onIgnoreNoLink={(ids) => ignoreAlerts('missing_link', ids, `${teacher.name} 今日未填链接`)} />
+                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
                   ))}
                 </div>
                 {activeTeachers.length === 0 && (
@@ -319,7 +306,7 @@ export default function Teachers() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-75">
                     {inactiveTeachers.map(teacher => (
-                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} onIgnoreNoLink={(ids) => ignoreAlerts('missing_link', ids, `${teacher.name} 今日未填链接`)} />
+                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
                     ))}
                   </div>
                 </div>
@@ -523,7 +510,7 @@ export default function Teachers() {
   );
 }
 
-function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged, summary: summaryProp, onIgnoreNoLink }) {
+function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged, summary: summaryProp }) {
   const summary = summaryProp || { today: 0, pendingFeedback: 0, noLink: 0 };
   const getOrgNames = () => {
     const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : [1]);
@@ -621,13 +608,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
           </div>
           <div className={`rounded-lg py-1.5 ${summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
             <div className={`text-sm font-bold ${summary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{summary.noLink}</div>
-            <div className="text-[11px] text-gray-500">
-              未填链接
-              {summary.noLink > 0 && onIgnoreNoLink && (
-                <button type="button" onClick={() => onIgnoreNoLink(summary.noLinkClassIds || [])}
-                  className="ml-1 text-gray-400 hover:text-gray-600 font-medium" title="忽略今日未填链接报错（不改课程数据）">忽略</button>
-              )}
-            </div>
+            <div className="text-[11px] text-gray-500">未填链接</div>
           </div>
         </div>
       )}
