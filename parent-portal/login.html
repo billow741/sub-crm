@@ -511,7 +511,7 @@ var __bec=(x.d&&x.d.error&&x.d.error.code)||'';
 var __bmsg=__bec==='RATE_LIMITED'
 ?'尝试过于频繁，已暂时锁定，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效，请不要反复刷新。'
 :__bec==='MERGE_CONFLICT'
-?'该学员已关联另一家长账号，请联系老师或管理员处理。'
+?'该学员已关联另一账号，请联系老师或管理员处理。'
 :'这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。';
 window.__bindFailMsg=__bmsg;
 try{sessionStorage.setItem('sb_bind_notice','⚠️ '+__bmsg);}catch(e){}
@@ -602,11 +602,11 @@ async function loginWithPassword() {
             body: JSON.stringify({username: username, password: password, portal: 'parent'}) });
         var json = r.json, d = json.data || json;
         if (!r.res.ok || !d.token) {
-            // 登录统一一期：403 NO_STUDENT_BOUND=退课/未绑定（不是密码错、更不是网络问题）；
+            // 统一账号口径：403 NO_STUDENT_BOUND=账号名下暂无在读学员（家长端准入只看名下有无在读学员；不是密码错、更不是网络问题）；
             // 429 RATE_LIMITED=失败锁定。按 code 给明确文案，不透传含糊提示。
             var code = (json.error && json.error.code) || '';
             var msg = code === 'NO_STUDENT_BOUND'
-                ? '该账号当前未绑定学员（可能已退课或尚未绑定），暂时不能登录家长端。如需继续使用，请联系老师重新绑定。'
+                ? '账号名下暂无在读学员，暂时不能登录家长端。可在App/网站绑码开通：输入老师发的绑定码绑定学员后即可登录；还没有绑定码请联系老师获取。'
                 : (r.res.status === 429 || code === 'RATE_LIMITED')
                 ? '登录失败次数过多，账号已暂时锁定，请稍后再试（约 10 分钟后）。'
                 : ((json.error && json.error.message) || '用户名或密码不正确');
@@ -645,12 +645,12 @@ async function checkPassword() {
             headers: window.__authHeaders({'Content-Type':'application/json'}), body: JSON.stringify({code: code}) });
         var json = r.json, d = json.data || json;
         if (!r.res.ok || !d.token) {
-            // 429=兑换失败限流（绑定码未被核销、仍有效）；409=学员已关联另一家长账号
+            // 429=兑换失败限流（绑定码未被核销、仍有效）；409=学员已关联另一账号
             var bcode = (json.error && json.error.code) || '';
             var bmsg = (r.res.status === 429 || bcode === 'RATE_LIMITED')
                 ? '尝试过于频繁，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效。'
                 : bcode === 'MERGE_CONFLICT'
-                ? '该学员已关联另一家长账号，请联系老师或管理员处理。'
+                ? '该学员已关联另一账号，请联系老师或管理员处理。'
                 : ((json.error && json.error.message) || '绑定码无效或已使用，请联系老师重新生成');
             var be = new Error(bmsg);
             be.isBindInvalid = true; throw be;

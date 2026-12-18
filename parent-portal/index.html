@@ -1964,7 +1964,7 @@ var __bec=(x.d&&x.d.error&&x.d.error.code)||'';
 var __bmsg=__bec==='RATE_LIMITED'
 ?'尝试过于频繁，已暂时锁定，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效，请不要反复刷新。'
 :__bec==='MERGE_CONFLICT'
-?'该学员已关联另一家长账号，请联系老师或管理员处理。'
+?'该学员已关联另一账号，请联系老师或管理员处理。'
 :'这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。';
 window.__bindFailMsg=__bmsg;
 try{sessionStorage.setItem('sb_bind_notice','⚠️ '+__bmsg);}catch(e){}
@@ -2022,8 +2022,8 @@ return {ok:false};});})();
   </div>
   <!-- ===== 无绑定学员提示（管理员解除全部绑定后可能出现，保留兼容） ===== -->
   <div id="no-student-card" class="compact-card" style="display:none;margin-bottom:14px;">
-    <div style="font-size:14px;font-weight:700;color:var(--sb-dark);margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
-    <p style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0;">如果孩子已退课或绑定已被解除，家长端会暂时关闭，重新绑定后自动恢复。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+    <div style="font-size:14px;font-weight:700;color:var(--sb-dark);margin-bottom:6px;">👋 账号名下暂无在读学员</div>
+    <p style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0;">家长端只对名下有在读学员的账号开放；孩子退课或绑定解除后会暂时关闭，重新绑定后自动恢复。可在App/网站绑码开通，也可联系老师获取绑定码后在下方输入绑定；绑定后这里会显示孩子的学习情况。</p>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <label class="sr-only" for="no-student-bind-code">绑定码</label><input id="no-student-bind-code" aria-describedby="no-student-bind-error" aria-label="绑定码" type="text" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--sb-border);border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:var(--sb-dark);box-sizing:border-box;" />
       <button type="button" id="no-student-bind-btn" style="padding:10px 16px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">绑定</button>
@@ -2719,7 +2719,7 @@ sbWireModal('unbind-modal','unbind-cancel'); sbWireModal('logout-modal','logout-
       var r=await apiPost('/auth/parent/unbind',{student_id:sid});
       var remaining=((r.data||r).student_ids||[]).map(String);
       var nm=window.__currentStudentName||'该孩子';
-      try{sessionStorage.setItem('sb_bind_notice','✅ 已解绑「'+nm+'」。'+(remaining.length?'已切换到其他孩子。':'当前账号暂无绑定学员，可用绑定码重新绑定。'));}catch(e){}
+      try{sessionStorage.setItem('sb_bind_notice','✅ 已解绑「'+nm+'」。'+(remaining.length?'已切换到其他孩子。':'账号名下暂无在读学员，可在App/网站绑码开通，或用绑定码重新绑定。'));}catch(e){}
       var u=new URL(location.href);u.searchParams.delete('bind');u.searchParams.delete('code');
       if(remaining.length){localStorage.setItem('sb_student_id',remaining[0]);u.searchParams.set('student_id',remaining[0]);}
       else{localStorage.removeItem('sb_student_id');u.searchParams.delete('student_id');}
@@ -2962,7 +2962,7 @@ async function apiPost(endpoint, body) {
       } catch (e) {
         showErr('⚠️ 绑定失败：' + (e.status === 0 ? '网络连接失败，绑定码未被使用，请检查网络后重试。'
           : (e.status === 429 || e.code === 'RATE_LIMITED') ? '尝试过于频繁，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效。'
-          : e.code === 'MERGE_CONFLICT' ? '该学员已关联另一家长账号，请联系老师或管理员处理。'
+          : e.code === 'MERGE_CONFLICT' ? '该学员已关联另一账号，请联系老师或管理员处理。'
           : (e.message || '绑定码无效或已使用，请联系老师重新生成。')));
         inFlight = false;
         btn.disabled = false; btn.textContent = oldText;

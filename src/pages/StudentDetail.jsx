@@ -375,13 +375,13 @@ export default function StudentDetail() {
 
   const handleRemoveParentBindings = async () => {
     if (!student) return;
-    if (!window.confirm(`确定解除全部家长账号对「${student.name}」的绑定吗？\n解除后家长将看不到该学员的学习情况（退课/换家长时使用）；之后可用绑定码重新绑定。`)) return;
+    if (!window.confirm(`确定解除全部账号对「${student.name}」的绑定吗？\n解除后相关账号将看不到该学员的学习情况（退课/更换绑定账号时使用）；之后可用绑定码重新绑定。`)) return;
     try {
       const { request } = await import('../store/api');
       const r = await request('/accounts/parent-bindings/remove', { method: 'POST', body: { student_id: student.id } });
       const n = (r.data || r).removed_accounts;
-      showToast(n > 0 ? `已解除 ${n} 个家长账号对该学员的绑定。` : '该学员当前没有家长绑定，无需解除。', 'success');
-    } catch (e) { showToast('解除家长绑定失败：' + e.message, 'error'); }
+      showToast(n > 0 ? `已解除 ${n} 个账号对该学员的绑定。` : '该学员当前没有账号绑定，无需解除。', 'success');
+    } catch (e) { showToast('解除账号绑定失败：' + e.message, 'error'); }
   };
 
   return (
@@ -445,14 +445,14 @@ export default function StudentDetail() {
               </Button>
             </div>
             <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
-              解除家长绑定
+              解除账号绑定
             </Button>
             {parentBindCode && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="绑定码">
                 <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
                   <div className="text-base font-bold text-slate-900">绑定码</div>
                   <p className="mt-2 text-sm leading-6 text-slate-500">
-                    把下面的绑定码发给家长：同一张码可在家长端、RN App 或网站学伴任一处输入绑定（7 天有效，只能用一次，大小写须照抄）。每台设备各生成一张，不要多台共用同一张。
+                    把下面的绑定码发给家长：绑定后该学员计入对方账号名下，同一张码可在家长端、RN App 或网站学伴任一处输入绑定（7 天有效，只能用一次，大小写须照抄）。每台设备各生成一张，不要多台共用同一张。
                   </p>
                   <input
                     id="parent-bind-code-input"
