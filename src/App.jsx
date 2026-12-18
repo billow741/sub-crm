@@ -27,7 +27,7 @@ import { getUserRole, logout, getTodos } from './store';
 
 // 侧栏六域分组（包D）：现有路由全保留，学员详情 /students/:id 与
 // 教师巡检 /teacher/:teacherId 为隐藏路由，不进侧栏。
-// 薪资结算已从教师管理迁入收款管理双子 Tab（收款记录｜薪资结算）。
+// 薪资结算已从教师管理迁入收付管理双子 Tab（收款记录｜薪资结算）。
 const NAV_GROUPS = [
   { label: '工作台', items: [
     { to: '/', label: '仪表盘', icon: LayoutDashboard, end: true },
@@ -40,11 +40,11 @@ const NAV_GROUPS = [
   { label: '教学运营', items: [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
-    { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachers' },
+    { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt' },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
   { label: '财务', items: [
-    { to: '/payments', label: '收款管理', icon: CreditCard },
+    { to: '/payments', label: '收付管理', icon: CreditCard, badge: 'payments' },
     { to: '/org-settlements', label: '机构结算', icon: Receipt },
   ] },
   { label: '机构合作', items: [
@@ -63,7 +63,17 @@ function Sidebar({ isOpen, setIsOpen }) {
   const location = useLocation();
   useEffect(() => {
     let alive = true;
-    getTodos().then((d) => { if (alive) setBadges(d?.badges || null); })
+    getTodos().then((d) => {
+      if (!alive || !d) { if (alive) setBadges(null); return; }
+      // 未结课人数(badges.teachers)是结算的事,角标挂收付管理;
+      // 教师管理角标=欠反馈+今日未填链接(均已排除已忽略),无则不显示。
+      const items = d.items || {};
+      setBadges({
+        ...(d.badges || {}),
+        payments: d.badges?.teachers || 0,
+        teachersMgmt: (items.overdue_feedback?.count || 0) + (items.today_missing_link?.count || items.missing_link?.count || 0),
+      });
+    })
       .catch(() => { if (alive) setBadges(null); });
     return () => { alive = false; };
   }, [location.pathname]);
