@@ -1936,9 +1936,9 @@ window.__bindOverlay=function(state,msg){
       if(manual)manual.onclick=function(){
         if(isLogin){ov.style.display='none';
           var err=document.getElementById('password-error');
-          if(err){err.textContent='绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
+          if(err){err.textContent=window.__bindFailMsg||'绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成';err.style.display='block';}
           var inp=document.getElementById('password-input');if(inp)inp.focus();}
-        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成。');}catch(e){}
+        else{try{sessionStorage.setItem('sb_bind_notice','⚠️ '+(window.__bindFailMsg||'绑定码无效或已使用，请手动输入绑定码，或联系老师重新生成。'));}catch(e){}
           location.href='./login.html';}};
       var home=document.getElementById('sb-bind-home');
       if(home)home.onclick=function(){if(window.__bindCleanUrl)history.replaceState(null,'',window.__bindCleanUrl);location.reload();};
@@ -1960,8 +1960,15 @@ if(v.student_id)localStorage.setItem('sb_student_id',String(v.student_id));
 var nm=v.student_name||'学员';
 try{sessionStorage.setItem('sb_bind_notice',v.already_bound?('✅ '+nm+' 已在您的账号中，可在顶部切换孩子。'):(v.merged?('✅ 已把 '+nm+' 加入您的账号，可在顶部切换孩子。'):('✅ 绑定成功，欢迎 '+nm+'！')));}catch(e){}
 history.replaceState(null,'',clean);location.reload();return {ok:true};}
-try{sessionStorage.setItem('sb_bind_notice','⚠️ 绑定码无效或已使用，请重新生成。');}catch(e){}
-window.__bindOverlay('error','这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。');
+var __bec=(x.d&&x.d.error&&x.d.error.code)||'';
+var __bmsg=__bec==='RATE_LIMITED'
+?'尝试过于频繁，已暂时锁定，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效，请不要反复刷新。'
+:__bec==='MERGE_CONFLICT'
+?'该学员已关联另一家长账号，请联系老师或管理员处理。'
+:'这个绑定码无效或已被使用（每个绑定码只能用一次）。请在已登录的设备上重新生成绑定码，或联系老师重新发送。';
+window.__bindFailMsg=__bmsg;
+try{sessionStorage.setItem('sb_bind_notice','⚠️ '+__bmsg);}catch(e){}
+window.__bindOverlay('error',__bmsg);
 return {ok:false};}).catch(function(){
 window.__bindOverlay('error','网络异常，绑定还没有完成。请检查网络后点下方按钮重试，绑定码仍然有效。');
 return {ok:false};});})();
@@ -2016,7 +2023,7 @@ return {ok:false};});})();
   <!-- ===== 无绑定学员提示（管理员解除全部绑定后可能出现，保留兼容） ===== -->
   <div id="no-student-card" class="compact-card" style="display:none;margin-bottom:14px;">
     <div style="font-size:14px;font-weight:700;color:var(--sb-dark);margin-bottom:6px;">👋 当前账号还没有绑定学员</div>
-    <p style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0;">您的账号和密码仍然有效。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
+    <p style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0;">如果孩子已退课或绑定已被解除，家长端会暂时关闭，重新绑定后自动恢复。请联系老师获取绑定码，在下方输入即可重新绑定孩子；绑定后这里会显示孩子的学习情况。</p>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <label class="sr-only" for="no-student-bind-code">绑定码</label><input id="no-student-bind-code" aria-describedby="no-student-bind-error" aria-label="绑定码" type="text" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="输入绑定码" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--sb-border);border-radius:8px;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:var(--sb-dark);box-sizing:border-box;" />
       <button type="button" id="no-student-bind-btn" style="padding:10px 16px;border:none;border-radius:8px;background:var(--sb-blue,#4B9FE0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">绑定</button>
@@ -2789,8 +2796,8 @@ function handleSessionExpired(sentToken) {
   try { localStorage.removeItem('crm_token'); localStorage.removeItem('sb_student_id'); } catch (e) {}
   location.href = 'login.html?expired=1';
 }
-function apiError(status, message) {
-  var e = new Error(message); e.status = status; return e;
+function apiError(status, message, code) {
+  var e = new Error(message); e.status = status; e.code = code || ''; return e;
 }
 async function apiGet(endpoint) {
   if (window.__bindPending) await window.__bindPending; // 兑换完成前不抢跑（无 token 必 401 误跳登录）
@@ -2812,7 +2819,7 @@ async function apiGet(endpoint) {
       if (res.status === 401) { handleSessionExpired(sentToken); throw apiError(401, '登录已失效，请重新登录'); }
       var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
       if (res.status === 404 && i < urls.length - 1) { lastErr = apiError(404, msg); continue; }
-      throw apiError(res.status, msg);
+      throw apiError(res.status, msg, (json && json.error && json.error.code) || '');
     } catch (err) {
       clearTimeout(timeoutId);
       if (err && err.status) throw err;
@@ -2848,7 +2855,7 @@ async function apiPost(endpoint, body) {
       if (res.status === 401 && endpoint !== '/auth/bind') { handleSessionExpired(sentToken); throw apiError(401, '登录已失效，请重新登录'); }
       var msg = (json && json.error && json.error.message) || ('请求失败 (' + res.status + ')');
       if (res.status === 404 && i < urls.length - 1) continue;
-      throw apiError(res.status, msg);
+      throw apiError(res.status, msg, (json && json.error && json.error.code) || '');
     } catch (err) {
       clearTimeout(timeoutId);
       if (err && err.status) throw err;
@@ -2953,7 +2960,10 @@ async function apiPost(endpoint, body) {
         try { sessionStorage.setItem('sb_bind_notice', v.already_bound ? ('✅ ' + nm + ' 已在您的账号中，可在顶部切换孩子。') : (v.merged ? ('✅ 已把 ' + nm + ' 加入您的账号，可在顶部切换孩子。') : ('✅ 绑定成功，欢迎 ' + nm + '！'))); } catch (e) {}
         location.reload();
       } catch (e) {
-        showErr('⚠️ 绑定失败：' + (e.status === 0 ? '网络连接失败，绑定码未被使用，请检查网络后重试。' : (e.message || '绑定码无效或已使用，请联系老师重新生成。')));
+        showErr('⚠️ 绑定失败：' + (e.status === 0 ? '网络连接失败，绑定码未被使用，请检查网络后重试。'
+          : (e.status === 429 || e.code === 'RATE_LIMITED') ? '尝试过于频繁，请稍后再试（约 10 分钟后）。绑定码未被使用，仍然有效。'
+          : e.code === 'MERGE_CONFLICT' ? '该学员已关联另一家长账号，请联系老师或管理员处理。'
+          : (e.message || '绑定码无效或已使用，请联系老师重新生成。')));
         inFlight = false;
         btn.disabled = false; btn.textContent = oldText;
       }

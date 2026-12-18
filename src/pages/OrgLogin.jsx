@@ -34,7 +34,9 @@ export default function OrgLogin() {
       });
       const data = await resp.json();
       if (!resp.ok) {
-        setError(data.error?.message || '登录失败');
+        setError(resp.status === 429 || data.error?.code === 'RATE_LIMITED'
+          ? '登录失败次数过多，账号已暂时锁定，请稍后再试（约 10 分钟后）'
+          : (data.error?.message || '登录失败'));
         setLoading(false);
         return;
       }

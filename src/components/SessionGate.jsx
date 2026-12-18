@@ -59,6 +59,9 @@ export default function SessionGate({ children }) {
         // 初始密码未改被后端拦截：先进系统并弹出改密引导
         setShowChangePassword(true);
         setState('in');
+      } else if (err?.status === 429 || err?.code === 'RATE_LIMITED') {
+        // 登录统一一期：失败锁定改 429（旧口径 401），不再误报密码错误
+        setError('登录失败次数过多，账号已暂时锁定，请稍后再试（约 10 分钟后）');
       } else {
         setError('账号或密码错误，请重试');
       }

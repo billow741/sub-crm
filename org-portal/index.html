@@ -164,7 +164,7 @@ async function handleLogin(e) {
       body: JSON.stringify({login_code: code, password: pw})
     });
     const d = await r.json();
-    if (!r.ok) { err.textContent = d.error?.message || '登录失败'; err.classList.remove('hidden'); btn.innerHTML='<i class="ri-lock-line"></i> 进入管理'; btn.disabled=false; return; }
+    if (!r.ok) { err.textContent = (r.status === 429 || (d.error && d.error.code === 'RATE_LIMITED')) ? '登录失败次数过多，账号已暂时锁定，请稍后再试（约 10 分钟后）' : (d.error?.message || '登录失败'); err.classList.remove('hidden'); btn.innerHTML='<i class="ri-lock-line"></i> 进入管理'; btn.disabled=false; return; }
     token = d.data.token; orgId = String(d.data.org_id); orgName = d.data.name;
     document.getElementById('sidebar-org-name').textContent = orgName;
     document.getElementById('login-screen').classList.add('hidden');
