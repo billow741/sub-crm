@@ -1855,9 +1855,9 @@ export default function Reports() {
                           {(() => {
                             const liab = finSummary.class_hours_liability;
                             const nonActiveAmt = pickField(liab, ['non_active_liability_cny', 'inactive_liability_cny', 'non_active_hours_liability_cny']);
-                            const nonActiveHours = pickField(liab, ['non_active_remaining_hours', 'inactive_remaining_hours']);
+                            const nonActiveHours = pickField(liab, ['direct_non_active_remaining_hours', 'non_active_remaining_hours', 'inactive_remaining_hours']);
                             const negHours = pickField(liab, ['negative_remaining_hours', 'negative_hours']);
-                            const negCount = pickField(liab, ['negative_remaining_count', 'negative_students_count', 'negative_count']);
+                            const negCount = pickField(liab, ['negative_remaining_students', 'negative_remaining_count', 'negative_students_count', 'negative_count']);
                             const negAmt = pickField(liab, ['negative_liability_cny', 'negative_remaining_liability_cny']);
                             if (nonActiveAmt === undefined && nonActiveHours === undefined
                               && negHours === undefined && negCount === undefined && negAmt === undefined) return null;
