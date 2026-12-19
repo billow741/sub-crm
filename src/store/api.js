@@ -76,8 +76,8 @@ export function setOrgSession(token, orgId, orgName) {
   localStorage.setItem('org_token', token);
   localStorage.setItem('org_id', String(orgId));
   localStorage.setItem('org_name', orgName);
-  // 机构端：设置角色为 org_admin，锁定 orgId
-  _userRole = 'org_admin';
+  // 机构端：角色名与后端对齐为 org，锁定 orgId
+  _userRole = 'org';
   _selectedOrgId = String(orgId);
 }
 export function clearOrgSession() {
@@ -128,8 +128,10 @@ export async function request(endpoint, options = {}) {
   if (_orgToken) {
     headers['Authorization'] = `Bearer ${_orgToken}`;
   }
-  // 薪资接口自动带薪资凭证（未验证时无凭证，后端 403 SALARY_LOCKED）
-  if (endpoint.startsWith('/teacher-payments')) {
+  // 薪资接口与报表财务区自动带薪资凭证（同门；未验证时无凭证，后端 403 SALARY_LOCKED）
+  if (endpoint.startsWith('/teacher-payments')
+    || endpoint.startsWith('/reports/financial')
+    || endpoint.startsWith('/reports/overview')) {
     const salaryToken = getSalaryToken();
     if (salaryToken) headers['X-Salary-Token'] = salaryToken;
   }
@@ -436,7 +438,7 @@ export const teacherPaymentOps = {
     return result.data;
   },
   getVouchers: async (params = {}) => {
-    const cleanParams = Object.fromEntries(Object.entries(params).filter(([_, v]) => v !== undefined && v !== ''));
+    const cleanParams = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
     const { rows, firstResult } = await fetchAllPages(
       '/teacher-payments/vouchers', cleanParams,
       (r) => (Array.isArray(r.data?.vouchers) ? r.data.vouchers : (r.data?.data || r.data || []))
@@ -816,7 +818,6 @@ export const reportOps = {
     const result = await request(endpoint);
     return result.data;
   },
-  exportReportCsv: async () => { throw new Error('报表导出已下线（A方案：备份走 D1 导出）'); },
   getConversations: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const result = await request(`/communication/admin/conversations${query ? `?${query}` : ''}`);

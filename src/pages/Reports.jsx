@@ -9,7 +9,6 @@ import {
   Users, 
   Clock, 
   TrendingUp, 
-  Search, 
   ChevronLeft, 
   ChevronRight, 
   RefreshCw, 
@@ -23,15 +22,14 @@ import {
   XCircle,
   Coins,
   X,
-  ArrowUpDown,
-  Download,
   HelpCircle,
   CreditCard,
   Edit2,
   Plus,
   Receipt
 } from 'lucide-react';
-import { reportOps, organizationOps, getUserRole } from '../store';
+import { reportOps, organizationOps, getUserRole, isSalaryUnlocked } from '../store';
+import SalaryGate from '../components/SalaryGate';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { PageShell, PageHeader } from '../components/PageShell';
 import { Badge } from '../components/ui/Badge';
@@ -118,9 +116,117 @@ function getSmoothAreaPath(points, zeroY) {
   return `${curveD} L ${last.x.toFixed(1)} ${zeroY.toFixed(1)} L ${first.x.toFixed(1)} ${zeroY.toFixed(1)} Z`;
 }
 
+// 百分比契约（包0定版）：后端百分比字段统一 0–100（如 completion_rate=85 表示 85%），
+// 唯一例外 coverage_rate 为 0–1，调用时传 { ratio: true }。全页只走 fmtPct，禁止再 *100。
+function fmtPct(value, { ratio = false, digits = 1 } = {}) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
+  const n = ratio ? Number(value) * 100 : Number(value);
+  return `${n.toFixed(digits)}%`;
+}
+
+// 报表财务区与薪资页同门（Roger 定）：管理员未解锁薪资门时财务区只显示锁定提示、不露数；
+// 机构账号看本机构结算、无教师成本/毛利，不经薪资门。
+function ReportFinancialGate({ enabled, children }) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <SalaryGate
+      title="报表财务区已锁定"
+      description="现金流、消课收入、教师成本与毛利属于敏感财务信息，与薪资结算共用同一道门，验证授权密码后才能查看。"
+    >
+      {children}
+    </SalaryGate>
+  );
+}
+
+// unimplemented 契约（包0 §8）：后端未实现区块字段为 null 并在 unimplemented[] 列名，
+// 前端整块标「未接入」，不渲染成 0 / 空表装真实。
+function isUnimplemented(list, name) {
+  return Array.isArray(list) && list.includes(name);
+}
+
+// gift 真统计（包0 §4）：recharge.gift / cash_flow.gift = {hours,count,payment_*,ledger_*}，
+// 赠送 payment + add-hours ledger 两渠道分列、不双计。字段缺失（旧后端）才标未接入。
+function giftSummaryText(gift) {
+  if (!gift) return '未接入';
+  return `${gift.hours ?? 0} 课时 · ${gift.count ?? 0} 笔`;
+}
+function giftChannelText(gift) {
+  if (!gift) return '赠送课时后端尚未真统计，暂不展示（不拿 0 冒充）';
+  return `赠送单 ${gift.payment_hours ?? 0}h/${gift.payment_count ?? 0} 笔 · 手工赠送 ${gift.ledger_hours ?? 0}h/${gift.ledger_count ?? 0} 笔；不计现金收入，课时计入分母摊薄学员级单价`;
+}
+
+// 汇率回传（包0 §8）：teacher_cost.rate/rate_month 为实际折算汇率；
+// 单一汇率给值，多汇率 rate=null + fx_rates_used[] 清单，缺失 fx_missing=true。
+function fmtFxRate(tc) {
+  if (!tc) return '—';
+  if (tc.fx_missing) return '汇率未设置（成本未折算）';
+  if (tc.rate !== null && tc.rate !== undefined) {
+    return `汇率 1 PHP = ¥${tc.rate}（${tc.rate_month || ''}${tc.rate_is_fallback ? ' 参考' : ''}）`;
+  }
+  const used = Array.isArray(tc.fx_rates_used) ? tc.fx_rates_used : null;
+  if (used && used.length > 1) {
+    return `多汇率逐单折算：${used.map((u) => `${u.month} ¥${u.rate ?? '—'}${u.rate_is_fallback ? '(参考)' : ''}`).join(' · ')}`;
+  }
+  if (used && used.length === 1 && used[0].rate !== null && used[0].rate !== undefined) {
+    return `汇率 1 PHP = ¥${used[0].rate}（${used[0].rate_month || used[0].month}${used[0].rate_is_fallback ? ' 参考' : ''}）`;
+  }
+  if (used) return '期间无教师结算，无折算汇率';
+  return '按结算月逐单折算（多汇率或期间无结算）';
+}
+
+// 待收三列（Roger 定，包0 §6）：已出单 billed / 未出单估算 unbilled_estimate / 历史包 historical_packages。
+// 未出单含未定价课时时 unbilled_estimate=null、total=null：分列展示 + 未定价提示，不拿 0 冒充。
+function ReceivablesThreeColumns({ receivables }) {
+  if (!receivables) return null;
+  const billed = receivables.billed ?? receivables.billed_unpaid ?? receivables.org_settlements;
+  const unbilledDetail = receivables.unbilled && typeof receivables.unbilled === 'object' ? receivables.unbilled : null;
+  const unbilled = 'unbilled_estimate' in receivables
+    ? receivables.unbilled_estimate
+    : (receivables.unbilled_amount_cny ?? (typeof receivables.unbilled === 'number' ? receivables.unbilled : unbilledDetail?.amount_cny));
+  const historical = receivables.historical_packages ?? receivables.historical_packages_unpaid ?? receivables.org_packages;
+  const money = (v) => (v === null || v === undefined ? '未接入' : `¥${Number(v).toLocaleString()}`);
+  const unbilledText = unbilled !== null && unbilled !== undefined
+    ? money(unbilled)
+    : (unbilledDetail ? '含未定价课时' : '未接入');
+  return (
+    <div className="space-y-1">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">已出单待收</div>
+          <div className="text-sm font-bold text-gray-900">{money(billed)}</div>
+        </div>
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">未出单应收估算</div>
+          <div className="text-sm font-bold text-gray-900">{unbilledText}</div>
+          {unbilledDetail && (
+            <div className="text-[10px] text-amber-700/80">
+              {unbilledDetail.classes ?? 0} 节 · {unbilledDetail.hours ?? 0}h
+              {unbilledDetail.unpriced_hours > 0 ? ` · 未定价 ${unbilledDetail.unpriced_hours}h` : ''}
+            </div>
+          )}
+        </div>
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">历史包未付</div>
+          <div className="text-sm font-bold text-gray-900">{money(historical)}</div>
+        </div>
+      </div>
+      {receivables.total === null && (
+        <div className="text-[11px] text-amber-700">
+          待收合计暂不可信（未出单含未定价课时）；已出单+历史包小计 ¥{Number(receivables.subtotal_billed_historical ?? 0).toLocaleString()}
+        </div>
+      )}
+      {receivables.total_excludes_unbilled && receivables.total !== null && receivables.total !== undefined && (
+        <div className="text-[11px] text-amber-700">合计 ¥{Number(receivables.total).toLocaleString()} 不含未出单估算</div>
+      )}
+    </div>
+  );
+}
+
 export default function Reports() {
   const userRole = getUserRole() || '';
-  const isSuperAdmin = userRole === 'admin' || userRole === 'super_admin';
+  // 角色名与后端对齐：admin / org（旧 super_admin / org_admin 已废弃）
+  const isAdmin = userRole === 'admin';
+  const isOrg = userRole === 'org';
 
   // 顶部筛选状态
   const presets = getDateRangePresets();
@@ -131,26 +237,32 @@ export default function Reports() {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overviewError, setOverviewError] = useState(null);
   const [showCaliberModal, setShowCaliberModal] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [rangePreset, setRangePreset] = useState('this_month');
   const [fromDate, setFromDate] = useState(presets.this_month.from);
   const [toDate, setToDate] = useState(presets.this_month.to);
   const [selectedOrgId, setSelectedOrgId] = useState('all');
   const [organizations, setOrganizations] = useState([]);
+  const [salaryUnlocked, setSalaryUnlocked] = useState(() => isSalaryUnlocked());
+  useEffect(() => {
+    const sync = () => setSalaryUnlocked(isSalaryUnlocked());
+    window.addEventListener('crm:salary-unlocked', sync);
+    window.addEventListener('crm:salary-locked', sync);
+    return () => {
+      window.removeEventListener('crm:salary-unlocked', sync);
+      window.removeEventListener('crm:salary-locked', sync);
+    };
+  }, []);
 
   // 学习分析数据状态
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
-  const [_summaryError, setSummaryError] = useState(null);
+  const [summaryError, setSummaryError] = useState(null);
 
   // 流失预警列表状态
   const [riskData, setRiskData] = useState({ students: [], pagination: {}, summary: {} });
   const [riskLoading, setRiskLoading] = useState(true);
-  const [_riskError, setRiskError] = useState(null);
+  const [riskError, setRiskError] = useState(null);
   const [riskPage, setRiskPage] = useState(1);
-  const [riskLevelFilter, setRiskLevelFilter] = useState('all'); // all | high | medium
-  const [riskSearchInput, setRiskSearchInput] = useState('');
-  const [riskSearchQuery, setRiskSearchQuery] = useState('');
 
   // ─── 阶段 B：财务经营数据状态 ───
   const [finSummary, setFinSummary] = useState(null);
@@ -181,7 +293,7 @@ export default function Reports() {
         from_date: fromDate,
         to_date: toDate
       };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getOverview(params);
@@ -192,7 +304,7 @@ export default function Reports() {
     } finally {
       setOverviewLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isSuperAdmin]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin]);
 
   useEffect(() => {
     if (activeTab === 'overview') {
@@ -200,44 +312,19 @@ export default function Reports() {
     }
   }, [fetchOverview, activeTab]);
 
-  // ─── 阶段 D：CSV 导出处理器 ───
-  const handleExportCsv = async () => {
-    if (activeTab === 'overview') return;
-    try {
-      setExporting(true);
-      const params = {
-        type: activeTab,
-        from_date: fromDate,
-        to_date: toDate
-      };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      await reportOps.exportReportCsv(params);
-    } catch (err) {
-      console.error('导出报表失败:', err);
-      showToast(err.message || '导出报表失败', 'error');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-
   const [workloadData, setWorkloadData] = useState({ list: [], pagination: {} });
   const [workloadLoading, setWorkloadLoading] = useState(false);
   const [workloadError, setWorkloadError] = useState(null);
-  const [workloadSortBy, setWorkloadSortBy] = useState('hours'); // hours | classes_count | score
-  const [workloadOrder, setWorkloadOrder] = useState('desc'); // desc | asc
   const [workloadPage, setWorkloadPage] = useState(1);
 
   // 加载机构列表 (仅超管可见)
   useEffect(() => {
-    if (isSuperAdmin) {
+    if (isAdmin) {
       organizationOps.getAll()
         .then(orgs => setOrganizations(orgs || []))
         .catch(err => console.warn('加载机构列表失败:', err));
     }
-  }, [isSuperAdmin]);
+  }, [isAdmin]);
 
   // 处理预设时间切换
   const handlePresetChange = (presetKey) => {
@@ -257,7 +344,7 @@ export default function Reports() {
         from_date: fromDate,
         to_date: toDate
       };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getLearningSummary(params);
@@ -268,7 +355,7 @@ export default function Reports() {
     } finally {
       setSummaryLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isSuperAdmin]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin]);
 
   // 加载流失预警名单
   const fetchRiskStudents = useCallback(async () => {
@@ -277,13 +364,9 @@ export default function Reports() {
       setRiskError(null);
       const params = {
         page: riskPage,
-        page_size: 10,
-        risk_level: riskLevelFilter
+        page_size: 10
       };
-      if (riskSearchQuery) {
-        params.search = riskSearchQuery;
-      }
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getRiskStudents(params);
@@ -294,7 +377,7 @@ export default function Reports() {
     } finally {
       setRiskLoading(false);
     }
-  }, [riskPage, riskLevelFilter, riskSearchQuery, selectedOrgId, isSuperAdmin]);
+  }, [riskPage, selectedOrgId, isAdmin]);
 
   // 财务经营数据加载
   const fetchFinSummary = useCallback(async () => {
@@ -305,7 +388,7 @@ export default function Reports() {
         from_date: fromDate,
         to_date: toDate
       };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getFinancialSummary(params);
@@ -316,10 +399,10 @@ export default function Reports() {
     } finally {
       setFinLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isSuperAdmin]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin]);
 
   const fetchFinTrend = useCallback(async (scope = trendScope) => {
-    if (!isSuperAdmin) return;
+    if (!isAdmin || !isSalaryUnlocked()) return;
     try {
       setFinTrendLoading(true);
       let pFrom = fromDate;
@@ -359,7 +442,7 @@ export default function Reports() {
     } finally {
       setFinTrendLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isSuperAdmin, trendScope]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin, trendScope]);
 
   const handleTrendScopeChange = (newScope) => {
     setTrendScope(newScope);
@@ -396,7 +479,7 @@ export default function Reports() {
       setFxModalOpen(false);
       fetchFxRates();
       fetchFinSummary();
-      if (isSuperAdmin) fetchFinTrend(trendScope);
+      if (isAdmin) fetchFinTrend(trendScope);
     } catch (err) {
       showToast('保存汇率失败: ' + err.message, 'error');
     } finally {
@@ -405,14 +488,15 @@ export default function Reports() {
   };
 
   useEffect(() => {
-    if (activeTab === 'financial') {
+    // 财务区与薪资门同门：管理员未解锁时不发财务请求（机构账号看本机构结算，不经门）
+    if (activeTab === 'financial' && (!isAdmin || salaryUnlocked)) {
       fetchFinSummary();
-      if (isSuperAdmin) {
+      if (isAdmin) {
         fetchFinTrend(trendScope);
       }
       fetchFxRates();
     }
-  }, [fetchFinSummary, fetchFinTrend, fetchFxRates, activeTab, isSuperAdmin, trendScope]);
+  }, [fetchFinSummary, fetchFinTrend, fetchFxRates, activeTab, isAdmin, trendScope, salaryUnlocked]);
 
   // 教学交付数据加载 (阶段 C)
   const fetchTeachingSummary = useCallback(async () => {
@@ -423,7 +507,7 @@ export default function Reports() {
         from_date: fromDate,
         to_date: toDate
       };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getTeachingSummary(params);
@@ -434,7 +518,7 @@ export default function Reports() {
     } finally {
       setTeachingLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isSuperAdmin]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin]);
 
   const fetchTeachingWorkload = useCallback(async () => {
     try {
@@ -443,12 +527,10 @@ export default function Reports() {
       const params = {
         from_date: fromDate,
         to_date: toDate,
-        sort_by: workloadSortBy,
-        order: workloadOrder,
         page: workloadPage,
         page_size: 10
       };
-      if (isSuperAdmin && selectedOrgId !== 'all') {
+      if (isAdmin && selectedOrgId !== 'all') {
         params.org_id = selectedOrgId;
       }
       const data = await reportOps.getTeachingWorkload(params);
@@ -459,7 +541,7 @@ export default function Reports() {
     } finally {
       setWorkloadLoading(false);
     }
-  }, [fromDate, toDate, workloadSortBy, workloadOrder, workloadPage, selectedOrgId, isSuperAdmin]);
+  }, [fromDate, toDate, workloadPage, selectedOrgId, isAdmin]);
 
   useEffect(() => {
     if (activeTab === 'teaching') {
@@ -488,13 +570,6 @@ export default function Reports() {
     }
   }, [fetchRiskStudents, activeTab]);
 
-  // 搜索处理
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setRiskPage(1);
-    setRiskSearchQuery(riskSearchInput.trim());
-  };
-
   return (
     <PageShell>
       <PageHeader
@@ -504,8 +579,8 @@ export default function Reports() {
         actions={(
           <>
             <span className="text-xs text-gray-400">当前身份:</span>
-            <Badge variant={isSuperAdmin ? 'primary' : 'warning'}>
-              {isSuperAdmin ? '总部超级管理员' : '合作机构管理员'}
+            <Badge variant={isAdmin ? 'primary' : 'warning'}>
+              {isAdmin ? '总部管理员' : isOrg ? '合作机构管理员' : userRole || '未知角色'}
             </Badge>
           </>
         )}
@@ -581,22 +656,6 @@ export default function Reports() {
                 <span>口径说明</span>
               </Button>
 
-              {activeTab !== 'overview' && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportCsv}
-                  disabled={exporting}
-                  className="flex items-center gap-1.5 text-xs text-gray-700 hover:bg-gray-50 border-gray-300"
-                >
-                  <Download className={`w-3.5 h-3.5 ${exporting ? 'animate-bounce text-primary-600' : 'text-gray-500'}`} />
-                  <span>
-                    {exporting
-                      ? '导出中...'
-                      : `导出${activeTab === 'learning' ? '预警名单' : activeTab === 'financial' ? '财务明细' : '教学负荷'} CSV`}
-                  </span>
-                </Button>
-              )}
             </div>
           </div>
 
@@ -650,8 +709,8 @@ export default function Reports() {
               </div>
             </div>
 
-            {/* 机构切换器 (仅 super_admin 显示) */}
-            {isSuperAdmin && (
+            {/* 机构切换器 (仅管理员显示) */}
+            {isAdmin && (
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-gray-500 flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5" /> 机构过滤:
@@ -702,6 +761,8 @@ export default function Reports() {
 
           {!overviewLoading && !overviewError && overviewData && (
             <div className="space-y-6">
+              {/* 1-2. 财务区（现金流+损益）：管理员与薪资门同门 */}
+              <ReportFinancialGate enabled={isAdmin}>
               {/* 1. 现金流看板 */}
               <Card className="border-gray-200 bg-white shadow-sm overflow-hidden">
                 <CardHeader className="bg-gradient-to-r from-emerald-50/60 to-white border-b border-gray-100 py-4 px-5">
@@ -744,11 +805,15 @@ export default function Reports() {
                         <span className="text-xs font-medium text-gray-500">赠送课时 (gift)</span>
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0">不计现金收入</Badge>
                       </div>
-                      <div className="text-2xl font-black text-indigo-600">
-                        {overviewData.cash_flow?.gift?.hours || 0} <span className="text-sm font-normal text-gray-500">课时</span>
-                      </div>
+                      {overviewData.cash_flow?.gift ? (
+                        <div className="text-2xl font-black text-gray-900">
+                          {overviewData.cash_flow.gift.hours ?? 0} <span className="text-sm font-normal text-gray-500">课时 · {overviewData.cash_flow.gift.count ?? 0} 笔</span>
+                        </div>
+                      ) : (
+                        <div className="text-2xl font-black text-gray-400">未接入</div>
+                      )}
                       <p className="text-xs text-gray-500">
-                        共 {overviewData.cash_flow?.gift?.count || 0} 笔活动赠送，摊薄单价
+                        {giftChannelText(overviewData.cash_flow?.gift)}
                       </p>
                     </div>
 
@@ -768,7 +833,7 @@ export default function Reports() {
                       </div>
                     </div>
 
-                    {/* 教师结算 (仅 super_admin) */}
+                    {/* 教师结算 (仅管理员) */}
                     {overviewData.cash_flow?.teacher_payments ? (
                       <div className="p-4 rounded-xl bg-gray-50 border border-gray-100 space-y-2">
                         <div className="flex items-center justify-between">
@@ -798,7 +863,7 @@ export default function Reports() {
                           </div>
                         )}
                         <p className="text-[11px] text-gray-400">
-                          汇率: {overviewData.cash_flow.teacher_payments.rate ?? '未设'} ({overviewData.cash_flow.teacher_payments.rate_month || '无'})
+                          {fmtFxRate(overviewData.cash_flow.teacher_payments)}
                         </p>
                       </div>
                     ) : (
@@ -819,8 +884,8 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* 2. 损益大盘 (仅 super_admin 存在 profit_and_loss 时展示) */}
-              {overviewData.profit_and_loss && (
+              {/* 2. 损益大盘 (仅管理员) */}
+              {isAdmin && overviewData.profit_and_loss && (
                 <Card className="border-gray-200 bg-white shadow-sm overflow-hidden">
                   <CardHeader className="bg-gradient-to-r from-blue-50/60 to-white border-b border-gray-100 py-4 px-5">
                     <div className="flex items-center justify-between">
@@ -852,7 +917,7 @@ export default function Reports() {
                           ¥{Number(overviewData.profit_and_loss.consumption_revenue || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
                         <p className="text-xs text-gray-500">
-                          按学员混合单价现算（课时含0.66系数）
+                          按学员级单价现算（该学员累计实付÷累计课时，机构轨按机构结算单价；课时含0.66系数）
                         </p>
                       </div>
 
@@ -888,9 +953,9 @@ export default function Reports() {
                           </div>
                         )}
                         <p className="text-xs text-gray-500">
-                          {overviewData.profit_and_loss.fx_missing 
-                            ? '需维护汇率后方能计算成本' 
-                            : `锁定汇率: ${overviewData.profit_and_loss.rate} (${overviewData.profit_and_loss.rate_month}${overviewData.profit_and_loss.rate_is_fallback ? ' 回退' : ''})`}
+                          {overviewData.profit_and_loss.fx_missing
+                            ? '需维护汇率后方能计算成本'
+                            : fmtFxRate(overviewData.profit_and_loss)}
                         </p>
                       </div>
 
@@ -908,13 +973,19 @@ export default function Reports() {
                           </div>
                         )}
                         <p className="text-xs text-gray-500">
-                          消课收入 + 机构结算应收 - 教师成本
+                          消课收入估算 − 教师成本
                         </p>
+                        {(isUnimplemented(overviewData.financial?.unimplemented, 'gross_profit.direct_gross_profit_cny')
+                          || overviewData.financial?.gross_profit?.direct_gross_profit_cny === null) && (
+                          <p className="text-xs text-gray-400">直营毛利：未接入（教师成本未按轨道拆分）</p>
+                        )}
                       </div>
                     </div>
                   </CardContent>
                 </Card>
               )}
+
+              </ReportFinancialGate>
 
               {/* 3. 运营大盘 */}
               <Card className="border-gray-200 bg-white shadow-sm overflow-hidden">
@@ -956,14 +1027,14 @@ export default function Reports() {
                     <div className="p-4 rounded-xl bg-gray-50 border border-gray-100 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-gray-500">流失预警人数</span>
-                        <Badge variant="warning" className="text-[10px] px-1.5 py-0">≥14天未上课</Badge>
+                        <Badge variant="warning" className="text-[10px] px-1.5 py-0">三项风险命中</Badge>
                       </div>
                       <div className="text-2xl font-black text-amber-600">
                         {overviewData.operations?.risk_students?.total_risk_count || 0} <span className="text-sm font-normal text-gray-500">人</span>
                       </div>
                       <div className="text-xs text-gray-500 flex items-center justify-between">
-                        <span className="text-red-600 font-medium">紧迫(≥30天): {overviewData.operations?.risk_students?.urgent_count || 0}人</span>
-                        <span className="text-amber-700">关注(14-29天): {overviewData.operations?.risk_students?.warning_count || 0}人</span>
+                        <span className="text-red-600 font-medium">高危(命中≥2项): {overviewData.operations?.risk_students?.urgent_count || 0}人</span>
+                        <span className="text-amber-700">关注(命中1项): {overviewData.operations?.risk_students?.warning_count || 0}人</span>
                       </div>
                     </div>
 
@@ -985,10 +1056,10 @@ export default function Reports() {
                     <div className="p-4 rounded-xl bg-gray-50 border border-gray-100 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-gray-500">期间完课率</span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">阶段C写死口径</Badge>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">含待上课</Badge>
                       </div>
                       <div className="text-2xl font-black text-emerald-600">
-                        {((overviewData.operations?.completion_rate || 0) * 100).toFixed(1)}%
+                        {fmtPct(overviewData.operations?.completion_rate)}
                       </div>
                       <p className="text-xs text-gray-400">
                         分母含正课 completed、absent、cancelled、scheduled
@@ -1002,7 +1073,7 @@ export default function Reports() {
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">完课课程</Badge>
                       </div>
                       <div className="text-2xl font-black text-blue-600">
-                        {((overviewData.operations?.feedback_rate || 0) * 100).toFixed(1)}%
+                        {fmtPct(overviewData.operations?.feedback_rate)}
                       </div>
                       <p className="text-xs text-gray-500">
                         外教评语或词汇表有效填写占比
@@ -1066,7 +1137,7 @@ export default function Reports() {
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">完课率</span>
                         <div className="text-2xl font-bold text-gray-900">
-                          {((teachingSummary.attendance?.completion_rate || 0) * 100).toFixed(1)}%
+                          {fmtPct(teachingSummary.attendance?.completion_rate)}
                         </div>
                       </div>
                       <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
@@ -1087,7 +1158,7 @@ export default function Reports() {
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">缺勤率</span>
                         <div className="text-2xl font-bold text-rose-600">
-                          {((teachingSummary.attendance?.absence_rate || 0) * 100).toFixed(1)}%
+                          {fmtPct(teachingSummary.attendance?.absence_rate)}
                         </div>
                       </div>
                       <div className="p-3 bg-rose-50 text-rose-600 rounded-xl">
@@ -1096,7 +1167,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>缺课 {teachingSummary.attendance?.absent_count || 0} / 总排 {teachingSummary.attendance?.total_classes || 0} 节</span>
-                      <span className="text-gray-400">试听缺课 {teachingSummary.attendance?.trial_summary?.absent_count || 0} 节</span>
+                      <span className="text-gray-400">期间试听 {teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1108,7 +1179,7 @@ export default function Reports() {
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">取消率</span>
                         <div className="text-2xl font-bold text-amber-600">
-                          {((teachingSummary.attendance?.cancellation_rate || 0) * 100).toFixed(1)}%
+                          {fmtPct(teachingSummary.attendance?.cancellation_rate)}
                         </div>
                       </div>
                       <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
@@ -1117,7 +1188,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>取消 {teachingSummary.attendance?.cancelled_count || 0} / 总排 {teachingSummary.attendance?.total_classes || 0} 节</span>
-                      <span className="text-gray-400">试听取消 {teachingSummary.attendance?.trial_summary?.cancelled_count || 0} 节</span>
+                      <span className="text-gray-400">试听不计入正课分母</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1129,7 +1200,7 @@ export default function Reports() {
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">反馈填报率</span>
                         <div className="text-2xl font-bold text-gray-900">
-                          {((teachingSummary.feedback?.feedback_rate || 0) * 100).toFixed(1)}%
+                          {fmtPct(teachingSummary.feedback?.feedback_rate)}
                         </div>
                       </div>
                       <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
@@ -1149,8 +1220,8 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">录像覆盖率</span>
-                        <div className="text-2xl font-bold text-gray-900">
-                          {((teachingSummary.recording?.recording_rate || 0) * 100).toFixed(1)}%
+                        <div className="text-2xl font-bold text-gray-400">
+                          {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? '未接入' : fmtPct(teachingSummary.recording?.coverage_rate ?? teachingSummary.recording)}
                         </div>
                       </div>
                       <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
@@ -1158,8 +1229,8 @@ export default function Reports() {
                       </div>
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                      <span>覆盖 {teachingSummary.recording?.covered_count || 0} / 完课 {teachingSummary.recording?.total_completed || 0} 节</span>
-                      <span className="text-gray-400">就绪 {teachingSummary.recording?.ready_count || 0} · 转存 {teachingSummary.recording?.pending_count || 0}</span>
+                      <span>录像覆盖后端尚未统计</span>
+                      <span className="text-gray-400">暂不展示，不拿 0 冒充</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1170,8 +1241,8 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">固定教师率</span>
-                        <div className="text-2xl font-bold text-purple-700">
-                          {((teachingSummary.fixed_teacher?.fixed_teacher_rate || 0) * 100).toFixed(1)}%
+                        <div className="text-2xl font-bold text-gray-400">
+                          {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? '未接入' : fmtPct(teachingSummary.fixed_teacher?.rate ?? teachingSummary.fixed_teacher)}
                         </div>
                       </div>
                       <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
@@ -1179,102 +1250,30 @@ export default function Reports() {
                       </div>
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                      <span>主教师 {teachingSummary.fixed_teacher?.primary_teacher_hours || 0}h / 总 {teachingSummary.fixed_teacher?.total_completed_hours || 0}h</span>
-                      <span className="text-gray-400">{teachingSummary.fixed_teacher?.student_count || 0} 名学员</span>
+                      <span>固定教师率后端尚未统计</span>
+                      <span className="text-gray-400">暂不展示，不拿 0 冒充</span>
                     </div>
                   </CardContent>
                 </Card>
               </div>
 
-              {/* 2. D6 试听转化 Cohort 分析表格 */}
+              {/* 2. 试听转化：unimplemented 含 trial_cohort 时标未接入，不展示假空表 */}
               <Card className="border-gray-200">
                 <CardHeader className="border-b border-gray-100 pb-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-gray-900 text-base flex items-center gap-2">
-                        <Users className="w-5 h-5 text-primary-600" />
-                        试听转化 Cohort 分析 (30天转化窗口)
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-1">
-                        按学员全历史首次试听课所在自然月归入 Cohort，追踪首次试听后 30 天内（含第 30 天）首笔正课收款转化表现
-                      </p>
-                    </div>
-                    <span className="text-xs px-2.5 py-1 bg-primary-50 text-primary-700 rounded-full font-medium self-start sm:self-auto">
-                      D6 拍板口径
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-gray-900 text-base flex items-center gap-2">
+                      <Users className="w-5 h-5 text-primary-600" />
+                      试听转化分析
+                    </h3>
+                    {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null) && (
+                      <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                    )}
                   </div>
                 </CardHeader>
-                <CardContent className="p-0">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50/80 text-gray-600 border-b border-gray-100 font-semibold">
-                        <tr>
-                          <th className="py-3 px-4">Cohort 月份</th>
-                          <th className="py-3 px-4">首次试听人数</th>
-                          <th className="py-3 px-4">30天内转化人数</th>
-                          <th className="py-3 px-4 w-48">转化率</th>
-                          <th className="py-3 px-4">平均转化天数</th>
-                          <th className="py-3 px-4 text-right">转化表现</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-gray-700">
-                        {(!teachingSummary.trial_cohort || teachingSummary.trial_cohort.length === 0) ? (
-                          <tr>
-                            <td colSpan="6" className="py-8 text-center text-gray-400">
-                              期间内暂无试听学员记录
-                            </td>
-                          </tr>
-                        ) : (
-                          teachingSummary.trial_cohort.map((item) => {
-                            const ratePct = ((item.conversion_rate || 0) * 100).toFixed(1);
-                            return (
-                              <tr key={item.month} className="hover:bg-gray-50/60 transition-colors">
-                                <td className="py-3 px-4 font-mono font-medium text-gray-900">
-                                  {item.month}
-                                </td>
-                                <td className="py-3 px-4 font-medium">
-                                  {item.trial_count} 人
-                                </td>
-                                <td className="py-3 px-4 font-medium text-emerald-600">
-                                  {item.converted_count} 人
-                                </td>
-                                <td className="py-3 px-4">
-                                  <div className="flex items-center gap-2">
-                                    <div className="flex-1 bg-gray-100 h-2 rounded-full overflow-hidden">
-                                      <div 
-                                        className="bg-emerald-500 h-full rounded-full transition-all duration-300" 
-                                        style={{ width: `${Math.min(100, item.conversion_rate * 100)}%` }}
-                                      />
-                                    </div>
-                                    <span className="w-12 text-right font-mono font-medium text-gray-800">
-                                      {ratePct}%
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="py-3 px-4 font-mono">
-                                  {item.avg_conversion_days !== null ? `${item.avg_conversion_days} 天` : <span className="text-gray-400">—</span>}
-                                </td>
-                                <td className="py-3 px-4 text-right">
-                                  {item.trial_count === 0 ? (
-                                    <span className="text-gray-400 text-[11px]">无试听</span>
-                                  ) : item.conversion_rate >= 0.5 ? (
-                                    <Badge variant="primary" className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200">高效转化</Badge>
-                                  ) : item.converted_count > 0 ? (
-                                    <Badge variant="outline" className="text-[11px]">稳步转化</Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="text-[11px] text-gray-400 border-gray-200">尚无转化</Badge>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/60 border-t border-gray-100 text-[11px] text-gray-500">
-                    💡 <strong>注</strong>：漏斗从学员首次试听课日开始追踪 30 天；转化收款排除了赠送课时（<code className="bg-gray-200/80 px-1 rounded">payment_method != &apos;gift&apos;</code> 且 <code className="bg-gray-200/80 px-1 rounded">hours &gt; 0</code>）；平均天数仅对已转化学员计算。
-                  </div>
+                <CardContent className="p-5 text-xs text-gray-500">
+                  {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null)
+                    ? `试听转化后端尚未真统计，未接入（不拿空表冒充「暂无试听」）。期间试听课 ${teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节为真实计数，见上方出勤卡。`
+                    : '试听转化数据已接入。'}
                 </CardContent>
               </Card>
 
@@ -1288,52 +1287,19 @@ export default function Reports() {
                         教师负荷与交付质量排行
                       </h3>
                       <p className="text-xs text-gray-500 mt-1">
-                        按教师聚合期间授课节数、课时量（已折 0.66 系数）、时长分档、试听量、五维评分均值与反馈填报率
+                        按教师聚合期间排课/完成节数、完成课时（已折 0.66 系数）、授课学员数与反馈填报；按完成课时降序（后端排序）
                       </p>
                     </div>
 
-                    {/* 排序切换控制 */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs text-gray-500">排序:</span>
-                      <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-xs">
-                        {[
-                          { key: 'hours', label: '完成课时' },
-                          { key: 'classes_count', label: '完成节数' },
-                          { key: 'score', label: '综合评分' }
-                        ].map(s => (
-                          <button
-                            key={s.key}
-                            onClick={() => {
-                              if (workloadSortBy === s.key) {
-                                setWorkloadOrder(o => o === 'desc' ? 'asc' : 'desc');
-                              } else {
-                                setWorkloadSortBy(s.key);
-                                setWorkloadOrder('desc');
-                              }
-                            }}
-                            className={`px-2.5 py-1 rounded-md transition-all font-medium flex items-center gap-1 ${
-                              workloadSortBy === s.key
-                                ? 'bg-white text-primary-700 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-900'
-                            }`}
-                          >
-                            <span>{s.label}</span>
-                            {workloadSortBy === s.key && (
-                              <span className="text-[10px]">{workloadOrder === 'desc' ? '↓' : '↑'}</span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={fetchTeachingWorkload}
-                        className="p-1.5 text-gray-500 hover:text-gray-700"
-                        title="刷新教师负荷"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${workloadLoading ? 'animate-spin' : ''}`} />
-                      </Button>
-                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={fetchTeachingWorkload}
+                      className="p-1.5 text-gray-500 hover:text-gray-700"
+                      title="刷新教师负荷"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${workloadLoading ? 'animate-spin' : ''}`} />
+                    </Button>
                   </div>
                 </CardHeader>
 
@@ -1343,100 +1309,67 @@ export default function Reports() {
                       <thead className="bg-gray-50/80 text-gray-600 border-b border-gray-100 font-semibold">
                         <tr>
                           <th className="py-3 px-4">教师姓名</th>
+                          <th className="py-3 px-4">排课节数</th>
                           <th className="py-3 px-4">完成节数</th>
                           <th className="py-3 px-4">完成课时</th>
-                          <th className="py-3 px-4">时长分档 (25 / 50 / 60 / 其他)</th>
-                          <th className="py-3 px-4">试听节数</th>
-                          <th className="py-3 px-4">综合评分</th>
-                          <th className="py-3 px-4">反馈填报率</th>
+                          <th className="py-3 px-4">授课学员</th>
+                          <th className="py-3 px-4">反馈填报</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 text-gray-700">
                         {workloadLoading ? (
                           <tr>
-                            <td colSpan="7" className="py-8 text-center text-gray-400">
+                            <td colSpan="6" className="py-8 text-center text-gray-400">
                               <RefreshCw className="w-5 h-5 animate-spin mx-auto text-primary-500 mb-1" />
                               加载教师负荷明细中...
                             </td>
                           </tr>
                         ) : workloadError ? (
                           <tr>
-                            <td colSpan="7" className="py-6 text-center text-rose-500">
+                            <td colSpan="6" className="py-6 text-center text-rose-500">
                               <span>加载失败: {workloadError}</span>
                               <button onClick={fetchTeachingWorkload} className="ml-2 text-primary-600 underline text-xs">重试</button>
                             </td>
                           </tr>
                         ) : (!workloadData.list || workloadData.list.length === 0) ? (
                           <tr>
-                            <td colSpan="7" className="py-8 text-center text-gray-400">
+                            <td colSpan="6" className="py-8 text-center text-gray-400">
                               期间内暂无教师上课记录
                             </td>
                           </tr>
                         ) : (
                           workloadData.list.map((teacher, idx) => {
-                            const bd = teacher.duration_breakdown || {};
-                            const score = teacher.score?.overall_avg_score;
-                            const scoredCnt = teacher.score?.scored_classes_count || 0;
-                            const fbRate = ((teacher.feedback?.feedback_rate || 0) * 100).toFixed(0);
-
+                            const displayName = teacher.name || teacher.english_name || '未命名教师';
+                            const fbRatio = teacher.completed > 0 ? teacher.feedback_filled / teacher.completed : null;
                             return (
-                              <tr key={teacher.teacher_id || `unassigned-${idx}`} className="hover:bg-gray-50/60 transition-colors">
+                              <tr key={teacher.teacher_id ?? `teacher-${idx}`} className="hover:bg-gray-50/60 transition-colors">
                                 <td className="py-3 px-4">
                                   <div className="flex items-center gap-2">
                                     <div className="w-7 h-7 rounded-full bg-primary-100 text-primary-700 font-bold flex items-center justify-center text-xs">
-                                      {teacher.teacher_name.charAt(0)}
+                                      {displayName.charAt(0)}
                                     </div>
                                     <div>
-                                      <span className="font-semibold text-gray-900 block">{teacher.teacher_name}</span>
-                                      {teacher.teacher_id ? (
-                                        <span className="text-[10px] text-gray-400 font-mono">ID: #{teacher.teacher_id}</span>
-                                      ) : (
-                                        <span className="text-[10px] text-amber-600 bg-amber-50 px-1 rounded">未关联教师档案</span>
+                                      <span className="font-semibold text-gray-900 block">{displayName}</span>
+                                      {teacher.english_name && teacher.name && (
+                                        <span className="text-[10px] text-gray-400">{teacher.english_name}</span>
                                       )}
                                     </div>
                                   </div>
                                 </td>
-                                <td className="py-3 px-4 font-mono font-medium text-gray-900">
-                                  {teacher.completed_classes} 节
-                                </td>
-                                <td className="py-3 px-4 font-mono font-bold text-primary-700">
-                                  {teacher.completed_hours} h
-                                </td>
-                                <td className="py-3 px-4 font-mono text-gray-600">
-                                  <div className="flex items-center gap-1.5 text-[11px]">
-                                    <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded" title="25分钟课">{bd.min_25 || 0}</span>
-                                    <span>/</span>
-                                    <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded" title="50分钟课">{bd.min_50 || 0}</span>
-                                    <span>/</span>
-                                    <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 rounded" title="60分钟课">{bd.min_60 || 0}</span>
-                                    <span>/</span>
-                                    <span className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded" title="其他时长">{bd.other || 0}</span>
-                                  </div>
-                                </td>
-                                <td className="py-3 px-4 font-mono text-gray-700">
-                                  {teacher.trial_classes} 节
-                                </td>
-                                <td className="py-3 px-4">
-                                  {score !== null ? (
-                                    <div className="flex items-center gap-1.5">
-                                      <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                                      <span className="font-mono font-bold text-gray-900">{score.toFixed(2)}</span>
-                                      <span className="text-[10px] text-gray-400">({scoredCnt}节)</span>
-                                    </div>
-                                  ) : (
-                                    <span className="text-gray-400 text-[11px]">暂无评分</span>
-                                  )}
-                                </td>
+                                <td className="py-3 px-4 font-mono text-gray-700">{teacher.classes ?? 0} 节</td>
+                                <td className="py-3 px-4 font-mono font-medium text-gray-900">{teacher.completed ?? 0} 节</td>
+                                <td className="py-3 px-4 font-mono font-bold text-primary-700">{teacher.hours ?? 0} h</td>
+                                <td className="py-3 px-4 font-mono text-gray-700">{teacher.students ?? 0} 人</td>
                                 <td className="py-3 px-4">
                                   <div className="flex items-center gap-2">
                                     <div className="flex-1 bg-gray-100 h-1.5 rounded-full overflow-hidden max-w-[60px]">
-                                      <div 
-                                        className="bg-blue-500 h-full rounded-full" 
-                                        style={{ width: `${Math.min(100, (teacher.feedback?.feedback_rate || 0) * 100)}%` }}
+                                      <div
+                                        className="bg-blue-500 h-full rounded-full"
+                                        style={{ width: `${fbRatio === null ? 0 : Math.min(100, fbRatio * 100)}%` }}
                                       />
                                     </div>
                                     <span className="font-mono text-xs text-gray-700">
-                                      {fbRate}% <span className="text-[10px] text-gray-400">({teacher.feedback?.submitted_count}/{teacher.feedback?.completed_classes})</span>
+                                      {fmtPct(fbRatio, { ratio: true, digits: 0 })} <span className="text-[10px] text-gray-400">({teacher.feedback_filled ?? 0}/{teacher.completed ?? 0})</span>
                                     </span>
                                   </div>
                                 </td>
@@ -1492,10 +1425,7 @@ export default function Reports() {
                   2. <strong>反馈填报可靠标记</strong>：以课程记录中教师评语（<code className="bg-gray-200 px-1 rounded">fb_teacher_message</code>）或词汇记录（<code className="bg-gray-200 px-1 rounded">fb_vocab</code>）任一非空且去除空白后有效为准，完全兼容快捷完课打卡与教师端完整表单提交。
                 </p>
                 <p>
-                  3. <strong>固定教师率</strong>：按学员统计其当期已完成课时量最多的教师为主教师；固定教师率 = 各学员主教师完成课时总和 ÷ 当期全站总完成课时（按课时加权）。
-                </p>
-                <p>
-                  4. <strong>D6 试听转化 Cohort</strong>：以学员全历史首次试听课所在自然月归入 Cohort，首次试听后 30 天内（含第 30 天）出现首笔非 gift 且课时大于 0 的收款即计为转化，平均转化天数仅针对已转化学员计算。
+                  3. <strong>未接入指标</strong>：录像覆盖率、固定教师率、试听转化后端尚未真统计，页面标「未接入」不展示假 0；接入后再按定版口径展示。
                 </p>
               </div>
             </>
@@ -1506,6 +1436,7 @@ export default function Reports() {
       {/* ─── 阶段 B：财务经营报表核心内容 ─── */}
       {activeTab === 'financial' && (
         <div className="space-y-6">
+        <ReportFinancialGate enabled={isAdmin}>
           {/* 加载中与错误提示 */}
           {finLoading && (
             <div className="py-12 text-center text-gray-500 space-y-2">
@@ -1529,7 +1460,7 @@ export default function Reports() {
           {!finLoading && !finError && finSummary && (
             <>
               {/* 汇率告警与提示横幅 (仅超管) */}
-              {isSuperAdmin && finSummary.teacher_cost?.fx_missing && (
+              {isAdmin && finSummary.teacher_cost?.fx_missing && (
                 <div className="p-4 bg-warning-50 border border-warning-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 text-warning-800 text-sm">
                     <AlertTriangle className="w-5 h-5 text-warning-600 shrink-0" />
@@ -1544,17 +1475,17 @@ export default function Reports() {
                 </div>
               )}
 
-              {isSuperAdmin && !finSummary.teacher_cost?.fx_missing && finSummary.teacher_cost?.rate_is_fallback && (
+              {isAdmin && !finSummary.teacher_cost?.fx_missing && finSummary.teacher_cost?.rate_is_fallback && finSummary.teacher_cost?.rate_month && (
                 <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2.5 text-blue-800 text-xs sm:text-sm">
                   <Info className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>
-                    <strong>汇率回退提示：</strong> 当前月份（{finSummary.period?.target_month}）未录入独立汇率，已自动采用不晚于该月的最近汇率（{finSummary.teacher_cost?.rate_month} 月份，1 PHP = ¥{finSummary.teacher_cost?.rate}）。
+                    <strong>汇率回退提示：</strong> 结算月未录入独立汇率，已自动采用不晚于该月的最近汇率。{fmtFxRate(finSummary.teacher_cost)}。
                   </span>
                 </div>
               )}
 
               {/* ──────── 超管全景视图 ──────── */}
-              {isSuperAdmin && (
+              {isAdmin && (
                 <>
                   {/* 第一行：5 大财务核心 KPI */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -1582,14 +1513,14 @@ export default function Reports() {
                             </div>
                           )}
                           {finSummary.receivables && (
-                            <div className="flex justify-between text-[11px] text-amber-700">
-                              <span>待收合计 ¥{(finSummary.receivables.total || 0).toLocaleString()}</span>
-                              <span>结算 ¥{(finSummary.receivables.org_settlements || 0).toLocaleString()} · 历史包 ¥{(finSummary.receivables.org_packages || 0).toLocaleString()}</span>
+                            <div className="pt-1">
+                              <div className="text-[11px] text-amber-700 mb-1">待收（时点值，三列披露）</div>
+                              <ReceivablesThreeColumns receivables={finSummary.receivables} />
                             </div>
                           )}
                           <div className="pt-1.5 border-t border-gray-100 text-purple-600 font-medium flex justify-between">
                             <span>赠送课时 (gift):</span>
-                            <span>{finSummary.recharge?.gift?.hours || 0} 课时 ({finSummary.recharge?.gift?.count || 0} 笔)</span>
+                            <span>{giftSummaryText(finSummary.recharge?.gift)}</span>
                           </div>
                         </div>
                       </CardContent>
@@ -1619,7 +1550,7 @@ export default function Reports() {
                             <span>个人 {finSummary.consumption_revenue?.personal_hours || 0}h · ¥{(finSummary.consumption_revenue?.personal_amount_cny || 0).toLocaleString()}</span>
                             <span>机构 {finSummary.consumption_revenue?.org_hours || 0}h · ¥{(finSummary.consumption_revenue?.org_amount_cny || 0).toLocaleString()}</span>
                           </div>
-                          <div className="text-[11px] text-gray-400">确认收入单价按历史加权（累计售出金额÷累计课时）</div>
+                          <div className="text-[11px] text-gray-400">确认收入按学员级单价（该学员累计实付÷累计课时；机构轨按机构结算单价）</div>
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px]">
                             <span>计费 {finSummary.consumption_revenue?.priced_hours || 0}h</span>
                             <span className="text-warning-600">未定价 {finSummary.consumption_revenue?.unpriced_hours || 0}h</span>
@@ -1663,7 +1594,7 @@ export default function Reports() {
                           </div>
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
                             <span>
-                              {finSummary.teacher_cost?.rate ? `汇率 ${finSummary.teacher_cost.rate} (${finSummary.teacher_cost.rate_month}${finSummary.teacher_cost.rate_is_fallback ? '参考' : ''})` : '汇率未绑定'}
+                              {fmtFxRate(finSummary.teacher_cost)}
                             </span>
                           </div>
                         </div>
@@ -1688,16 +1619,17 @@ export default function Reports() {
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1">
-                              个人学员估算:
-                              <Badge variant="neutral" className="text-[9px] px-1 py-0">估算</Badge>
-                            </span>
-                            <span className="font-medium text-gray-700">
-                              {finSummary.gross_profit?.direct_gross_profit_cny !== null ? `¥${(finSummary.gross_profit?.direct_gross_profit_cny || 0).toLocaleString()}` : '—'}
-                            </span>
+                            <span>消课收入估算 − 教师成本</span>
                           </div>
+                          {(isUnimplemented(finSummary.unimplemented, 'gross_profit.direct_gross_profit_cny')
+                            || finSummary.gross_profit?.direct_gross_profit_cny === null) && (
+                            <div className="flex justify-between text-[11px] text-gray-400">
+                              <span>直营毛利:</span>
+                              <span>未接入（教师成本未按轨道拆分）</span>
+                            </div>
+                          )}
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
-                            <span>机构应收: ¥{(finSummary.org_settlements?.amount_due_cny || 0).toLocaleString()}</span>
+                            <span>已出单待收: ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}</span>
                           </div>
                         </div>
                       </CardContent>
@@ -1760,7 +1692,7 @@ export default function Reports() {
                                     {!['wechat', 'alipay', 'bank', 'cash', 'other'].includes(item.method) && item.method}
                                   </span>
                                   <span className="text-gray-500">
-                                    ¥{item.amount.toLocaleString()} ({item.count} 笔，{item.percentage}%)
+                                    ¥{item.amount.toLocaleString()} ({item.count} 笔，{fmtPct(item.percentage)})
                                   </span>
                                 </div>
                                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -1780,9 +1712,9 @@ export default function Reports() {
                         <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-lg text-xs text-purple-800 flex items-start gap-2.5">
                           <Info className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                           <div>
-                            <div className="font-semibold">赠送课时单列披露（D3 规范）：</div>
+                            <div className="font-semibold">赠送课时：{giftSummaryText(finSummary.recharge?.gift)}</div>
                             <p className="mt-0.5 text-purple-700">
-                              期间共赠送 <strong>{finSummary.recharge?.gift?.hours || 0}</strong> 课时（{finSummary.recharge?.gift?.count || 0} 笔）。赠送课时金额不计入现金收入，课时计入总课时分母以公允摊薄学员混合单价。
+                              {giftChannelText(finSummary.recharge?.gift)}
                             </p>
                           </div>
                         </div>
@@ -1827,12 +1759,14 @@ export default function Reports() {
                         </div>
 
                         {/* 规范原文注脚 (D5) */}
-                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-gray-600 space-y-1">
-                          <div className="font-semibold text-gray-700">退款口径规范声明：</div>
-                          <p className="italic text-gray-600">
-                            &ldquo;{finSummary.hour_adjustments?.note}&rdquo;
-                          </p>
-                        </div>
+                        {finSummary.hour_adjustments?.note && (
+                          <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-gray-600 space-y-1">
+                            <div className="font-semibold text-gray-700">退款口径规范声明：</div>
+                            <p className="italic text-gray-600">
+                              &ldquo;{finSummary.hour_adjustments.note}&rdquo;
+                            </p>
+                          </div>
+                        )}
 
                         {/* 机构应收小计 */}
                         <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
@@ -2344,8 +2278,8 @@ export default function Reports() {
                 </>
               )}
 
-              {/* ──────── 机构管理员专属视图 (org_admin) ──────── */}
-              {!isSuperAdmin && (
+              {/* ──────── 机构管理员专属视图 (org) ──────── */}
+              {isOrg && (
                 <div className="space-y-6">
                   <div className="p-4 bg-primary-50 border border-primary-200 rounded-xl flex items-center justify-between">
                     <div>
@@ -2381,9 +2315,9 @@ export default function Reports() {
 
                     <Card>
                       <CardContent className="p-5">
-                        <div className="text-xs font-semibold text-gray-500 uppercase">待结算金额</div>
+                        <div className="text-xs font-semibold text-gray-500 uppercase">已出单待收</div>
                         <div className="text-2xl font-bold text-warning-600 mt-2">
-                          ¥{(finSummary.org_settlements?.pending_amount_cny || 0).toLocaleString()}
+                          ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}
                         </div>
                         <div className="text-xs text-warning-600/80 mt-1">待核对/未结清</div>
                       </CardContent>
@@ -2413,6 +2347,15 @@ export default function Reports() {
                       </CardContent>
                     </Card>
                   </div>
+
+                  {finSummary.receivables && (
+                    <Card>
+                      <CardContent className="p-5 space-y-2">
+                        <div className="text-xs font-semibold text-gray-500">待收（时点值，三列披露）</div>
+                        <ReceivablesThreeColumns receivables={finSummary.receivables} />
+                      </CardContent>
+                    </Card>
+                  )}
 
                   {/* 机构结算单明细 */}
                   <Card>
@@ -2472,19 +2415,19 @@ export default function Reports() {
                   数据报表中心财务经营口径规范（D2–D5 说明）：
                 </div>
                 <p>
-                  1. <strong>消课收入（D2）</strong>：混合单价按学员非 gift 实付总额除以总课时（<code className="bg-gray-200 px-1 rounded">blended_price = paid_amount / total_hours</code>）；期间消课收入按完课课时（已含 25 分钟 0.66 系数）乘单价汇总；无单价学员课时进 unpriced_hours 单列，收入计 0；消课按个人学员核算，不按 organization 划分（organization 仅作分组明细展示）；走机构结算的学员不并入个人消课。
+                  1. <strong>消课收入</strong>：按学员级单价核算——个人轨单价 = 该学员累计实付 ÷ 累计课时，机构轨按机构结算单价；严禁用全站均价顶替。期间消课收入按完课课时（已含 25 分钟 0.66 系数）乘对应单价汇总；无单价课时进 unpriced_hours 单列，收入记 0。
                 </p>
                 <p>
-                  2. <strong>赠送课时（D3）</strong>：payments 中 gift 类型的记录不计入现金收入，课时计入总课时分母自然摊薄单价。
+                  2. <strong>赠送课时</strong>：当期真统计（赠送单 + 手工赠送两渠道分列、不双计）；赠送不计现金收入、课时计入分母摊薄学员级单价。
                 </p>
                 <p>
                   3. <strong>教师课酬与汇率（D4）</strong>：外教薪资原始币种为菲律宾比索（PHP），按结算期末月锁定汇率折算；无该月汇率时回退至最近历史月，缺失汇率时成本与毛利显示「汇率未设置」，严禁以 0 填充。
                 </p>
                 <p>
-                  4. <strong>退款估算（D5）</strong>：系统未设退款金额字段，按当期负向课时调整（adjust）乘学员混合单价估算发生期冲减金额。
+                  4. <strong>退款估算</strong>：系统未设退款金额字段，按当期负向课时调整（adjust）乘学员级单价估算发生期冲减金额。
                 </p>
                 <p>
-                  5. <strong>课时负债</strong>：全部在读个人学员（不限 organization）剩余课时乘混合单价；机构未付清课时包单独核算，不并入直营负债。
+                  5. <strong>课时负债</strong>：剩余课时乘学员级单价估算；机构未付清课时包单独核算，不并入直营负债。待收按已出单待收 / 未出单应收估算 / 历史包未付三列披露；未出单含未定价课时时合计置空并单列未定价课时。
                 </p>
               </div>
             </>
@@ -2578,12 +2521,25 @@ export default function Reports() {
               </div>
             </div>
           )}
+        </ReportFinancialGate>
         </div>
       )}
 
       {/* ─── 阶段 A：学习分析核心内容 ─── */}
       {activeTab === 'learning' && (
         <div className="space-y-6">
+          {summaryError ? (
+            <Card className="border-danger-200 bg-danger-50">
+              <CardContent className="p-4 text-sm text-danger-700 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 shrink-0" />
+                  <span>学习分析加载失败：{summaryError}（不展示假 0）</span>
+                </div>
+                <Button size="sm" variant="outline" onClick={fetchSummary}>重试</Button>
+              </CardContent>
+            </Card>
+          ) : (
+          <>
           {/* 1. 核心 KPI 卡片组 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* 卡片 1: 在读活跃学员 & 课时负债总量 */}
@@ -2622,7 +2578,7 @@ export default function Reports() {
                   <span className="text-xs font-normal text-gray-500 ml-1.5">人</span>
                 </div>
                 <div className="mt-2 text-xs text-danger-600 flex items-center justify-between">
-                  <span>高危(≥30天未排课):</span>
+                  <span>高危(命中≥2项):</span>
                   <span className="font-bold">
                     {summaryLoading ? '...' : summary?.risk_summary?.high_risk_count || 0} 人
                   </span>
@@ -2648,7 +2604,7 @@ export default function Reports() {
                 <div className="mt-2 text-xs text-gray-500 flex items-center justify-between">
                   <span>本期评分覆盖率:</span>
                   <span className="font-medium text-gray-700">
-                    {summaryLoading ? '...' : `${Math.round((summary?.competency_scores?.period?.coverage_rate || 0) * 100)}%`}
+                    {summaryLoading ? '...' : fmtPct(summary?.competency_scores?.period?.coverage_rate, { ratio: true, digits: 0 })}
                   </span>
                 </div>
               </CardContent>
@@ -2705,17 +2661,17 @@ export default function Reports() {
                         <div
                           style={{ width: `${summary?.hour_health?.critical?.percentage || 0}%` }}
                           className="bg-danger-500 transition-all"
-                          title={`紧迫: ${summary?.hour_health?.critical?.count || 0}人 (${summary?.hour_health?.critical?.percentage || 0}%)`}
+                          title={`紧迫: ${summary?.hour_health?.critical?.count || 0}人 (${fmtPct(summary?.hour_health?.critical?.percentage, { digits: 0 })})`}
                         />
                         <div
                           style={{ width: `${summary?.hour_health?.warning?.percentage || 0}%` }}
                           className="bg-warning-500 transition-all"
-                          title={`关注: ${summary?.hour_health?.warning?.count || 0}人 (${summary?.hour_health?.warning?.percentage || 0}%)`}
+                          title={`关注: ${summary?.hour_health?.warning?.count || 0}人 (${fmtPct(summary?.hour_health?.warning?.percentage, { digits: 0 })})`}
                         />
                         <div
                           style={{ width: `${summary?.hour_health?.healthy?.percentage || 0}%` }}
                           className="bg-success-500 transition-all"
-                          title={`健康: ${summary?.hour_health?.healthy?.count || 0}人 (${summary?.hour_health?.healthy?.percentage || 0}%)`}
+                          title={`健康: ${summary?.hour_health?.healthy?.count || 0}人 (${fmtPct(summary?.hour_health?.healthy?.percentage, { digits: 0 })})`}
                         />
                       </div>
                     </div>
@@ -2732,7 +2688,7 @@ export default function Reports() {
                           <span className="text-xs font-normal text-danger-600 ml-1">人</span>
                         </div>
                         <div className="text-[11px] text-danger-600 mt-0.5">
-                          占比 {summary?.hour_health?.critical?.percentage || 0}%
+                          占比 {fmtPct(summary?.hour_health?.critical?.percentage, { digits: 0 })}
                         </div>
                       </div>
 
@@ -2746,7 +2702,7 @@ export default function Reports() {
                           <span className="text-xs font-normal text-warning-600 ml-1">人</span>
                         </div>
                         <div className="text-[11px] text-warning-600 mt-0.5">
-                          占比 {summary?.hour_health?.warning?.percentage || 0}%
+                          占比 {fmtPct(summary?.hour_health?.warning?.percentage, { digits: 0 })}
                         </div>
                       </div>
 
@@ -2760,7 +2716,7 @@ export default function Reports() {
                           <span className="text-xs font-normal text-success-600 ml-1">人</span>
                         </div>
                         <div className="text-[11px] text-success-600 mt-0.5">
-                          占比 {summary?.hour_health?.healthy?.percentage || 0}%
+                          占比 {fmtPct(summary?.hour_health?.healthy?.percentage, { digits: 0 })}
                         </div>
                       </div>
                     </div>
@@ -2814,7 +2770,7 @@ export default function Reports() {
                         <div key={st.key} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-gray-600 font-medium">{st.label}</span>
-                            <span className="font-semibold text-gray-800">{st.count} 人 ({pct}%)</span>
+                            <span className="font-semibold text-gray-800">{st.count} 人 ({fmtPct(pct, { digits: 0 })})</span>
                           </div>
                           <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
                             <div
@@ -2870,7 +2826,7 @@ export default function Reports() {
                         <span>完课: {summary?.competency_scores?.period?.total_completed || 0} 节</span>
                         <span>已评分: {summary?.competency_scores?.period?.scored_count || 0} 节</span>
                         <span className="font-semibold text-gray-700">
-                          覆盖率: {Math.round((summary?.competency_scores?.period?.coverage_rate || 0) * 100)}%
+                          覆盖率: {fmtPct(summary?.competency_scores?.period?.coverage_rate, { ratio: true, digits: 0 })}
                         </span>
                       </div>
                     </div>
@@ -2914,34 +2870,17 @@ export default function Reports() {
                   <div className="space-y-3">
                     <div className="text-xs font-semibold text-gray-600 flex items-center justify-between pb-1 border-b border-gray-100">
                       <span>近几个月趋势（业务日期 classes.date 按月聚合）</span>
-                      <span className="text-[11px] text-gray-400">零第三方图表依赖</span>
+                      {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
+                        || summary?.competency_scores?.monthly_trend == null) && (
+                        <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                      )}
                     </div>
 
-                    <div className="space-y-3 pt-2">
-                      {(summary?.competency_scores?.monthly_trend || []).length === 0 ? (
-                        <div className="text-xs text-gray-400 py-6 text-center">近几个月暂无课程评分记录</div>
-                      ) : (
-                        summary.competency_scores.monthly_trend.map(m => (
-                          <div key={m.month} className="p-3 bg-gray-50 rounded-lg space-y-1.5">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-gray-800">{m.month} 月</span>
-                              <div className="flex items-center gap-3 text-gray-500">
-                                <span>完课: {m.total_completed}</span>
-                                <span>覆盖率: {Math.round(m.coverage_rate * 100)}%</span>
-                                <span className="font-bold text-primary-600">均分: {m.overall ?? '--'}</span>
-                              </div>
-                            </div>
-                            {/* 5维微型进度条指示 */}
-                            <div className="grid grid-cols-5 gap-1.5 pt-1 text-[10px] text-gray-500 text-center">
-                              <div>拼读: {m.phonics ?? '-'}</div>
-                              <div>词汇: {m.vocab ?? '-'}</div>
-                              <div>口语: {m.speaking ?? '-'}</div>
-                              <div>听力: {m.listening ?? '-'}</div>
-                              <div>互动: {m.engagement ?? '-'}</div>
-                            </div>
-                          </div>
-                        ))
-                      )}
+                    <div className="text-xs text-gray-400 py-6 text-center">
+                      {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
+                        || summary?.competency_scores?.monthly_trend == null)
+                        ? '月度评分趋势后端尚未真统计，未接入（不拿空表冒充「暂无记录」）'
+                        : '月度评分趋势数据已接入。'}
                     </div>
                   </div>
                 </div>
@@ -2981,11 +2920,16 @@ export default function Reports() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {(summary?.textbook_distribution || []).length === 0 ? (
+                        {(isUnimplemented(summary?.unimplemented, 'textbook_distribution')
+                          || summary?.textbook_distribution == null) ? (
                           <tr>
                             <td colSpan={6} className="py-8 text-center text-gray-400">
-                              暂无教材学习跟踪记录
+                              教材分布后端尚未真统计，未接入（不拿空表冒充「暂无记录」）
                             </td>
+                          </tr>
+                        ) : summary.textbook_distribution.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-gray-400">暂无记录</td>
                           </tr>
                         ) : (
                           summary.textbook_distribution.map(tb => (
@@ -3066,76 +3010,32 @@ export default function Reports() {
             </Card>
           </div>
 
-          {/* 5. 第四行：流失预警名单（含分页与混合单价剩余价值估算） */}
+          </>
+          )}
+
+          {/* 5. 流失预警名单（独立请求，错误态单独呈现；按后端现字段，撤假筛选/假搜索） */}
           <Card>
-            <CardHeader className="flex-col md:flex-row md:items-center justify-between gap-4">
+            <CardHeader>
               <div>
                 <h3 className="text-base font-bold text-danger-700 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-danger-600" />
                   流失预警名单（保续费与召回跟踪）
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  预警口径：在读学员 + 剩余课时 &gt; 0 + 未排课天数 ≥ 14 天（30 天为高危子集；未排课天数以 MAX(classes.date) 现算）
+                  预警口径：在读学员命中任一项即入名单——剩余课时 ≤2 节 / ≥14 天未完课（含无完课记录）/ 口语·听力均分 &lt;3；命中 ≥2 项为高危，命中 1 项为关注
                 </p>
-              </div>
-
-              {/* 预警等级切换 + 搜索框 */}
-              <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-                {/* 等级筛选 */}
-                <div className="flex items-center bg-gray-100 p-0.5 rounded-lg text-xs">
-                  {[
-                    { key: 'all', label: '全部预警' },
-                    { key: 'high', label: '高危 (≥30天)' },
-                    { key: 'medium', label: '流失 (14-29天)' }
-                  ].map(f => (
-                    <button
-                      key={f.key}
-                      onClick={() => {
-                        setRiskLevelFilter(f.key);
-                        setRiskPage(1);
-                      }}
-                      className={`px-2.5 py-1 rounded-md transition-colors ${
-                        riskLevelFilter === f.key
-                          ? 'bg-white font-bold text-danger-700 shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 搜索 */}
-                <form onSubmit={handleSearchSubmit} className="flex items-center">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="搜索姓名/手机号..."
-                      value={riskSearchInput}
-                      onChange={(e) => setRiskSearchInput(e.target.value)}
-                      className="pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-primary-500 focus:outline-none w-44"
-                    />
-                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
-                  </div>
-                </form>
               </div>
             </CardHeader>
 
             <CardContent className="p-0">
-              {/* 预警汇总摘要横条 */}
-              <div className="bg-danger-50/50 px-5 py-2.5 border-b border-danger-100 flex flex-wrap items-center justify-between text-xs text-danger-800 gap-2">
-                <div className="flex items-center gap-4">
-                  <span>符合预警条件: <strong>{riskData?.pagination?.total || 0}</strong> 人</span>
-                  <span>高危占比: <strong>{riskData?.summary?.high_risk_count || 0}</strong> 人</span>
-                  <span>关注预警: <strong>{riskData?.summary?.medium_risk_count || 0}</strong> 人</span>
+              {!riskError && (
+                <div className="bg-danger-50/50 px-5 py-2.5 border-b border-danger-100 flex flex-wrap items-center gap-4 text-xs text-danger-800">
+                  <span>符合预警条件: <strong>{riskLoading ? '…' : riskData?.pagination?.total || 0}</strong> 人</span>
+                  <span>高危(命中≥2项): <strong>{riskLoading ? '…' : riskData?.summary?.high_risk_count || 0}</strong> 人</span>
+                  <span>关注(命中1项): <strong>{riskLoading ? '…' : riskData?.summary?.medium_risk_count || 0}</strong> 人</span>
                 </div>
-                <div>
-                  本页滞留课时价值估算: <strong>¥{riskData?.summary?.page_remaining_value || 0}</strong>
-                  <span className="text-[10px] text-danger-600 ml-1">(混合单价核算)</span>
-                </div>
-              </div>
+              )}
 
-              {/* 预警表格 */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
@@ -3143,10 +3043,10 @@ export default function Reports() {
                       <th className="py-3 px-4 font-semibold">学员姓名</th>
                       <th className="py-3 px-3 font-semibold">所属机构</th>
                       <th className="py-3 px-3 font-semibold text-center">剩余课时</th>
-                      <th className="py-3 px-3 font-semibold text-center">最后完成上课日</th>
+                      <th className="py-3 px-3 font-semibold text-center">最后完课日</th>
                       <th className="py-3 px-3 font-semibold text-center">未上课天数</th>
-                      <th className="py-3 px-3 font-semibold text-right">混合单价 (估算)</th>
-                      <th className="py-3 px-4 font-semibold text-right">剩余课时价值 (估算)</th>
+                      <th className="py-3 px-3 font-semibold text-center">口语·听力均分</th>
+                      <th className="py-3 px-4 font-semibold">风险项</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -3157,134 +3057,125 @@ export default function Reports() {
                           正在核算流失预警名单...
                         </td>
                       </tr>
+                    ) : riskError ? (
+                      <tr>
+                        <td colSpan={7} className="py-12 text-center text-rose-500">
+                          <span>预警名单加载失败: {riskError}</span>
+                          <button onClick={fetchRiskStudents} className="ml-2 text-primary-600 underline text-xs">重试</button>
+                        </td>
+                      </tr>
                     ) : (riskData?.students || []).length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-12 text-center text-gray-400">
                           <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-success-500 opacity-60" />
-                          太棒了！当前没有符合该预警条件的在读学员。
+                          太棒了！当前没有命中预警条件的在读学员。
                         </td>
                       </tr>
                     ) : (
-                      riskData.students.map((st) => (
-                        <tr key={st.id} className="hover:bg-danger-50/30 transition-colors">
-                          {/* 姓名与电话 */}
-                          <td className="py-3 px-4">
-                            <div className="font-bold text-gray-800">
-                              {st.name}
-                              {st.english_name && (
-                                <span className="text-gray-400 font-normal ml-1.5">({st.english_name})</span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-gray-400 mt-0.5">{st.phone || '--'}</div>
-                          </td>
-
-                          {/* 所属机构 */}
-                          <td className="py-3 px-3 text-gray-600">
-                            {st.organization_name}
-                          </td>
-
-                          {/* 剩余课时 */}
-                          <td className="py-3 px-3 text-center">
-                            <Badge
-                              variant={
-                                st.hour_level === 'critical' ? 'danger' : st.hour_level === 'warning' ? 'warning' : 'success'
-                              }
-                            >
-                              剩 {st.remaining_hours} 节
-                            </Badge>
-                          </td>
-
-                          {/* 最后上课日 */}
-                          <td className="py-3 px-3 text-center text-gray-600 font-mono">
-                            {st.last_class_date || <span className="text-gray-400">无上课记录</span>}
-                          </td>
-
-                          {/* 未上课天数 */}
-                          <td className="py-3 px-3 text-center">
-                            <span
-                              className={`font-bold ${
-                                st.risk_level === 'high_risk' ? 'text-danger-600' : 'text-warning-600'
-                              }`}
-                            >
-                              {st.inactive_days} 天
-                            </span>
-                            <div className="mt-0.5">
-                              <Badge variant={st.risk_level === 'high_risk' ? 'danger' : 'warning'}>
-                                {st.risk_level === 'high_risk' ? '高危' : '关注'}
+                      riskData.students.map((st) => {
+                        const risks = Array.isArray(st.risks) ? st.risks : [];
+                        const isHigh = risks.length >= 2;
+                        const orgName = st.org_id
+                          ? (organizations.find((o) => String(o.id) === String(st.org_id))?.name || `机构 #${st.org_id}`)
+                          : '直营个人';
+                        const riskLabels = {
+                          low_hours: '剩余≤2节',
+                          inactive_14d: '≥14天未完课',
+                          low_score: '均分<3',
+                        };
+                        return (
+                          <tr key={st.student_id} className="hover:bg-danger-50/30 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-gray-800">
+                                {st.name || '未命名学员'}
+                                {st.english_name && (
+                                  <span className="text-gray-400 font-normal ml-1.5">({st.english_name})</span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-gray-400 mt-0.5">ID: #{st.student_id}</div>
+                            </td>
+                            <td className="py-3 px-3 text-gray-600">{orgName}</td>
+                            <td className="py-3 px-3 text-center">
+                              <Badge variant={st.remaining_hours <= 2 ? 'danger' : st.remaining_hours <= 8 ? 'warning' : 'success'}>
+                                剩 {st.remaining_hours ?? '—'} 节
                               </Badge>
-                            </div>
-                          </td>
-
-                          {/* 混合单价 (估算) */}
-                          <td className="py-3 px-3 text-right text-gray-600">
-                            {st.has_price ? (
-                              <span>¥{st.blended_price}/节</span>
-                            ) : (
-                              <span className="text-gray-400">无充值记录</span>
-                            )}
-                          </td>
-
-                          {/* 剩余课时价值 (估算) */}
-                          <td className="py-3 px-4 text-right font-bold text-gray-800">
-                            {st.has_price ? (
-                              <span>¥{st.remaining_value}</span>
-                            ) : (
-                              <span className="text-gray-400">¥0</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
+                            </td>
+                            <td className="py-3 px-3 text-center text-gray-600 font-mono">
+                              {st.last_class_date || <span className="text-gray-400">无完课记录</span>}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              {st.days_since_last_class === null || st.days_since_last_class === undefined ? (
+                                <span className="text-gray-400">—</span>
+                              ) : (
+                                <span className={`font-bold ${st.days_since_last_class >= 14 ? 'text-danger-600' : 'text-gray-700'}`}>
+                                  {st.days_since_last_class} 天
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono text-gray-700">
+                              {st.avg_score === null || st.avg_score === undefined ? '—' : st.avg_score}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <Badge variant={isHigh ? 'danger' : 'warning'}>{isHigh ? '高危' : '关注'}</Badge>
+                                {risks.map((r) => (
+                                  <span key={r} className="px-1.5 py-0.5 bg-danger-50 text-danger-700 border border-danger-100 rounded text-[11px]">
+                                    {riskLabels[r] || r}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
 
-              {/* 分页控制栏 */}
-              <div className="p-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
-                <div>
-                  显示第 {((riskPage - 1) * 10) + (riskData?.students?.length > 0 ? 1 : 0)} 至{' '}
-                  {((riskPage - 1) * 10) + (riskData?.students?.length || 0)} 条，共{' '}
-                  <span className="font-semibold text-gray-700">{riskData?.pagination?.total || 0}</span> 条记录
+              {!riskError && (
+                <div className="p-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
+                  <div>
+                    显示第 {((riskPage - 1) * 10) + (riskData?.students?.length > 0 ? 1 : 0)} 至{' '}
+                    {((riskPage - 1) * 10) + (riskData?.students?.length || 0)} 条，共{' '}
+                    <span className="font-semibold text-gray-700">{riskData?.pagination?.total || 0}</span> 条记录
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!riskData?.pagination?.has_prev || riskLoading}
+                      onClick={() => setRiskPage(p => Math.max(1, p - 1))}
+                      className="flex items-center gap-1 py-1 px-2.5 text-xs"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" /> 上一页
+                    </Button>
+                    <span className="px-2 py-1 bg-gray-50 rounded border border-gray-200 font-medium text-gray-700">
+                      {riskPage} / {riskData?.pagination?.pages || 1}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!riskData?.pagination?.has_next || riskLoading}
+                      onClick={() => setRiskPage(p => p + 1)}
+                      className="flex items-center gap-1 py-1 px-2.5 text-xs"
+                    >
+                      下一页 <ChevronRight className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
                 </div>
+              )}
 
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!riskData?.pagination?.has_prev || riskLoading}
-                    onClick={() => setRiskPage(p => Math.max(1, p - 1))}
-                    className="flex items-center gap-1 py-1 px-2.5 text-xs"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" /> 上一页
-                  </Button>
-
-                  <span className="px-2 py-1 bg-gray-50 rounded border border-gray-200 font-medium text-gray-700">
-                    {riskPage} / {riskData?.pagination?.pages || 1}
-                  </span>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!riskData?.pagination?.has_next || riskLoading}
-                    onClick={() => setRiskPage(p => p + 1)}
-                    className="flex items-center gap-1 py-1 px-2.5 text-xs"
-                  >
-                    下一页 <ChevronRight className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* 口径注脚说明 (D2人话版注脚) */}
               <div className="p-4 bg-gray-50/70 border-t border-gray-100 text-[11px] text-gray-500 space-y-1">
                 <div className="font-semibold text-gray-600 flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5 text-primary-500" />
-                  数据口径规范说明（阶段 1）：
+                  数据口径说明：
                 </div>
                 <p>
-                  1. <strong>未上课天数</strong>：按当前时间减去该学员最近一节已完成课程的日期（<code className="bg-gray-200 px-1 rounded">MAX(classes.date)</code>，仅限 <code className="bg-gray-200 px-1 rounded">status=&apos;completed&apos;</code>）现算，不依赖手动维护字段。未排课满 14 天进入预警，满 30 天划为高危。
+                  1. <strong>未上课天数</strong>：今天减去该学员最近一节已完成课程日期；无完课记录显示「—」并命中「≥14天未完课」。
                 </p>
                 <p>
-                  2. <strong>混合单价与剩余价值</strong>：因课包表已弃用，单价采用该学员非赠送（剔除 gift）实付总额除以总课时（<code className="bg-gray-200 px-1 rounded">blended_price = paid_amount / total_hours</code>）；剩余课时价值为估算值。
+                  2. <strong>均分</strong>：已完课口语、听力评分均值，无评分显示「—」且不命中低分项。名单按剩余课时升序（后端排序），分页为真分页。
                 </p>
               </div>
             </CardContent>
@@ -3311,30 +3202,30 @@ export default function Reports() {
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-primary-500"></span>
-                  D2 消课收入：学员混合单价估算
+                  消课收入：学员级单价估算
                 </h4>
                 <p className="text-xs text-gray-600">
-                  由于已弃用课包概念，消课单价按学员累计实付总额（非 gift）除以累计总课时（students.total_hours）计算混合单价；已完课课时 classes.hours 已含 25 分钟课 0.66 系数，禁止再次折算。
+                  个人轨按学员级单价核算：该学员累计实付总额除以累计总课时；机构轨按机构结算单价。已完课课时已含 25 分钟课 0.66 系数，禁止再次折算。
                 </p>
                 <p className="text-xs text-amber-700 font-medium">
-                  诚实披露规则：无单价学员（total_hours=0 或仅有赠送课时）的消课单独汇总为 unpriced_hours 披露，收入记 0，严禁用全站均价顶替；试听课 hours=0 不产生消课收入；走机构结算的学员按结算单应收核算，不并入个人消课；现网学员均为个人课时包，按个人混合单价核算。
+                  诚实披露规则：无单价课时单独汇总为 unpriced_hours 披露，收入记 0，严禁用全站均价顶替。待收按已出单待收 / 未出单应收估算 / 历史包未付三列披露。
                 </p>
               </div>
 
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                  D3 赠送课时：摊薄单价，不计现金
+                  赠送课时：真统计
                 </h4>
                 <p className="text-xs text-gray-600">
-                  付款方式标记为 gift 的记录金额恒为 0，不计入任何现金收入合计指标；其赠送课时进入学员总课时分母，自然摊薄后续消课的混合单价。收款看板中单独陈列 gift 笔数与课时数。
+                  赠送课时当期真统计（赠送单 + 手工赠送两渠道分列、不双计），不计现金收入、课时计入分母摊薄学员级单价。录像覆盖率、固定教师率、试听转化、教材分布、月度评分趋势、直营毛利后端未实现，页面按 unimplemented 标「未接入」不展示假 0。
                 </p>
               </div>
 
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                  D4 教师课酬：PHP 按月锁定汇率折算
+                  教师课酬：PHP 按月锁定汇率折算
                 </h4>
                 <p className="text-xs text-gray-600">
                   教师结算单原始金额为菲律宾比索（PHP），按结算期末月（period_end）在 report_fx_rates 表中维护的锁定汇率折算为 CNY。某月汇率一旦维护后不再随市场变动，确保历史报表稳定。
@@ -3347,26 +3238,26 @@ export default function Reports() {
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  D5 课时调整与退款：按发生期冲减，估算披露
+                  课时调整与退款：按发生期冲减，估算披露
                 </h4>
                 <p className="text-xs text-gray-600">
-                  系统内退费通过 hour_changes 的调减流水（type=&apos;adjust&apos;, amount&lt;0）体现。负向调整估算金额为 |调减课时| × 学员当前混合单价。
+                  系统内退费通过 hour_changes 的调减流水（type=&apos;adjust&apos;, amount&lt;0）体现。负向调整估算金额为 |调减课时| × 学员级单价。
                 </p>
                 <p className="text-xs text-gray-800 font-semibold bg-white p-2 rounded border border-gray-200">
-                  注脚原文：「退款按发生期计入；系统未记录实际退款金额，此处为按混合单价的估算。」
+                  注脚原文：「退款按发生期计入；系统未记录实际退款金额，此处为按学员级单价的估算。」
                 </p>
               </div>
 
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                  D6 试听转化窗口与出勤结构分母
+                  试听转化（未接入）与出勤结构分母
                 </h4>
                 <p className="text-xs text-gray-600">
-                  <strong>试听转化 30 天窗口</strong>：以学员首节试听课（is_trial=1）所在日期为基准，30 天内（含第 30 天）产生首笔有效正向充值（非 gift 且 hours &gt; 0）判定为转化。
+                  <strong>试听转化</strong>：后端尚未真统计，页面标「未接入」，不展示假空表。
                 </p>
                 <p className="text-xs text-gray-600">
-                  <strong>出勤结构分母定义（阶段 C 写死口径）</strong>：出勤统计分母为期间内排课日期落入区间的全部正课节数（COUNT(*)，含 completed、absent、cancelled 以及 scheduled 待上课）；试听课（is_trial=1）单独计数，不计入正课出勤分母。
+                  <strong>出勤结构分母</strong>：期间内排课日期落入区间的全部课程节数（含 completed、absent、cancelled、scheduled）；百分比后端统一 0–100，覆盖率 0–1，前端单一 fmtPct 格式化。
                 </p>
               </div>
             </div>

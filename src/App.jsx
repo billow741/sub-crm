@@ -78,7 +78,7 @@ function Sidebar({ isOpen, setIsOpen }) {
     return () => { alive = false; };
   }, [location.pathname]);
   const userRole = getUserRole() || '';
-  const canViewReports = userRole === 'admin' || userRole === 'super_admin' || userRole === 'org_admin';
+  const canViewReports = userRole === 'admin' || userRole === 'org';
 
   // Close sidebar on route change on mobile
   useEffect(() => {
@@ -197,6 +197,13 @@ function MainLayout({ children }) {
   );
 }
 
+// 数据报表路由守卫：角色名与后端对齐（admin/org），其余角色直达 URL 弹回仪表盘
+function ReportsRoute() {
+  const role = getUserRole() || '';
+  if (role !== 'admin' && role !== 'org') return <Navigate to="/" replace />;
+  return <Reports />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -214,7 +221,7 @@ function App() {
               <MainLayout>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
-                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/reports" element={<ReportsRoute />} />
                   <Route path="/leads" element={<Leads />} />
                   <Route path="/comms" element={<Comms />} />
                   <Route path="/students" element={<Students />} />

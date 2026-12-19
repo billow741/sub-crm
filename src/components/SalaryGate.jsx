@@ -12,7 +12,7 @@ import { showToast } from './toast';
  * 解锁后才渲染 children（TeacherPayments）。
  * 后端 403 SALARY_LOCKED 广播 crm:salary-locked 时自动回锁并卸载 children。
  */
-export default function SalaryGate({ children }) {
+export default function SalaryGate({ children, title = '薪资结算已锁定', description = '教师薪资属于敏感财务信息，验证授权密码后才能查看。' }) {
   const [unlocked, setUnlocked] = useState(() => isSalaryUnlocked());
   const [showModal, setShowModal] = useState(false);
   const [password, setPassword] = useState('');
@@ -69,9 +69,9 @@ export default function SalaryGate({ children }) {
         <div className="p-3 bg-primary-50 text-primary-600 rounded-full">
           <Lock className="w-6 h-6" aria-hidden="true" />
         </div>
-        <h2 className="text-lg font-bold text-gray-900">薪资结算已锁定</h2>
+        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
         <p className="text-sm text-gray-500 max-w-sm">
-          教师薪资属于敏感财务信息，验证授权密码后才能查看。
+          {description}
         </p>
         <Button
           onClick={() => { setShowModal(true); document.body.style.overflow = 'hidden'; }}
