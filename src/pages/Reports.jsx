@@ -425,6 +425,8 @@ export default function Reports() {
 
   // ─── 阶段 D：概览大盘数据拉取 ───
   const fetchOverview = useCallback(async () => {
+    // 概览含现金流/损益，后端与薪资门同门：管理员未解锁不发请求，避免 403 报错刷屏
+    if (isAdmin && !isSalaryUnlocked()) return;
     const { signal, isCurrent } = beginReq('overview');
     try {
       setOverviewLoading(true);
@@ -434,16 +436,17 @@ export default function Reports() {
       setOverviewData(data);
     } catch (err) {
       if (!isCurrent() || isAbortError(err)) return;
+      if (err.code === 'SALARY_LOCKED') return; // 凭证过期竞态：回锁广播已处理，不报概览失败
       console.error('获取报表概览失败:', err);
       setOverviewError(err.message || '获取报表概览失败');
     } finally {
       if (isCurrent()) setOverviewLoading(false);
     }
-  }, [fromDate, toDate, orgParams, beginReq]);
+  }, [fromDate, toDate, orgParams, beginReq, isAdmin]);
 
   useEffect(() => {
     if (activeTab === 'overview') fetchOverview();
-  }, [fetchOverview, activeTab]);
+  }, [fetchOverview, activeTab, salaryUnlocked]);
 
   const [workloadData, setWorkloadData] = useState({ list: [], pagination: {} });
   const [workloadLoading, setWorkloadLoading] = useState(false);
@@ -890,15 +893,19 @@ export default function Reports() {
       {/* ─── 阶段 D：概览大盘核心内容 ─── */}
       {activeTab === 'overview' && (
         <div className="space-y-6" role="tabpanel" aria-label="概览大盘">
+          {/* 管理员未解锁薪资门：整页只显示锁定卡，不发概览请求、不露数 */}
+          {isAdmin && !salaryUnlocked && (
+            <ReportFinancialGate enabled locked>{null}</ReportFinancialGate>
+          )}
           {/* 加载中与错误提示 */}
-          {overviewLoading && (
+          {!(isAdmin && !salaryUnlocked) && overviewLoading && (
             <div className="py-16 text-center text-gray-500 space-y-2" role="status" aria-live="polite">
               <RefreshCw className="w-8 h-8 animate-spin mx-auto text-primary-500" />
               <p className="text-sm">正在加载全站运营与经营概览数据...</p>
             </div>
           )}
 
-          {overviewError && (
+          {!(isAdmin && !salaryUnlocked) && overviewError && (
             <Card className="border-red-200 bg-red-50 text-red-800">
               <CardContent className="p-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -910,7 +917,7 @@ export default function Reports() {
             </Card>
           )}
 
-          {!overviewLoading && !overviewError && overviewData && (
+          {!(isAdmin && !salaryUnlocked) && !overviewLoading && !overviewError && overviewData && (
             <div className="space-y-6">
               {/* 1-2. 财务区（现金流+损益）：管理员与薪资门同门 */}
               <ReportFinancialGate enabled={isAdmin} locked={!salaryUnlocked}>
