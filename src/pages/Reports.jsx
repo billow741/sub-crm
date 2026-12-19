@@ -138,28 +138,86 @@ function ReportFinancialGate({ enabled, children }) {
   );
 }
 
-// 待收三列（Roger 定）：已出单待收 / 未出单应收估算 / 历史包未付。
-// 未出单字段后端未下发时显示「未接入」，不拿 0 冒充。
+// unimplemented 契约（包0 §8）：后端未实现区块字段为 null 并在 unimplemented[] 列名，
+// 前端整块标「未接入」，不渲染成 0 / 空表装真实。
+function isUnimplemented(list, name) {
+  return Array.isArray(list) && list.includes(name);
+}
+
+// gift 真统计（包0 §4）：recharge.gift / cash_flow.gift = {hours,count,payment_*,ledger_*}，
+// 赠送 payment + add-hours ledger 两渠道分列、不双计。字段缺失（旧后端）才标未接入。
+function giftSummaryText(gift) {
+  if (!gift) return '未接入';
+  return `${gift.hours ?? 0} 课时 · ${gift.count ?? 0} 笔`;
+}
+function giftChannelText(gift) {
+  if (!gift) return '赠送课时后端尚未真统计，暂不展示（不拿 0 冒充）';
+  return `赠送单 ${gift.payment_hours ?? 0}h/${gift.payment_count ?? 0} 笔 · 手工赠送 ${gift.ledger_hours ?? 0}h/${gift.ledger_count ?? 0} 笔；不计现金收入，课时计入分母摊薄学员级单价`;
+}
+
+// 汇率回传（包0 §8）：teacher_cost.rate/rate_month 为实际折算汇率；
+// 单一汇率给值，多汇率 rate=null + fx_rates_used[] 清单，缺失 fx_missing=true。
+function fmtFxRate(tc) {
+  if (!tc) return '—';
+  if (tc.fx_missing) return '汇率未设置（成本未折算）';
+  if (tc.rate !== null && tc.rate !== undefined) {
+    return `汇率 1 PHP = ¥${tc.rate}（${tc.rate_month || ''}${tc.rate_is_fallback ? ' 参考' : ''}）`;
+  }
+  const used = Array.isArray(tc.fx_rates_used) ? tc.fx_rates_used : null;
+  if (used && used.length > 1) {
+    return `多汇率逐单折算：${used.map((u) => `${u.month} ¥${u.rate ?? '—'}${u.rate_is_fallback ? '(参考)' : ''}`).join(' · ')}`;
+  }
+  if (used && used.length === 1 && used[0].rate !== null && used[0].rate !== undefined) {
+    return `汇率 1 PHP = ¥${used[0].rate}（${used[0].rate_month || used[0].month}${used[0].rate_is_fallback ? ' 参考' : ''}）`;
+  }
+  if (used) return '期间无教师结算，无折算汇率';
+  return '按结算月逐单折算（多汇率或期间无结算）';
+}
+
+// 待收三列（Roger 定，包0 §6）：已出单 billed / 未出单估算 unbilled_estimate / 历史包 historical_packages。
+// 未出单含未定价课时时 unbilled_estimate=null、total=null：分列展示 + 未定价提示，不拿 0 冒充。
 function ReceivablesThreeColumns({ receivables }) {
   if (!receivables) return null;
-  const billed = receivables.billed_unpaid ?? receivables.org_settlements;
-  const unbilled = receivables.unbilled_estimate ?? receivables.unbilled_amount_cny ?? receivables.unbilled;
-  const historical = receivables.historical_packages_unpaid ?? receivables.org_packages;
+  const billed = receivables.billed ?? receivables.billed_unpaid ?? receivables.org_settlements;
+  const unbilledDetail = receivables.unbilled && typeof receivables.unbilled === 'object' ? receivables.unbilled : null;
+  const unbilled = 'unbilled_estimate' in receivables
+    ? receivables.unbilled_estimate
+    : (receivables.unbilled_amount_cny ?? (typeof receivables.unbilled === 'number' ? receivables.unbilled : unbilledDetail?.amount_cny));
+  const historical = receivables.historical_packages ?? receivables.historical_packages_unpaid ?? receivables.org_packages;
   const money = (v) => (v === null || v === undefined ? '未接入' : `¥${Number(v).toLocaleString()}`);
+  const unbilledText = unbilled !== null && unbilled !== undefined
+    ? money(unbilled)
+    : (unbilledDetail ? '含未定价课时' : '未接入');
   return (
-    <div className="grid grid-cols-3 gap-2 text-center">
-      <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
-        <div className="text-[11px] text-amber-700">已出单待收</div>
-        <div className="text-sm font-bold text-gray-900">{money(billed)}</div>
+    <div className="space-y-1">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">已出单待收</div>
+          <div className="text-sm font-bold text-gray-900">{money(billed)}</div>
+        </div>
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">未出单应收估算</div>
+          <div className="text-sm font-bold text-gray-900">{unbilledText}</div>
+          {unbilledDetail && (
+            <div className="text-[10px] text-amber-700/80">
+              {unbilledDetail.classes ?? 0} 节 · {unbilledDetail.hours ?? 0}h
+              {unbilledDetail.unpriced_hours > 0 ? ` · 未定价 ${unbilledDetail.unpriced_hours}h` : ''}
+            </div>
+          )}
+        </div>
+        <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
+          <div className="text-[11px] text-amber-700">历史包未付</div>
+          <div className="text-sm font-bold text-gray-900">{money(historical)}</div>
+        </div>
       </div>
-      <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
-        <div className="text-[11px] text-amber-700">未出单应收估算</div>
-        <div className="text-sm font-bold text-gray-900">{money(unbilled)}</div>
-      </div>
-      <div className="rounded-lg bg-amber-50 border border-amber-100 px-2 py-2">
-        <div className="text-[11px] text-amber-700">历史包未付</div>
-        <div className="text-sm font-bold text-gray-900">{money(historical)}</div>
-      </div>
+      {receivables.total === null && (
+        <div className="text-[11px] text-amber-700">
+          待收合计暂不可信（未出单含未定价课时）；已出单+历史包小计 ¥{Number(receivables.subtotal_billed_historical ?? 0).toLocaleString()}
+        </div>
+      )}
+      {receivables.total_excludes_unbilled && receivables.total !== null && receivables.total !== undefined && (
+        <div className="text-[11px] text-amber-700">合计 ¥{Number(receivables.total).toLocaleString()} 不含未出单估算</div>
+      )}
     </div>
   );
 }
@@ -747,9 +805,15 @@ export default function Reports() {
                         <span className="text-xs font-medium text-gray-500">赠送课时 (gift)</span>
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0">不计现金收入</Badge>
                       </div>
-                      <div className="text-2xl font-black text-gray-400">未接入</div>
+                      {overviewData.cash_flow?.gift ? (
+                        <div className="text-2xl font-black text-gray-900">
+                          {overviewData.cash_flow.gift.hours ?? 0} <span className="text-sm font-normal text-gray-500">课时 · {overviewData.cash_flow.gift.count ?? 0} 笔</span>
+                        </div>
+                      ) : (
+                        <div className="text-2xl font-black text-gray-400">未接入</div>
+                      )}
                       <p className="text-xs text-gray-500">
-                        赠送课时后端尚未真统计，暂不展示（不拿 0 冒充）
+                        {giftChannelText(overviewData.cash_flow?.gift)}
                       </p>
                     </div>
 
@@ -799,9 +863,7 @@ export default function Reports() {
                           </div>
                         )}
                         <p className="text-[11px] text-gray-400">
-                          {overviewData.cash_flow.teacher_payments.rate
-                            ? `汇率: ${overviewData.cash_flow.teacher_payments.rate} (${overviewData.cash_flow.teacher_payments.rate_month || ''})`
-                            : '汇率明细未接入（已按结算月折算）'}
+                          {fmtFxRate(overviewData.cash_flow.teacher_payments)}
                         </p>
                       </div>
                     ) : (
@@ -893,9 +955,7 @@ export default function Reports() {
                         <p className="text-xs text-gray-500">
                           {overviewData.profit_and_loss.fx_missing
                             ? '需维护汇率后方能计算成本'
-                            : overviewData.profit_and_loss.rate
-                              ? `锁定汇率: ${overviewData.profit_and_loss.rate} (${overviewData.profit_and_loss.rate_month}${overviewData.profit_and_loss.rate_is_fallback ? ' 回退' : ''})`
-                              : '汇率明细未接入（已按结算月折算）'}
+                            : fmtFxRate(overviewData.profit_and_loss)}
                         </p>
                       </div>
 
@@ -915,6 +975,10 @@ export default function Reports() {
                         <p className="text-xs text-gray-500">
                           消课收入估算 − 教师成本
                         </p>
+                        {(isUnimplemented(overviewData.financial?.unimplemented, 'gross_profit.direct_gross_profit_cny')
+                          || overviewData.financial?.gross_profit?.direct_gross_profit_cny === null) && (
+                          <p className="text-xs text-gray-400">直营毛利：未接入（教师成本未按轨道拆分）</p>
+                        )}
                       </div>
                     </div>
                   </CardContent>
@@ -1156,7 +1220,9 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">录像覆盖率</span>
-                        <div className="text-2xl font-bold text-gray-400">未接入</div>
+                        <div className="text-2xl font-bold text-gray-400">
+                          {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? '未接入' : fmtPct(teachingSummary.recording?.coverage_rate ?? teachingSummary.recording)}
+                        </div>
                       </div>
                       <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
                         <Video className="w-6 h-6" />
@@ -1175,7 +1241,9 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">固定教师率</span>
-                        <div className="text-2xl font-bold text-gray-400">未接入</div>
+                        <div className="text-2xl font-bold text-gray-400">
+                          {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? '未接入' : fmtPct(teachingSummary.fixed_teacher?.rate ?? teachingSummary.fixed_teacher)}
+                        </div>
                       </div>
                       <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
                         <UserCheck className="w-6 h-6" />
@@ -1189,7 +1257,7 @@ export default function Reports() {
                 </Card>
               </div>
 
-              {/* 2. 试听转化：后端 trial_cohort 硬编码空数组，未接入前不展示假空表 */}
+              {/* 2. 试听转化：unimplemented 含 trial_cohort 时标未接入，不展示假空表 */}
               <Card className="border-gray-200">
                 <CardHeader className="border-b border-gray-100 pb-3">
                   <div className="flex items-center justify-between gap-2">
@@ -1197,11 +1265,15 @@ export default function Reports() {
                       <Users className="w-5 h-5 text-primary-600" />
                       试听转化分析
                     </h3>
-                    <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                    {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null) && (
+                      <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                    )}
                   </div>
                 </CardHeader>
                 <CardContent className="p-5 text-xs text-gray-500">
-                  试听转化后端尚未真统计，暂不展示（不拿空表冒充「暂无试听」）。期间试听课 {teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节为真实计数，见上方出勤卡。
+                  {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null)
+                    ? `试听转化后端尚未真统计，未接入（不拿空表冒充「暂无试听」）。期间试听课 ${teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节为真实计数，见上方出勤卡。`
+                    : '试听转化数据已接入。'}
                 </CardContent>
               </Card>
 
@@ -1407,7 +1479,7 @@ export default function Reports() {
                 <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2.5 text-blue-800 text-xs sm:text-sm">
                   <Info className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>
-                    <strong>汇率回退提示：</strong> 当前月份（{finSummary.period?.target_month}）未录入独立汇率，已自动采用不晚于该月的最近汇率（{finSummary.teacher_cost?.rate_month} 月份，1 PHP = ¥{finSummary.teacher_cost?.rate}）。
+                    <strong>汇率回退提示：</strong> 结算月未录入独立汇率，已自动采用不晚于该月的最近汇率。{fmtFxRate(finSummary.teacher_cost)}。
                   </span>
                 </div>
               )}
@@ -1448,7 +1520,7 @@ export default function Reports() {
                           )}
                           <div className="pt-1.5 border-t border-gray-100 text-purple-600 font-medium flex justify-between">
                             <span>赠送课时 (gift):</span>
-                            <span>未接入（后端未真统计）</span>
+                            <span>{giftSummaryText(finSummary.recharge?.gift)}</span>
                           </div>
                         </div>
                       </CardContent>
@@ -1522,7 +1594,7 @@ export default function Reports() {
                           </div>
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
                             <span>
-                              {finSummary.teacher_cost?.rate ? `汇率 ${finSummary.teacher_cost.rate} (${finSummary.teacher_cost.rate_month}${finSummary.teacher_cost.rate_is_fallback ? '参考' : ''})` : '汇率明细未接入（已按结算月折算）'}
+                              {fmtFxRate(finSummary.teacher_cost)}
                             </span>
                           </div>
                         </div>
@@ -1549,8 +1621,15 @@ export default function Reports() {
                           <div className="flex items-center justify-between">
                             <span>消课收入估算 − 教师成本</span>
                           </div>
+                          {(isUnimplemented(finSummary.unimplemented, 'gross_profit.direct_gross_profit_cny')
+                            || finSummary.gross_profit?.direct_gross_profit_cny === null) && (
+                            <div className="flex justify-between text-[11px] text-gray-400">
+                              <span>直营毛利:</span>
+                              <span>未接入（教师成本未按轨道拆分）</span>
+                            </div>
+                          )}
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
-                            <span>已出单待收: ¥{(finSummary.receivables?.org_settlements || 0).toLocaleString()}</span>
+                            <span>已出单待收: ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}</span>
                           </div>
                         </div>
                       </CardContent>
@@ -1633,9 +1712,9 @@ export default function Reports() {
                         <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-lg text-xs text-purple-800 flex items-start gap-2.5">
                           <Info className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                           <div>
-                            <div className="font-semibold">赠送课时：未接入</div>
+                            <div className="font-semibold">赠送课时：{giftSummaryText(finSummary.recharge?.gift)}</div>
                             <p className="mt-0.5 text-purple-700">
-                              赠送课时后端尚未真统计，暂不展示笔数与课时（不拿 0 冒充）；接入后按学员级单价口径披露其摊薄影响。
+                              {giftChannelText(finSummary.recharge?.gift)}
                             </p>
                           </div>
                         </div>
@@ -2238,7 +2317,7 @@ export default function Reports() {
                       <CardContent className="p-5">
                         <div className="text-xs font-semibold text-gray-500 uppercase">已出单待收</div>
                         <div className="text-2xl font-bold text-warning-600 mt-2">
-                          ¥{(finSummary.receivables?.org_settlements || 0).toLocaleString()}
+                          ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}
                         </div>
                         <div className="text-xs text-warning-600/80 mt-1">待核对/未结清</div>
                       </CardContent>
@@ -2339,7 +2418,7 @@ export default function Reports() {
                   1. <strong>消课收入</strong>：按学员级单价核算——个人轨单价 = 该学员累计实付 ÷ 累计课时，机构轨按机构结算单价；严禁用全站均价顶替。期间消课收入按完课课时（已含 25 分钟 0.66 系数）乘对应单价汇总；无单价课时进 unpriced_hours 单列，收入记 0。
                 </p>
                 <p>
-                  2. <strong>赠送课时</strong>：后端尚未真统计，页面标「未接入」不展示假 0；接入后赠送不计现金收入、课时计入分母摊薄学员级单价。
+                  2. <strong>赠送课时</strong>：当期真统计（赠送单 + 手工赠送两渠道分列、不双计）；赠送不计现金收入、课时计入分母摊薄学员级单价。
                 </p>
                 <p>
                   3. <strong>教师课酬与汇率（D4）</strong>：外教薪资原始币种为菲律宾比索（PHP），按结算期末月锁定汇率折算；无该月汇率时回退至最近历史月，缺失汇率时成本与毛利显示「汇率未设置」，严禁以 0 填充。
@@ -2348,7 +2427,7 @@ export default function Reports() {
                   4. <strong>退款估算</strong>：系统未设退款金额字段，按当期负向课时调整（adjust）乘学员级单价估算发生期冲减金额。
                 </p>
                 <p>
-                  5. <strong>课时负债</strong>：剩余课时乘学员级单价估算；机构未付清课时包单独核算，不并入直营负债。待收按已出单待收 / 未出单应收估算 / 历史包未付三列披露，未出单后端未下发时标「未接入」。
+                  5. <strong>课时负债</strong>：剩余课时乘学员级单价估算；机构未付清课时包单独核算，不并入直营负债。待收按已出单待收 / 未出单应收估算 / 历史包未付三列披露；未出单含未定价课时时合计置空并单列未定价课时。
                 </p>
               </div>
             </>
@@ -2791,11 +2870,17 @@ export default function Reports() {
                   <div className="space-y-3">
                     <div className="text-xs font-semibold text-gray-600 flex items-center justify-between pb-1 border-b border-gray-100">
                       <span>近几个月趋势（业务日期 classes.date 按月聚合）</span>
-                      <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                      {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
+                        || summary?.competency_scores?.monthly_trend == null) && (
+                        <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                      )}
                     </div>
 
                     <div className="text-xs text-gray-400 py-6 text-center">
-                      月度评分趋势后端尚未真统计，未接入（不拿空表冒充「暂无记录」）
+                      {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
+                        || summary?.competency_scores?.monthly_trend == null)
+                        ? '月度评分趋势后端尚未真统计，未接入（不拿空表冒充「暂无记录」）'
+                        : '月度评分趋势数据已接入。'}
                     </div>
                   </div>
                 </div>
@@ -2835,11 +2920,16 @@ export default function Reports() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {(summary?.textbook_distribution || []).length === 0 ? (
+                        {(isUnimplemented(summary?.unimplemented, 'textbook_distribution')
+                          || summary?.textbook_distribution == null) ? (
                           <tr>
                             <td colSpan={6} className="py-8 text-center text-gray-400">
                               教材分布后端尚未真统计，未接入（不拿空表冒充「暂无记录」）
                             </td>
+                          </tr>
+                        ) : summary.textbook_distribution.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-gray-400">暂无记录</td>
                           </tr>
                         ) : (
                           summary.textbook_distribution.map(tb => (
@@ -3125,10 +3215,10 @@ export default function Reports() {
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                  赠送课时：未接入
+                  赠送课时：真统计
                 </h4>
                 <p className="text-xs text-gray-600">
-                  赠送课时后端尚未真统计，页面标「未接入」不展示假 0；接入后赠送不计现金收入、课时计入分母摊薄学员级单价。录像覆盖率、固定教师率、试听转化、教材分布、月度评分趋势同为未接入。
+                  赠送课时当期真统计（赠送单 + 手工赠送两渠道分列、不双计），不计现金收入、课时计入分母摊薄学员级单价。录像覆盖率、固定教师率、试听转化、教材分布、月度评分趋势、直营毛利后端未实现，页面按 unimplemented 标「未接入」不展示假 0。
                 </p>
               </div>
 
