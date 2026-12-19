@@ -119,7 +119,8 @@ function getSmoothAreaPath(points, zeroY) {
 }
 
 // 百分比契约（包0定版）：后端百分比字段统一 0–100（如 completion_rate=85 表示 85%），
-// 唯一例外 coverage_rate 为 0–1，调用时传 { ratio: true }。全页只走 fmtPct，禁止再 *100。
+// 录像 coverage_rate、固定教师 rate/single_teacher_rate、试听 conversion_rate、月度 coverage_rate 均为 0–100；
+// 唯一例外是五维 period.coverage_rate 为 0–1，调用时传 { ratio: true }。全页只走 fmtPct，禁止再 *100。
 function fmtPct(value, { ratio = false, digits = 1 } = {}) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
   const n = ratio ? Number(value) * 100 : Number(value);
@@ -231,10 +232,145 @@ function ReportFinancialGate({ enabled, locked = false, children }) {
   );
 }
 
-// unimplemented 契约（包0 §8）：后端未实现区块字段为 null 并在 unimplemented[] 列名，
-// 前端整块标「未接入」，不渲染成 0 / 空表装真实。
+// unimplemented 守卫（兼容旧后端）：六个区块后端已接真数据；旧后端字段为 null 并在
+// unimplemented[] 列名时，前端整块标「未接入」，不渲染成 0 / 空表装真实。
 function isUnimplemented(list, name) {
   return Array.isArray(list) && list.includes(name);
+}
+
+// 直营毛利（真数据，概览与财务卡共用）：个人轨收入−教师成本按课时轨道分摊。
+// direct 为 null 时区分 fx_missing（汇率未设置）与旧后端 unimplemented（未接入）；
+// 字段整体缺失且未列 unimplemented 时不渲染（旧后端无此字段）。
+function DirectGrossProfitLine({ grossProfit, unimplemented, fxMissing = false, digits = 2 }) {
+  const direct = grossProfit?.direct_gross_profit_cny;
+  const unimpl = isUnimplemented(unimplemented, 'gross_profit.direct_gross_profit_cny')
+    || isUnimplemented(unimplemented, 'gross_profit');
+  if (!unimpl && direct === undefined) return null;
+  const caliber = '个人轨收入−教师成本按课时轨道分摊';
+  if (unimpl) {
+    return <p className="text-xs text-gray-500">直营毛利：未接入</p>;
+  }
+  if (direct === null) {
+    const fx = fxMissing || grossProfit?.fx_missing;
+    return (
+      <div className="space-y-0.5">
+        <p className={`text-xs ${fx ? 'text-amber-700' : 'text-gray-500'}`}>
+          直营毛利：{fx ? '汇率未设置' : '—（暂不可核算）'}
+        </p>
+        <p className="text-[11px] text-gray-500">{caliber}</p>
+      </div>
+    );
+  }
+  const revenue = grossProfit.direct_revenue_cny;
+  const cost = grossProfit.direct_teacher_cost_cny;
+  const unallocated = grossProfit.unallocated_teacher_cost_cny;
+  const unpriced = grossProfit.direct_unpriced_hours;
+  return (
+    <div className="space-y-0.5">
+      <p className="text-xs text-gray-600">
+        直营毛利：{' '}
+        <span className={`font-semibold ${Number(direct) >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+          {fmtMoney(direct, { digits })}
+        </span>
+      </p>
+      {((revenue !== undefined && revenue !== null) || (cost !== undefined && cost !== null)) && (
+        <p className="text-[11px] text-gray-500">
+          个人轨收入 {fmtMoney(revenue, { digits })} − 教师成本 {fmtMoney(cost, { digits })}
+        </p>
+      )}
+      <p className="text-[11px] text-gray-500">{caliber}</p>
+      {unallocated !== undefined && unallocated !== null && Number(unallocated) !== 0 && (
+        <p className="text-[11px] text-gray-500">
+          未分摊教师成本 {fmtMoney(unallocated, { digits })}（不计入直营毛利）
+        </p>
+      )}
+      {unpriced !== undefined && unpriced !== null && Number(unpriced) > 0 && (
+        <p className="text-[11px] text-amber-700">直营未定价课时 {unpriced}h（收入记 0）</p>
+      )}
+    </div>
+  );
+}
+
+// 试听转化（真数据）：试听学员 / 转化人数 / 转化率 / 平均转化天数。
+// conversion_rate 为 0–100，走 fmtPct 不二次乘 100；无试听学员时转化率显「—」不画 0%。
+function TrialCohortStats({ cohort }) {
+  const trialStudents = cohort.trial_students ?? 0;
+  const converted = cohort.converted_students ?? 0;
+  const avgDays = cohort.avg_days_to_convert;
+  const followupUntil = typeof cohort.followup_until === 'string'
+    ? cohort.followup_until.slice(0, 10)
+    : null;
+  const stats = [
+    { label: '试听学员', value: `${trialStudents} 人`, sub: `试听课 ${cohort.trial_classes ?? 0} 节` },
+    { label: '转化人数', value: `${converted} 人`, sub: '试听后上正课' },
+    {
+      label: '转化率',
+      value: trialStudents > 0 ? fmtPct(cohort.conversion_rate) : '—',
+      sub: `${converted} / ${trialStudents} 人`,
+    },
+    {
+      label: '平均转化天数',
+      value: avgDays === null || avgDays === undefined || Number.isNaN(Number(avgDays))
+        ? '—'
+        : `${Number(Number(avgDays).toFixed(1))} 天`,
+      sub: converted > 0 ? '试听至首节正课' : '暂无转化',
+    },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {stats.map((stat) => (
+          <div key={stat.label} className="rounded-xl bg-gray-50 border border-gray-100 px-3 py-3">
+            <div className="text-[11px] text-gray-500">{stat.label}</div>
+            <div className="text-xl font-bold text-gray-900 mt-0.5">{stat.value}</div>
+            <div className="text-[11px] text-gray-500 mt-0.5">{stat.sub}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-gray-500">
+        口径：期间试听学员，试听后上正课算转化{followupUntil ? `；跟进截至 ${followupUntil}` : ''}。
+      </p>
+    </div>
+  );
+}
+
+// 月度评分趋势（真数据）：每月 overall 均分条（满分 5）+ 月份 + 已评分节数；
+// overall 为 null 显「暂无评分」、不画 0 条。空数组为真实空，显「暂无记录」。
+function MonthlyTrendBars({ trend }) {
+  if (!Array.isArray(trend) || trend.length === 0) {
+    return <div className="text-xs text-gray-500 py-6 text-center">暂无记录</div>;
+  }
+  const rows = [...trend].sort((a, b) => String(a?.month || '').localeCompare(String(b?.month || '')));
+  return (
+    <div className="space-y-2.5">
+      {rows.map((row, idx) => {
+        const overall = row?.dimensions?.overall;
+        const hasScore = overall !== null && overall !== undefined && !Number.isNaN(Number(overall));
+        const pct = hasScore ? Math.min(100, Math.max(0, (Number(overall) / 5) * 100)) : 0;
+        const completed = row?.completed_classes;
+        return (
+          <div key={row?.month ?? idx} className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+              <span className="font-mono text-gray-600">{row?.month || '—'}</span>
+              <span className="text-gray-700">
+                {hasScore ? (
+                  <><span className="font-semibold text-gray-900">{overall} 分</span>{' · '}</>
+                ) : '暂无评分 · '}
+                已评分 {row?.scored_count ?? 0} 节
+                {completed !== undefined && completed !== null ? ` / 完课 ${completed} 节` : ''}
+              </span>
+            </div>
+            <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden">
+              {hasScore && (
+                <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${pct}%` }} />
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-[11px] text-gray-500 pt-1">条形为当月五维综合均分 overall（满分 5 分）；无评分月份不画 0。</p>
+    </div>
+  );
 }
 
 // gift 真统计（包0 §4）：recharge.gift / cash_flow.gift = {hours,count,payment_*,ledger_*}，
@@ -244,7 +380,7 @@ function giftSummaryText(gift) {
   return `${gift.hours ?? 0} 课时 · ${gift.count ?? 0} 笔`;
 }
 function giftChannelText(gift) {
-  if (!gift) return '赠送课时后端尚未真统计，暂不展示（不拿 0 冒充）';
+  if (!gift) return '赠送课时未接入';
   return `赠送单 ${gift.payment_hours ?? 0}h/${gift.payment_count ?? 0} 笔 · 手工赠送 ${gift.ledger_hours ?? 0}h/${gift.ledger_count ?? 0} 笔；不计现金收入，课时计入分母摊薄学员级单价`;
 }
 
@@ -1143,12 +1279,11 @@ export default function Reports() {
                         <p className="text-xs text-gray-500">
                           消课收入估算 − 教师成本
                         </p>
-                        {(isUnimplemented(overviewData.financial?.unimplemented, 'gross_profit.direct_gross_profit_cny')
-                          || overviewData.financial?.gross_profit?.direct_gross_profit_cny === null) ? (
-                          <p className="text-xs text-gray-500">直营毛利：未接入（教师成本未按轨道拆分）</p>
-                        ) : overviewData.financial?.gross_profit?.direct_gross_profit_cny !== undefined && (
-                          <p className="text-xs text-gray-600">直营毛利：{fmtMoney(overviewData.financial.gross_profit.direct_gross_profit_cny)}</p>
-                        )}
+                        <DirectGrossProfitLine
+                          grossProfit={overviewData.financial?.gross_profit}
+                          unimplemented={overviewData.financial?.unimplemented}
+                          fxMissing={overviewData.profit_and_loss.fx_missing || overviewData.financial?.fx_missing || overviewData.financial?.gross_profit?.fx_missing}
+                        />
                       </div>
                     </div>
                   </CardContent>
@@ -1390,17 +1525,32 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">录像覆盖率</span>
-                        <div className="text-2xl font-bold text-gray-500">
-                          {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? '未接入' : fmtPct(teachingSummary.recording?.coverage_rate ?? teachingSummary.recording)}
+                        <div className={`text-2xl font-bold ${(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? 'text-gray-500' : 'text-gray-900'}`}>
+                          {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null)
+                            ? '未接入'
+                            : (teachingSummary.recording.completed_count === 0
+                              ? '—'
+                              : fmtPct(teachingSummary.recording.coverage_rate))}
                         </div>
                       </div>
                       <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
                         <Video className="w-6 h-6" />
                       </div>
                     </div>
-                    <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                      <span>录像覆盖后端尚未统计</span>
-                      <span className="text-gray-500">暂不展示，不拿 0 冒充</span>
+                    <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-gray-500">
+                      {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? (
+                        <>
+                          <span>计数未接入</span>
+                          <span className="text-gray-500">—</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>已录像 {teachingSummary.recording.recorded_count ?? 0} / 完课 {teachingSummary.recording.completed_count ?? 0} 节</span>
+                          <span className={(teachingSummary.recording.pending_count ?? 0) > 0 ? 'text-amber-700 font-medium' : 'text-gray-500'}>
+                            录像待处理 {teachingSummary.recording.pending_count ?? 0} 节
+                          </span>
+                        </>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -1411,23 +1561,43 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">固定教师率</span>
-                        <div className="text-2xl font-bold text-gray-500">
-                          {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? '未接入' : fmtPct(teachingSummary.fixed_teacher?.rate ?? teachingSummary.fixed_teacher)}
+                        <div className={`text-2xl font-bold ${(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? 'text-gray-500' : 'text-gray-900'}`}>
+                          {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null)
+                            ? '未接入'
+                            : (teachingSummary.fixed_teacher.completed_classes === 0
+                              ? '—'
+                              : fmtPct(teachingSummary.fixed_teacher.rate))}
                         </div>
                       </div>
                       <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
                         <UserCheck className="w-6 h-6" />
                       </div>
                     </div>
-                    <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                      <span>固定教师率后端尚未统计</span>
-                      <span className="text-gray-500">暂不展示，不拿 0 冒充</span>
+                    <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-gray-500">
+                      {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? (
+                        <>
+                          <span>计数未接入</span>
+                          <span className="text-gray-500">—</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>主授 {teachingSummary.fixed_teacher.main_teacher_classes ?? 0} / 完课 {teachingSummary.fixed_teacher.completed_classes ?? 0} 节</span>
+                          <span className="text-gray-500">
+                            单教师学员 {teachingSummary.fixed_teacher.single_teacher_students ?? 0} 人
+                            {(teachingSummary.fixed_teacher.students ?? 0) > 0
+                              && teachingSummary.fixed_teacher.single_teacher_rate !== null
+                              && teachingSummary.fixed_teacher.single_teacher_rate !== undefined
+                              ? ` · ${fmtPct(teachingSummary.fixed_teacher.single_teacher_rate)}`
+                              : ''}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
               </div>
 
-              {/* 2. 试听转化：unimplemented 含 trial_cohort 时标未接入，不展示假空表 */}
+              {/* 2. 试听转化（真数据）：旧后端 unimplemented 含 trial_cohort 时标未接入，不展示假空表 */}
               <Card className="border-gray-200">
                 <CardHeader className="border-b border-gray-100 pb-3">
                   <div className="flex items-center justify-between gap-2">
@@ -1440,10 +1610,14 @@ export default function Reports() {
                     )}
                   </div>
                 </CardHeader>
-                <CardContent className="p-5 text-xs text-gray-500">
-                  {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null)
-                    ? `试听转化后端尚未真统计，未接入（不拿空表冒充「暂无试听」）。期间试听课 ${teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节为真实计数，见上方出勤卡。`
-                    : '试听转化数据已接入。'}
+                <CardContent className="p-5">
+                  {(isUnimplemented(teachingSummary.unimplemented, 'trial_cohort') || teachingSummary.trial_cohort == null) ? (
+                    <p className="text-xs text-gray-500">
+                      未接入。期间试听课 {teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节为真实计数，见上方出勤卡。
+                    </p>
+                  ) : (
+                    <TrialCohortStats cohort={teachingSummary.trial_cohort} />
+                  )}
                 </CardContent>
               </Card>
 
@@ -1595,7 +1769,7 @@ export default function Reports() {
                   2. <strong>反馈填报可靠标记</strong>：以课程记录中教师评语（<code className="bg-gray-200 px-1 rounded">fb_teacher_message</code>）或词汇记录（<code className="bg-gray-200 px-1 rounded">fb_vocab</code>）任一非空且去除空白后有效为准，完全兼容快捷完课打卡与教师端完整表单提交。
                 </p>
                 <p>
-                  3. <strong>未接入指标</strong>：录像覆盖率、固定教师率、试听转化后端尚未真统计，页面标「未接入」不展示假 0；接入后再按定版口径展示。
+                  3. <strong>录像 / 固定教师 / 试听转化</strong>：录像覆盖率为已录像节数占完课节数，录像待处理节数单独提示；固定教师率为正课完课中主授教师授课节数占比，并列单教师学员数；试听转化以期间试听学员为分母，试听后上正课算转化。
                 </p>
               </div>
             </>
@@ -1812,18 +1986,12 @@ export default function Reports() {
                           <div className="flex items-center justify-between">
                             <span>消课收入估算 − 教师成本</span>
                           </div>
-                          {(isUnimplemented(finSummary.unimplemented, 'gross_profit.direct_gross_profit_cny')
-                            || finSummary.gross_profit?.direct_gross_profit_cny === null) ? (
-                            <div className="flex justify-between text-[11px] text-gray-500">
-                              <span>直营毛利:</span>
-                              <span>未接入（教师成本未按轨道拆分）</span>
-                            </div>
-                          ) : finSummary.gross_profit?.direct_gross_profit_cny !== undefined && (
-                            <div className="flex justify-between text-[11px] text-gray-600">
-                              <span>直营毛利:</span>
-                              <span>{fmtMoney(finSummary.gross_profit.direct_gross_profit_cny, { digits: 0 })}</span>
-                            </div>
-                          )}
+                          <DirectGrossProfitLine
+                            grossProfit={finSummary.gross_profit}
+                            unimplemented={finSummary.unimplemented}
+                            fxMissing={finSummary.fx_missing || finSummary.gross_profit?.fx_missing || finSummary.teacher_cost?.fx_missing}
+                            digits={0}
+                          />
                           {allocationNote(finSummary.teacher_cost) && (
                             <div className="text-[11px] text-indigo-700">{allocationNote(finSummary.teacher_cost)}</div>
                           )}
@@ -3129,12 +3297,12 @@ export default function Reports() {
                       )}
                     </div>
 
-                    <div className="text-xs text-gray-500 py-6 text-center">
-                      {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
-                        || summary?.competency_scores?.monthly_trend == null)
-                        ? '月度评分趋势后端尚未真统计，未接入（不拿空表冒充「暂无记录」）'
-                        : '月度评分趋势数据已接入。'}
-                    </div>
+                    {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
+                      || summary?.competency_scores?.monthly_trend == null) ? (
+                      <div className="text-xs text-gray-500 py-6 text-center">未接入</div>
+                    ) : (
+                      <MonthlyTrendBars trend={summary.competency_scores.monthly_trend} />
+                    )}
                   </div>
                 </div>
               )}
@@ -3152,7 +3320,7 @@ export default function Reports() {
                     教材分布与在学进度
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    数据源：student_textbook_progress + textbooks
+                    数据源：textbook_progress + textbooks
                   </p>
                 </div>
               </CardHeader>
@@ -3177,7 +3345,7 @@ export default function Reports() {
                           || summary?.textbook_distribution == null) ? (
                           <tr>
                             <td colSpan={6} className="py-8 text-center text-gray-500">
-                              教材分布后端尚未真统计，未接入（不拿空表冒充「暂无记录」）
+                              未接入
                             </td>
                           </tr>
                         ) : summary.textbook_distribution.length === 0 ? (
@@ -3185,8 +3353,8 @@ export default function Reports() {
                             <td colSpan={6} className="py-8 text-center text-gray-500">暂无记录</td>
                           </tr>
                         ) : (
-                          summary.textbook_distribution.map(tb => (
-                            <tr key={tb.textbook_code} className="hover:bg-gray-50/60">
+                          summary.textbook_distribution.map((tb, tbIdx) => (
+                            <tr key={`${tb.textbook_code}-${tb.series || ''}-${tb.level || ''}-${tbIdx}`} className="hover:bg-gray-50/60">
                               <td className="py-3 px-4 font-medium text-gray-800">
                                 <div>{tb.textbook_name}</div>
                                 <div className="text-[11px] text-gray-500">{tb.textbook_code}</div>
@@ -3195,16 +3363,16 @@ export default function Reports() {
                                 {tb.series || '--'} ({tb.level || '--'})
                               </td>
                               <td className="py-3 px-3 text-center font-bold text-gray-800">
-                                {tb.student_count}
+                                {tb.student_count ?? 0}
                               </td>
                               <td className="py-3 px-3 text-center text-gray-700">
-                                Unit {tb.avg_current_unit}
+                                {tb.avg_current_unit === null || tb.avg_current_unit === undefined ? '—' : `Unit ${tb.avg_current_unit}`}
                               </td>
                               <td className="py-3 px-3 text-center text-gray-700">
-                                {tb.avg_classes_done} 节
+                                {tb.avg_classes_done === null || tb.avg_classes_done === undefined ? '—' : `${tb.avg_classes_done} 节`}
                               </td>
                               <td className="py-3 px-4 text-right space-x-1">
-                                <Badge variant="primary">在读 {tb.in_progress_count}</Badge>
+                                <Badge variant="primary">在读 {tb.in_progress_count ?? 0}</Badge>
                                 {tb.completed_count > 0 && (
                                   <Badge variant="success">已结 {tb.completed_count}</Badge>
                                 )}
@@ -3472,7 +3640,7 @@ export default function Reports() {
                   赠送课时：真统计
                 </h4>
                 <p className="text-xs text-gray-600">
-                  赠送课时当期真统计（赠送单 + 手工赠送两渠道分列、不双计），不计现金收入、课时计入分母摊薄学员级单价。录像覆盖率、固定教师率、试听转化、教材分布、月度评分趋势、直营毛利后端未实现，页面按 unimplemented 标「未接入」不展示假 0。
+                  赠送课时当期真统计（赠送单 + 手工赠送两渠道分列、不双计），不计现金收入、课时计入分母摊薄学员级单价。
                 </p>
               </div>
 
@@ -3505,13 +3673,29 @@ export default function Reports() {
               <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
                 <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                  试听转化（未接入）与出勤结构分母
+                  试听转化、录像与固定教师
                 </h4>
                 <p className="text-xs text-gray-600">
-                  <strong>试听转化</strong>：后端尚未真统计，页面标「未接入」，不展示假空表。
+                  <strong>试听转化</strong>：以期间试听学员为分母，试听后上正课算转化；转化率与平均转化天数（试听至首节正课）按真实计数展示，无试听学员时转化率显「—」。
                 </p>
                 <p className="text-xs text-gray-600">
-                  <strong>出勤结构分母</strong>：期间内排课日期落入区间的全部课程节数（含 completed、absent、cancelled、scheduled）；百分比后端统一 0–100，覆盖率 0–1，前端单一 fmtPct 格式化。
+                  <strong>录像覆盖率</strong>：已录像节数占完课节数，录像待处理节数单独提示。<strong>固定教师率</strong>：正课完课中主授教师授课节数占比，并列单教师学员数。
+                </p>
+                <p className="text-xs text-gray-600">
+                  <strong>出勤结构分母</strong>：期间内排课日期落入区间的全部课程节数（含 completed、absent、cancelled、scheduled）；百分比后端统一 0–100（五维评分 period 覆盖率为 0–1 例外），前端单一 fmtPct 格式化。
+                </p>
+              </div>
+
+              <div className="p-4 bg-gray-50 rounded-xl space-y-1.5 border border-gray-100">
+                <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+                  教材分布、月度趋势与直营毛利
+                </h4>
+                <p className="text-xs text-gray-600">
+                  <strong>教材分布</strong>：数据源 textbook_progress + textbooks，按教材汇总在学人数、平均单元与平均消课。<strong>月度评分趋势</strong>：按月聚合五维综合均分 overall 与已评分节数，无评分月份显「暂无评分」、不画 0。
+                </p>
+                <p className="text-xs text-gray-600">
+                  <strong>直营毛利</strong>：个人轨收入−教师成本按课时轨道分摊；未分摊教师成本与直营未定价课时单独披露，汇率未设置时显「汇率未设置」、不拿 0 顶替。
                 </p>
               </div>
             </div>
