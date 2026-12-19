@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   BarChart2, 
   Calendar, 
@@ -28,7 +28,9 @@ import {
   Plus,
   Receipt
 } from 'lucide-react';
-import { reportOps, organizationOps, getUserRole, isSalaryUnlocked } from '../store';
+// 包3：报表 GET 直调 request() 以透传 AbortController signal（reportOps 包装层不接 signal，
+// 且本单只改本文件）；request() 对 /reports/financial* 与 /reports/overview 自动带 X-Salary-Token。
+import { reportOps, organizationOps, getUserRole, isSalaryUnlocked, request } from '../store';
 import SalaryGate from '../components/SalaryGate';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { PageShell, PageHeader } from '../components/PageShell';
@@ -124,10 +126,101 @@ function fmtPct(value, { ratio = false, digits = 1 } = {}) {
   return `${n.toFixed(digits)}%`;
 }
 
+// 金额格式化（包3统一）：全页单一 fmtMoney，¥/₱、千分位、负数符号在币符前、null/NaN 显「—」不冒充 0。
+// digits 默认 2（概览口径）；原本整数展示的 KPI 传 { digits: 0 }，只换函数不改精度口径。
+function fmtMoney(value, { currency = '¥', digits = 2 } = {}) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
+  const n = Number(value);
+  const abs = Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${n < 0 ? '-' : ''}${currency}${abs}`;
+}
+
+// 时点值徽章（包3）：待收/课时负债/剩余课时/课时健康等存量指标统一标注，区别于期间发生额。
+function SnapshotBadge() {
+  return (
+    <span
+      className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium align-middle"
+      title="时点值：当前存量快照，不随所选期间增减，勿与期间发生额直接相加"
+    >
+      时点值
+    </span>
+  );
+}
+
+// 趋势断线补月（包3）：按月份连续补齐，缺月整行 null（__missing 标记），图表断线不补 0、
+// tooltip/月卡显「无数据」。已有行字段为 null（如 fx_missing 的成本/毛利）原样保留 null。
+function fillTrendMonths(trend) {
+  if (!Array.isArray(trend) || trend.length === 0) return [];
+  const byMonth = new Map();
+  for (const t of trend) {
+    if (t && typeof t.month === 'string' && /^\d{4}-\d{2}$/.test(t.month)) byMonth.set(t.month, t);
+  }
+  if (byMonth.size === 0) return trend;
+  const months = [...byMonth.keys()].sort();
+  const [sy, sm] = months[0].split('-').map(Number);
+  const [ey, em] = months[months.length - 1].split('-').map(Number);
+  const total = (ey - sy) * 12 + (em - sm) + 1;
+  if (total <= 0 || total > 60) return months.map((m) => byMonth.get(m)); // 异常跨度不硬补
+  const out = [];
+  for (let i = 0; i < total; i++) {
+    const d = new Date(sy, sm - 1 + i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    out.push(byMonth.get(key) || {
+      month: key, __missing: true,
+      recharge_cny: null, consumption_revenue_cny: null,
+      teacher_cost_cny: null, gross_profit_cny: null, rate: null,
+    });
+  }
+  return out;
+}
+
+// 包2披露字段容错读取：后端并行施工中，字段名以候选清单兜底，缺失返回 undefined（不渲染）。
+function pickField(obj, keys) {
+  if (!obj) return undefined;
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null) return obj[k];
+  }
+  return undefined;
+}
+
+// 教师成本分摊标注（包2）：allocation_basis 存在才注；share 可能是 0–1 或 0–100，容错换算。
+function allocationNote(tc) {
+  if (!tc || !tc.allocation_basis) return null;
+  const share = tc.share;
+  const shareText = (share === null || share === undefined || Number.isNaN(Number(share)))
+    ? ''
+    : `（机构课时占比 ${fmtPct(Number(share) <= 1 ? share : Number(share) / 100, { ratio: true })}）`;
+  return `教师成本按机构课时占比分摊估算${shareText}`;
+}
+
+// 退款单列（包2）：recharge.refund / cash_flow.refund = {amount,count,hours}，存在才显；现金为净额。
+function RefundLine({ refund }) {
+  if (!refund) return null;
+  return (
+    <div className="flex justify-between text-[11px] text-red-700">
+      <span>退款单列: {fmtMoney(refund.amount, { digits: 0 })}</span>
+      <span>{refund.count ?? 0} 笔{refund.hours !== undefined && refund.hours !== null ? ` · ${refund.hours} 课时` : ''}，现金为净额（已扣除退款）</span>
+    </div>
+  );
+}
+
 // 报表财务区与薪资页同门（Roger 定）：管理员未解锁薪资门时财务区只显示锁定提示、不露数；
 // 机构账号看本机构结算、无教师成本/毛利，不经薪资门。
-function ReportFinancialGate({ enabled, children }) {
+function ReportFinancialGate({ enabled, locked = false, children }) {
   if (!enabled) return <>{children}</>;
+  // 包3无障碍：锁定区 aria-live，解锁/回锁状态变化可被读屏感知
+  if (locked) {
+    return (
+      <div aria-live="polite" role="status" aria-label="报表财务区锁定状态">
+        <SalaryGate
+          title="报表财务区已锁定"
+          description="现金流、消课收入、教师成本与毛利属于敏感财务信息，与薪资结算共用同一道门，验证授权密码后才能查看。"
+        >
+          {children}
+        </SalaryGate>
+      </div>
+    );
+  }
   return (
     <SalaryGate
       title="报表财务区已锁定"
@@ -187,7 +280,7 @@ function ReceivablesThreeColumns({ receivables }) {
     ? receivables.unbilled_estimate
     : (receivables.unbilled_amount_cny ?? (typeof receivables.unbilled === 'number' ? receivables.unbilled : unbilledDetail?.amount_cny));
   const historical = receivables.historical_packages ?? receivables.historical_packages_unpaid ?? receivables.org_packages;
-  const money = (v) => (v === null || v === undefined ? '未接入' : `¥${Number(v).toLocaleString()}`);
+  const money = (v) => (v === null || v === undefined ? '未接入' : fmtMoney(v, { digits: 0 }));
   const unbilledText = unbilled !== null && unbilled !== undefined
     ? money(unbilled)
     : (unbilledDetail ? '含未定价课时' : '未接入');
@@ -202,7 +295,7 @@ function ReceivablesThreeColumns({ receivables }) {
           <div className="text-[11px] text-amber-700">未出单应收估算</div>
           <div className="text-sm font-bold text-gray-900">{unbilledText}</div>
           {unbilledDetail && (
-            <div className="text-[10px] text-amber-700/80">
+            <div className="text-[10px] text-amber-800">
               {unbilledDetail.classes ?? 0} 节 · {unbilledDetail.hours ?? 0}h
               {unbilledDetail.unpriced_hours > 0 ? ` · 未定价 ${unbilledDetail.unpriced_hours}h` : ''}
             </div>
@@ -215,14 +308,39 @@ function ReceivablesThreeColumns({ receivables }) {
       </div>
       {receivables.total === null && (
         <div className="text-[11px] text-amber-700">
-          待收合计暂不可信（未出单含未定价课时）；已出单+历史包小计 ¥{Number(receivables.subtotal_billed_historical ?? 0).toLocaleString()}
+          待收合计暂不可信（未出单含未定价课时）；已出单+历史包小计 {fmtMoney(receivables.subtotal_billed_historical ?? 0, { digits: 0 })}
         </div>
       )}
       {receivables.total_excludes_unbilled && receivables.total !== null && receivables.total !== undefined && (
-        <div className="text-[11px] text-amber-700">合计 ¥{Number(receivables.total).toLocaleString()} 不含未出单估算</div>
+        <div className="text-[11px] text-amber-800">合计 {fmtMoney(receivables.total, { digits: 0 })} 不含未出单估算</div>
       )}
     </div>
   );
+}
+
+// 报表 GET 统一入口（包3）：直调 request() 透传 AbortSignal，解包 result.data 与旧 reportOps 一致。
+async function reportGet(path, params = {}, signal) {
+  const query = new URLSearchParams(params).toString();
+  const result = await request(query ? `${path}?${query}` : path, { signal });
+  return result?.data;
+}
+
+function isAbortError(err) {
+  return err?.name === 'AbortError';
+}
+
+// 趋势期间（包3）：6m/12m 按自然月往前推，sync 跟随 KPI 时间筛选。
+function trendRange(scope, fromDate, toDate) {
+  if (scope !== '6m' && scope !== '12m') return { from_date: fromDate, to_date: toDate };
+  const now = new Date();
+  const monthsBack = scope === '6m' ? 5 : 11;
+  const startD = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+  const endD = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    from_date: `${startD.getFullYear()}-${pad(startD.getMonth() + 1)}-01`,
+    to_date: `${endD.getFullYear()}-${pad(endD.getMonth() + 1)}-${pad(endD.getDate())}`,
+  };
 }
 
 export default function Reports() {
@@ -265,7 +383,7 @@ export default function Reports() {
   const [riskData, setRiskData] = useState({ students: [], pagination: {}, summary: {} });
   const [riskLoading, setRiskLoading] = useState(true);
   const [riskError, setRiskError] = useState(null);
-  const [riskPage, setRiskPage] = useState(1);
+  const [riskPageState, setRiskPageState] = useState({ filterKey: '', page: 1 });
 
   // ─── 阶段 B：财务经营数据状态 ───
   const [finSummary, setFinSummary] = useState(null);
@@ -287,38 +405,57 @@ export default function Reports() {
   const [teachingSummary, setTeachingSummary] = useState(null);
   const [teachingLoading, setTeachingLoading] = useState(false);
   const [teachingError, setTeachingError] = useState(null);
+  // ─── 请求守卫（包3）：每类请求序号递增 + AbortController 取消上一发，
+  // 旧响应不覆盖新（isCurrent 校验），被取消的请求不报错、不关新请求的 loading。
+  const reqSeqRef = useRef({});
+  const reqAbortRef = useRef({});
+  const beginReq = useCallback((key) => {
+    const seq = (reqSeqRef.current[key] || 0) + 1;
+    reqSeqRef.current[key] = seq;
+    reqAbortRef.current[key]?.abort();
+    const controller = new AbortController();
+    reqAbortRef.current[key] = controller;
+    return { signal: controller.signal, isCurrent: () => reqSeqRef.current[key] === seq };
+  }, []);
+
+  const orgParams = useCallback((params) => {
+    if (isAdmin && selectedOrgId !== 'all') params.org_id = selectedOrgId;
+    return params;
+  }, [isAdmin, selectedOrgId]);
+
   // ─── 阶段 D：概览大盘数据拉取 ───
   const fetchOverview = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('overview');
     try {
       setOverviewLoading(true);
       setOverviewError(null);
-      const params = {
-        from_date: fromDate,
-        to_date: toDate
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const data = await reportOps.getOverview(params);
+      const data = await reportGet('/reports/overview', orgParams({ from_date: fromDate, to_date: toDate }), signal);
+      if (!isCurrent()) return;
       setOverviewData(data);
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('获取报表概览失败:', err);
       setOverviewError(err.message || '获取报表概览失败');
     } finally {
-      setOverviewLoading(false);
+      if (isCurrent()) setOverviewLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isAdmin]);
+  }, [fromDate, toDate, orgParams, beginReq]);
 
   useEffect(() => {
-    if (activeTab === 'overview') {
-      fetchOverview();
-    }
+    if (activeTab === 'overview') fetchOverview();
   }, [fetchOverview, activeTab]);
 
   const [workloadData, setWorkloadData] = useState({ list: [], pagination: {} });
   const [workloadLoading, setWorkloadLoading] = useState(false);
   const [workloadError, setWorkloadError] = useState(null);
-  const [workloadPage, setWorkloadPage] = useState(1);
+  // 分页派生（包3去双发）：筛选变化时页码自动回 1，不再靠 effect 里 setPage(1) 触发第二发
+  const [workloadPageState, setWorkloadPageState] = useState({ filterKey: '', page: 1 });
+  const workloadFilterKey = `${fromDate}|${toDate}|${selectedOrgId}`;
+  const workloadPage = workloadPageState.filterKey === workloadFilterKey ? workloadPageState.page : 1;
+  const setWorkloadPage = (updater) => setWorkloadPageState((prev) => {
+    const cur = prev.filterKey === workloadFilterKey ? prev.page : 1;
+    return { filterKey: workloadFilterKey, page: typeof updater === 'function' ? updater(cur) : updater };
+  });
 
   // 加载机构列表 (仅超管可见)
   useEffect(() => {
@@ -340,126 +477,153 @@ export default function Reports() {
 
   // 加载学习分析总览
   const fetchSummary = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('summary');
     try {
       setSummaryLoading(true);
       setSummaryError(null);
-      const params = {
-        from_date: fromDate,
-        to_date: toDate
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const data = await reportOps.getLearningSummary(params);
+      const data = await reportGet('/reports/learning/summary', orgParams({ from_date: fromDate, to_date: toDate }), signal);
+      if (!isCurrent()) return;
       setSummary(data);
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('加载学习总览失败:', err);
       setSummaryError(err.message || '加载学习报表失败');
     } finally {
-      setSummaryLoading(false);
+      if (isCurrent()) setSummaryLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isAdmin]);
+  }, [fromDate, toDate, orgParams, beginReq]);
+
+  // 流失预警分页同派生口径：机构筛选变化自动回第 1 页
+  const riskFilterKey = selectedOrgId;
+  const riskPage = riskPageState.filterKey === riskFilterKey ? riskPageState.page : 1;
+  const setRiskPage = (updater) => setRiskPageState((prev) => {
+    const cur = prev.filterKey === riskFilterKey ? prev.page : 1;
+    return { filterKey: riskFilterKey, page: typeof updater === 'function' ? updater(cur) : updater };
+  });
 
   // 加载流失预警名单
   const fetchRiskStudents = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('risk');
     try {
       setRiskLoading(true);
       setRiskError(null);
-      const params = {
-        page: riskPage,
-        page_size: 10
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const data = await reportOps.getRiskStudents(params);
+      const data = await reportGet('/reports/learning/risk-students', orgParams({ page: riskPage, page_size: 10 }), signal);
+      if (!isCurrent()) return;
       setRiskData(data || { students: [], pagination: {}, summary: {} });
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('加载预警名单失败:', err);
       setRiskError(err.message || '加载预警名单失败');
     } finally {
-      setRiskLoading(false);
+      if (isCurrent()) setRiskLoading(false);
     }
-  }, [riskPage, selectedOrgId, isAdmin]);
+  }, [riskPage, orgParams, beginReq]);
 
-  // 财务经营数据加载
-  const fetchFinSummary = useCallback(async () => {
+  // ─── 财务经营加载（包3合端点）：优先单请求 GET /reports/financial 拿 {period,summary,trend}
+  // （request() 自动带 X-Salary-Token；KPI 期间 from/to + 趋势期间 trend_from/trend_to + trend_scope），
+  // 404（旧后端无合端点）回退旧双端点 summary+trend；org 原本不拉趋势，回退时保持只拉 summary，
+  // 合端点若给 org 返回 trend 则存入展示（只渲染充值/消课，成本毛利不渲染）。
+  const finSummaryKeyRef = useRef(null);
+  const fetchFinancial = useCallback(async (scope = trendScope) => {
+    if (isAdmin && !isSalaryUnlocked()) return;
+    const { signal, isCurrent } = beginReq('financial');
+    const summaryParams = orgParams({ from_date: fromDate, to_date: toDate });
+    const tRange = trendRange(scope, fromDate, toDate);
+    const trendParams = { ...tRange };
+    if (isAdmin && selectedOrgId !== 'all') trendParams.org_id = selectedOrgId;
+    const summaryKey = JSON.stringify(summaryParams);
+    // 仅切趋势 scope 时 KPI 参数未变：不整页 loading 闪烁，只转趋势区
+    const silentSummary = finSummaryKeyRef.current === summaryKey;
     try {
-      setFinLoading(true);
+      if (!silentSummary) setFinLoading(true);
+      setFinTrendLoading(true);
       setFinError(null);
-      const params = {
-        from_date: fromDate,
-        to_date: toDate
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
+      let summary = null;
+      let trend = null;
+      let combinedOk = false;
+      try {
+        const data = await reportGet('/reports/financial', {
+          ...summaryParams,
+          trend_from_date: tRange.from_date,
+          trend_to_date: tRange.to_date,
+          trend_scope: scope,
+        }, signal);
+        summary = data?.summary
+          ?? (data && (data.recharge || data.org_settlements || data.receivables) ? data : null);
+        const rawTrend = data?.trend;
+        trend = Array.isArray(rawTrend) ? rawTrend : (Array.isArray(rawTrend?.trend) ? rawTrend.trend : null);
+        combinedOk = !!summary;
+        if (!combinedOk) {
+          // 响应形状不对按无合端点处理，走旧双端点兜底
+          const shapeErr = new Error('合端点响应无 summary');
+          shapeErr.status = 404;
+          throw shapeErr;
+        }
+      } catch (err) {
+        if (!isCurrent() || isAbortError(err)) return;
+        if (err.status !== 404) throw err;
+        summary = await reportGet('/reports/financial/summary', summaryParams, signal);
+        if (isAdmin) {
+          try {
+            const res = await reportGet('/reports/financial/trend', trendParams, signal);
+            trend = res?.trend || [];
+          } catch (trendErr) {
+            if (!isCurrent() || isAbortError(trendErr)) return;
+            console.warn('加载财务趋势失败:', trendErr);
+            trend = [];
+          }
+        }
       }
-      const data = await reportOps.getFinancialSummary(params);
-      setFinSummary(data);
+      if (!isCurrent()) return;
+      if (summary) {
+        setFinSummary(summary);
+        finSummaryKeyRef.current = summaryKey;
+      }
+      if (trend) {
+        setFinTrend(trend);
+      } else if (isAdmin && combinedOk) {
+        // 合端点没带 trend：只补拉旧趋势端点
+        try {
+          const res = await reportGet('/reports/financial/trend', trendParams, signal);
+          if (!isCurrent()) return;
+          setFinTrend(res?.trend || []);
+        } catch (trendErr) {
+          if (!isCurrent() || isAbortError(trendErr)) return;
+          console.warn('加载财务趋势失败:', trendErr);
+          setFinTrend([]);
+        }
+      }
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('加载财务总览失败:', err);
       setFinError(err.message || '加载财务报表失败');
     } finally {
-      setFinLoading(false);
-    }
-  }, [fromDate, toDate, selectedOrgId, isAdmin]);
-
-  const fetchFinTrend = useCallback(async (scope = trendScope) => {
-    if (!isAdmin || !isSalaryUnlocked()) return;
-    try {
-      setFinTrendLoading(true);
-      let pFrom = fromDate;
-      let pTo = toDate;
-
-      if (scope === '6m') {
-        const now = new Date();
-        const y = now.getFullYear();
-        const m = now.getMonth();
-        const startD = new Date(y, m - 5, 1);
-        const endD = new Date(y, m + 1, 0);
-        const pad = n => String(n).padStart(2, '0');
-        pFrom = `${startD.getFullYear()}-${pad(startD.getMonth() + 1)}-01`;
-        pTo = `${endD.getFullYear()}-${pad(endD.getMonth() + 1)}-${pad(endD.getDate())}`;
-      } else if (scope === '12m') {
-        const now = new Date();
-        const y = now.getFullYear();
-        const m = now.getMonth();
-        const startD = new Date(y, m - 11, 1);
-        const endD = new Date(y, m + 1, 0);
-        const pad = n => String(n).padStart(2, '0');
-        pFrom = `${startD.getFullYear()}-${pad(startD.getMonth() + 1)}-01`;
-        pTo = `${endD.getFullYear()}-${pad(endD.getMonth() + 1)}-${pad(endD.getDate())}`;
+      if (isCurrent()) {
+        setFinLoading(false);
+        setFinTrendLoading(false);
       }
-
-      const params = {
-        from_date: pFrom,
-        to_date: pTo
-      };
-      if (selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const res = await reportOps.getFinancialTrend(params);
-      setFinTrend(res?.trend || []);
-    } catch (err) {
-      console.warn('加载财务趋势失败:', err);
-    } finally {
-      setFinTrendLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isAdmin, trendScope]);
+  }, [fromDate, toDate, selectedOrgId, isAdmin, trendScope, orgParams, beginReq]);
 
+  // 趋势切换只改 state，由下方 effect 单发（旧版 onClick 直调 + effect 依赖双发，已去重）
   const handleTrendScopeChange = (newScope) => {
     setTrendScope(newScope);
-    fetchFinTrend(newScope);
   };
 
+  // fx-rates 只在财务 Tab 首次进入（管理员）或手动刷新/保存汇率后拉，不随趋势 scope/期间重拉
+  const fxLoadedRef = useRef(false);
   const fetchFxRates = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('fxRates');
     try {
-      const res = await reportOps.getFxRates();
+      const res = await reportGet('/reports/fx-rates', {}, signal);
+      if (!isCurrent()) return;
       setFxRates(res?.rates || []);
+      fxLoadedRef.current = true;
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.warn('加载汇率列表失败:', err);
     }
-  }, []);
+  }, [beginReq]);
 
   const handleOpenFxModal = (item = null) => {
     if (item) {
@@ -481,8 +645,7 @@ export default function Reports() {
       });
       setFxModalOpen(false);
       fetchFxRates();
-      fetchFinSummary();
-      if (isAdmin) fetchFinTrend(trendScope);
+      fetchFinancial(trendScope);
     } catch (err) {
       showToast('保存汇率失败: ' + err.message, 'error');
     } finally {
@@ -492,86 +655,71 @@ export default function Reports() {
 
   useEffect(() => {
     // 财务区与薪资门同门：管理员未解锁时不发财务请求（机构账号看本机构结算，不经门）
-    if (activeTab === 'financial' && (!isAdmin || salaryUnlocked)) {
-      fetchFinSummary();
-      if (isAdmin) {
-        fetchFinTrend(trendScope);
-      }
-      fetchFxRates();
-    }
-  }, [fetchFinSummary, fetchFinTrend, fetchFxRates, activeTab, isAdmin, trendScope, salaryUnlocked]);
+    if (activeTab !== 'financial') return;
+    if (isAdmin && !salaryUnlocked) return;
+    fetchFinancial(trendScope);
+    if (isAdmin && !fxLoadedRef.current) fetchFxRates();
+  }, [fetchFinancial, fetchFxRates, activeTab, isAdmin, trendScope, salaryUnlocked]);
 
   // 教学交付数据加载 (阶段 C)
   const fetchTeachingSummary = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('teaching');
     try {
       setTeachingLoading(true);
       setTeachingError(null);
-      const params = {
-        from_date: fromDate,
-        to_date: toDate
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const data = await reportOps.getTeachingSummary(params);
+      const data = await reportGet('/reports/teaching/summary', orgParams({ from_date: fromDate, to_date: toDate }), signal);
+      if (!isCurrent()) return;
       setTeachingSummary(data);
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('加载教学总览失败:', err);
       setTeachingError(err.message || '加载教学交付报表失败');
     } finally {
-      setTeachingLoading(false);
+      if (isCurrent()) setTeachingLoading(false);
     }
-  }, [fromDate, toDate, selectedOrgId, isAdmin]);
+  }, [fromDate, toDate, orgParams, beginReq]);
 
   const fetchTeachingWorkload = useCallback(async () => {
+    const { signal, isCurrent } = beginReq('workload');
     try {
       setWorkloadLoading(true);
       setWorkloadError(null);
-      const params = {
-        from_date: fromDate,
-        to_date: toDate,
-        page: workloadPage,
-        page_size: 10
-      };
-      if (isAdmin && selectedOrgId !== 'all') {
-        params.org_id = selectedOrgId;
-      }
-      const data = await reportOps.getTeachingWorkload(params);
+      const data = await reportGet('/reports/teaching/workload',
+        orgParams({ from_date: fromDate, to_date: toDate, page: workloadPage, page_size: 10 }), signal);
+      if (!isCurrent()) return;
       setWorkloadData(data || { list: [], pagination: {} });
     } catch (err) {
+      if (!isCurrent() || isAbortError(err)) return;
       console.error('加载教师负荷失败:', err);
       setWorkloadError(err.message || '加载教师负荷报表失败');
     } finally {
-      setWorkloadLoading(false);
+      if (isCurrent()) setWorkloadLoading(false);
     }
-  }, [fromDate, toDate, workloadPage, selectedOrgId, isAdmin]);
+  }, [fromDate, toDate, workloadPage, orgParams, beginReq]);
 
   useEffect(() => {
-    if (activeTab === 'teaching') {
-      fetchTeachingSummary();
-      setWorkloadPage(1);
-    }
+    if (activeTab === 'teaching') fetchTeachingSummary();
   }, [fetchTeachingSummary, activeTab]);
 
   useEffect(() => {
-    if (activeTab === 'teaching') {
-      fetchTeachingWorkload();
-    }
+    if (activeTab === 'teaching') fetchTeachingWorkload();
   }, [fetchTeachingWorkload, activeTab]);
 
-  // 当时间或机构切换时重新请求
   useEffect(() => {
-    if (activeTab === 'learning') {
-      fetchSummary();
-      setRiskPage(1);
-    }
+    if (activeTab === 'learning') fetchSummary();
   }, [fetchSummary, activeTab]);
 
   useEffect(() => {
-    if (activeTab === 'learning') {
-      fetchRiskStudents();
-    }
+    if (activeTab === 'learning') fetchRiskStudents();
   }, [fetchRiskStudents, activeTab]);
+
+  // 趋势补月派生（包3）：缺月 null 断线；趋势期间与 KPI 期间不一致时明示
+  const filledTrend = useMemo(() => fillTrendMonths(finTrend), [finTrend]);
+  const trendMissingCount = filledTrend.filter((t) => t.__missing).length;
+  const trendPeriodLabel = filledTrend.length > 0
+    ? `${filledTrend[0].month} 至 ${filledTrend[filledTrend.length - 1].month}` : '';
+  const trendKpiMismatch = filledTrend.length > 0
+    && (filledTrend[0].month !== fromDate.slice(0, 7) || filledTrend[filledTrend.length - 1].month !== toDate.slice(0, 7));
 
   return (
     <PageShell>
@@ -581,7 +729,7 @@ export default function Reports() {
         icon={BarChart2}
         actions={(
           <>
-            <span className="text-xs text-gray-400">当前身份:</span>
+            <span className="text-xs text-gray-500">当前身份:</span>
             <Badge variant={isAdmin ? 'primary' : 'warning'}>
               {isAdmin ? '总部管理员' : isOrg ? '合作机构管理员' : userRole || '未知角色'}
             </Badge>
@@ -594,9 +742,9 @@ export default function Reports() {
         <CardContent className="p-4 md:p-5 space-y-4">
           {/* Tab 导航 */}
           <div className="flex items-center justify-between border-b border-gray-100 pb-3 overflow-x-auto gap-4">
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0" role="tablist" aria-label="报表分类">
               <button
-                onClick={() => setActiveTab('overview')}
+                type="button" role="tab" aria-selected={activeTab === 'overview'} onClick={() => setActiveTab('overview')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeTab === 'overview'
                     ? 'bg-primary-600 text-white shadow-sm'
@@ -609,7 +757,7 @@ export default function Reports() {
               </button>
 
               <button
-                onClick={() => setActiveTab('learning')}
+                type="button" role="tab" aria-selected={activeTab === 'learning'} onClick={() => setActiveTab('learning')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeTab === 'learning'
                     ? 'bg-primary-600 text-white shadow-sm'
@@ -622,7 +770,7 @@ export default function Reports() {
               </button>
 
               <button
-                onClick={() => setActiveTab('financial')}
+                type="button" role="tab" aria-selected={activeTab === 'financial'} onClick={() => setActiveTab('financial')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeTab === 'financial'
                     ? 'bg-primary-600 text-white shadow-sm'
@@ -635,7 +783,7 @@ export default function Reports() {
               </button>
 
               <button
-                onClick={() => setActiveTab('teaching')}
+                type="button" role="tab" aria-selected={activeTab === 'teaching'} onClick={() => setActiveTab('teaching')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeTab === 'teaching'
                     ? 'bg-primary-600 text-white shadow-sm'
@@ -676,7 +824,7 @@ export default function Reports() {
                   <button
                     key={key}
                     type="button"
-                    onClick={() => handlePresetChange(key)}
+                    onClick={() => handlePresetChange(key)} aria-pressed={isSelected}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       isSelected
                         ? 'bg-primary-50 text-primary-700 border border-primary-200'
@@ -730,7 +878,7 @@ export default function Reports() {
                     </option>
                   ))}
                 </select>
-                <span className="text-xs text-gray-400">
+                <span className="text-xs text-gray-500">
                   当前口径：{selectedOrgId === 'all' ? '全部机构' : (organizations.find((o) => String(o.id) === String(selectedOrgId))?.name || selectedOrgId)}
                 </span>
               </div>
@@ -741,10 +889,10 @@ export default function Reports() {
 
       {/* ─── 阶段 D：概览大盘核心内容 ─── */}
       {activeTab === 'overview' && (
-        <div className="space-y-6">
+        <div className="space-y-6" role="tabpanel" aria-label="概览大盘">
           {/* 加载中与错误提示 */}
           {overviewLoading && (
-            <div className="py-16 text-center text-gray-500 space-y-2">
+            <div className="py-16 text-center text-gray-500 space-y-2" role="status" aria-live="polite">
               <RefreshCw className="w-8 h-8 animate-spin mx-auto text-primary-500" />
               <p className="text-sm">正在加载全站运营与经营概览数据...</p>
             </div>
@@ -757,7 +905,7 @@ export default function Reports() {
                   <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
                   <span className="text-sm">{overviewError}</span>
                 </div>
-                <Button variant="outline" size="sm" onClick={fetchOverview}>重试</Button>
+                <Button variant="outline" size="sm" onClick={fetchOverview} aria-label="重试加载报表概览">重试</Button>
               </CardContent>
             </Card>
           )}
@@ -765,7 +913,13 @@ export default function Reports() {
           {!overviewLoading && !overviewError && overviewData && (
             <div className="space-y-6">
               {/* 1-2. 财务区（现金流+损益）：管理员与薪资门同门 */}
-              <ReportFinancialGate enabled={isAdmin}>
+              <ReportFinancialGate enabled={isAdmin} locked={!salaryUnlocked}>
+              {(overviewData.profit_and_loss?.fx_stale || overviewData.cash_flow?.teacher_payments?.fx_stale) && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2.5 text-amber-800 text-xs sm:text-sm" role="alert">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span><strong>汇率已过期（fx_stale）：</strong>当前折算汇率非最新月份，人民币成本与毛利为参考值，请维护最新汇率后复核。</span>
+                </div>
+              )}
               {/* 1. 现金流看板 */}
               <Card className="border-gray-200 bg-white shadow-sm overflow-hidden">
                 <CardHeader className="bg-gradient-to-r from-emerald-50/60 to-white border-b border-gray-100 py-4 px-5">
@@ -795,11 +949,12 @@ export default function Reports() {
                         <Badge variant="success" className="text-[10px] px-1.5 py-0">实收非gift</Badge>
                       </div>
                       <div className="text-2xl font-black text-gray-900">
-                        ¥{Number(overviewData.cash_flow?.cash_income || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {fmtMoney(overviewData.cash_flow?.cash_income)}
                       </div>
                       <p className="text-xs text-gray-500">
                         共 {overviewData.cash_flow?.cash_count || 0} 笔有效现金收款
                       </p>
+                      <RefundLine refund={overviewData.cash_flow?.refund} />
                     </div>
 
                     {/* 赠送课时 */}
@@ -813,7 +968,7 @@ export default function Reports() {
                           {overviewData.cash_flow.gift.hours ?? 0} <span className="text-sm font-normal text-gray-500">课时 · {overviewData.cash_flow.gift.count ?? 0} 笔</span>
                         </div>
                       ) : (
-                        <div className="text-2xl font-black text-gray-400">未接入</div>
+                        <div className="text-2xl font-black text-gray-500">未接入</div>
                       )}
                       <p className="text-xs text-gray-500">
                         {giftChannelText(overviewData.cash_flow?.gift)}
@@ -828,11 +983,11 @@ export default function Reports() {
                       </div>
                       <div className="flex items-baseline gap-2">
                         <span className="text-sm font-bold text-emerald-600">+{overviewData.cash_flow?.hour_adjustments?.positive_hours || 0}h</span>
-                        <span className="text-xs text-gray-400">/</span>
+                        <span className="text-xs text-gray-500">/</span>
                         <span className="text-sm font-bold text-red-600">-{overviewData.cash_flow?.hour_adjustments?.negative_hours || 0}h</span>
                       </div>
                       <div className="text-xs text-gray-600">
-                        退款估算: <span className="font-semibold text-gray-900">¥{Number(overviewData.cash_flow?.hour_adjustments?.negative_estimated_amount || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</span>
+                        退款估算: <span className="font-semibold text-gray-900">{fmtMoney(overviewData.cash_flow?.hour_adjustments?.negative_estimated_amount)}</span>
                       </div>
                     </div>
 
@@ -854,32 +1009,32 @@ export default function Reports() {
                         ) : (
                           <div>
                             <div className="text-lg font-black text-gray-900">
-                              ₱{Number(overviewData.cash_flow.teacher_payments.total_php || 0).toLocaleString()}
+                              {fmtMoney(overviewData.cash_flow.teacher_payments.total_php, { currency: '₱', digits: 0 })}
                               <span className="text-xs font-normal text-gray-500 ml-1">
-                                ≈ ¥{Number(overviewData.cash_flow.teacher_payments.total_cny || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}
+                                ≈ {fmtMoney(overviewData.cash_flow.teacher_payments.total_cny)}
                               </span>
                             </div>
                             <div className="text-[11px] text-gray-500 flex items-center justify-between mt-1">
-                              <span>已付: ₱{overviewData.cash_flow.teacher_payments.paid_php}</span>
-                              <span>待付: ₱{overviewData.cash_flow.teacher_payments.pending_php}</span>
+                              <span>已付: {fmtMoney(overviewData.cash_flow.teacher_payments.paid_php, { currency: '₱', digits: 0 })}</span>
+                              <span>待付: {fmtMoney(overviewData.cash_flow.teacher_payments.pending_php, { currency: '₱', digits: 0 })}</span>
                             </div>
                           </div>
                         )}
-                        <p className="text-[11px] text-gray-400">
+                        <p className="text-[11px] text-gray-500">
                           {fmtFxRate(overviewData.cash_flow.teacher_payments)}
                         </p>
                       </div>
                     ) : (
                       <div className="p-4 rounded-xl bg-gray-50 border border-gray-100 space-y-2 flex flex-col justify-center">
-                        <span className="text-xs font-medium text-gray-400">教师结算与成本</span>
-                        <p className="text-xs text-gray-400">仅总部超管可见（机构端已隔离）</p>
+                        <span className="text-xs font-medium text-gray-500">教师结算与成本</span>
+                        <p className="text-xs text-gray-500">仅总部超管可见（机构端已隔离）</p>
                       </div>
                     )}
                   </div>
 
                   {/* 现金流注脚 */}
                   {overviewData.cash_flow?.hour_adjustments?.note && (
-                    <div className="mt-4 pt-3 border-t border-gray-100 text-xs text-gray-400 flex items-center gap-1.5">
+                    <div className="mt-4 pt-3 border-t border-gray-100 text-xs text-gray-500 flex items-center gap-1.5">
                       <Info className="w-3.5 h-3.5 shrink-0" />
                       <span>{overviewData.cash_flow.hour_adjustments.note}</span>
                     </div>
@@ -917,7 +1072,7 @@ export default function Reports() {
                           <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded font-medium">估算</span>
                         </div>
                         <div className="text-2xl font-black text-gray-900">
-                          ¥{Number(overviewData.profit_and_loss.consumption_revenue || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {fmtMoney(overviewData.profit_and_loss.consumption_revenue)}
                         </div>
                         <p className="text-xs text-gray-500">
                           按学员级单价现算（该学员累计实付÷累计课时，机构轨按机构结算单价；课时含0.66系数）
@@ -952,7 +1107,7 @@ export default function Reports() {
                           <div className="text-lg font-bold text-amber-600 py-1">汇率未设置</div>
                         ) : (
                           <div className="text-2xl font-black text-red-600">
-                            ¥{Number(overviewData.profit_and_loss.teacher_cost_cny || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}
+                            {fmtMoney(overviewData.profit_and_loss.teacher_cost_cny)}
                           </div>
                         )}
                         <p className="text-xs text-gray-500">
@@ -960,6 +1115,9 @@ export default function Reports() {
                             ? '需维护汇率后方能计算成本'
                             : fmtFxRate(overviewData.profit_and_loss)}
                         </p>
+                        {allocationNote(overviewData.profit_and_loss) && (
+                          <p className="text-xs text-indigo-700">{allocationNote(overviewData.profit_and_loss)}</p>
+                        )}
                       </div>
 
                       {/* 全站毛利 */}
@@ -972,15 +1130,17 @@ export default function Reports() {
                           <div className="text-lg font-bold text-amber-600 py-1">汇率未设置</div>
                         ) : (
                           <div className={`text-2xl font-black ${overviewData.profit_and_loss.overall_gross_profit_cny >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                            ¥{Number(overviewData.profit_and_loss.overall_gross_profit_cny).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}
+                            {fmtMoney(overviewData.profit_and_loss.overall_gross_profit_cny)}
                           </div>
                         )}
                         <p className="text-xs text-gray-500">
                           消课收入估算 − 教师成本
                         </p>
                         {(isUnimplemented(overviewData.financial?.unimplemented, 'gross_profit.direct_gross_profit_cny')
-                          || overviewData.financial?.gross_profit?.direct_gross_profit_cny === null) && (
-                          <p className="text-xs text-gray-400">直营毛利：未接入（教师成本未按轨道拆分）</p>
+                          || overviewData.financial?.gross_profit?.direct_gross_profit_cny === null) ? (
+                          <p className="text-xs text-gray-500">直营毛利：未接入（教师成本未按轨道拆分）</p>
+                        ) : overviewData.financial?.gross_profit?.direct_gross_profit_cny !== undefined && (
+                          <p className="text-xs text-gray-600">直营毛利：{fmtMoney(overviewData.financial.gross_profit.direct_gross_profit_cny)}</p>
                         )}
                       </div>
                     </div>
@@ -1022,7 +1182,7 @@ export default function Reports() {
                         {overviewData.operations?.active_students_count || 0} <span className="text-sm font-normal text-gray-500">人</span>
                       </div>
                       <p className="text-xs text-gray-500">
-                        在读学员总剩余课时: <span className="font-semibold text-gray-800">{overviewData.operations?.total_remaining_hours || 0}h</span>
+                        在读学员总剩余课时: <span className="font-semibold text-gray-800">{overviewData.operations?.total_remaining_hours || 0}h</span> <SnapshotBadge />
                       </p>
                     </div>
 
@@ -1064,7 +1224,7 @@ export default function Reports() {
                       <div className="text-2xl font-black text-emerald-600">
                         {fmtPct(overviewData.operations?.completion_rate)}
                       </div>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-500">
                         分母含正课 completed、absent、cancelled、scheduled
                       </p>
                     </div>
@@ -1108,10 +1268,10 @@ export default function Reports() {
 
       {/* ─── 阶段 C：教学交付报表核心内容 ─── */}
       {activeTab === 'teaching' && (
-        <div className="space-y-6">
+        <div className="space-y-6" role="tabpanel" aria-label="教学交付">
           {/* 加载中与错误提示 */}
           {teachingLoading && (
-            <div className="py-12 text-center text-gray-500 space-y-2">
+            <div className="py-12 text-center text-gray-500 space-y-2" role="status" aria-live="polite">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary-500" />
               <p className="text-sm">正在核算教学交付数据...</p>
             </div>
@@ -1124,7 +1284,7 @@ export default function Reports() {
                   <AlertTriangle className="w-5 h-5 shrink-0" />
                   <span>{teachingError}</span>
                 </div>
-                <Button size="sm" variant="outline" onClick={fetchTeachingSummary}>重试</Button>
+                <Button size="sm" variant="outline" onClick={fetchTeachingSummary} aria-label="重试加载教学交付报表">重试</Button>
               </CardContent>
             </Card>
           )}
@@ -1149,7 +1309,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>已完 {teachingSummary.attendance?.completed_count || 0} / 总排 {teachingSummary.attendance?.total_classes || 0} 节</span>
-                      <span className="text-gray-400">待上 {teachingSummary.attendance?.scheduled_count || 0} 节</span>
+                      <span className="text-gray-500">待上 {teachingSummary.attendance?.scheduled_count || 0} 节</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1170,7 +1330,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>缺课 {teachingSummary.attendance?.absent_count || 0} / 总排 {teachingSummary.attendance?.total_classes || 0} 节</span>
-                      <span className="text-gray-400">期间试听 {teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节</span>
+                      <span className="text-gray-500">期间试听 {teachingSummary.attendance?.trial_summary?.trial_classes || 0} 节</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1191,7 +1351,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>取消 {teachingSummary.attendance?.cancelled_count || 0} / 总排 {teachingSummary.attendance?.total_classes || 0} 节</span>
-                      <span className="text-gray-400">试听不计入正课分母</span>
+                      <span className="text-gray-500">试听不计入正课分母</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1212,7 +1372,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>已填 {teachingSummary.feedback?.submitted_count || 0} / 完课 {teachingSummary.feedback?.total_completed || 0} 节</span>
-                      <span className="text-gray-400">含评语或生词</span>
+                      <span className="text-gray-500">含评语或生词</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1223,7 +1383,7 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">录像覆盖率</span>
-                        <div className="text-2xl font-bold text-gray-400">
+                        <div className="text-2xl font-bold text-gray-500">
                           {(isUnimplemented(teachingSummary.unimplemented, 'recording') || teachingSummary.recording == null) ? '未接入' : fmtPct(teachingSummary.recording?.coverage_rate ?? teachingSummary.recording)}
                         </div>
                       </div>
@@ -1233,7 +1393,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>录像覆盖后端尚未统计</span>
-                      <span className="text-gray-400">暂不展示，不拿 0 冒充</span>
+                      <span className="text-gray-500">暂不展示，不拿 0 冒充</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1244,7 +1404,7 @@ export default function Reports() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">固定教师率</span>
-                        <div className="text-2xl font-bold text-gray-400">
+                        <div className="text-2xl font-bold text-gray-500">
                           {(isUnimplemented(teachingSummary.unimplemented, 'fixed_teacher') || teachingSummary.fixed_teacher == null) ? '未接入' : fmtPct(teachingSummary.fixed_teacher?.rate ?? teachingSummary.fixed_teacher)}
                         </div>
                       </div>
@@ -1254,7 +1414,7 @@ export default function Reports() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                       <span>固定教师率后端尚未统计</span>
-                      <span className="text-gray-400">暂不展示，不拿 0 冒充</span>
+                      <span className="text-gray-500">暂不展示，不拿 0 冒充</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -1299,7 +1459,7 @@ export default function Reports() {
                       variant="outline"
                       onClick={fetchTeachingWorkload}
                       className="p-1.5 text-gray-500 hover:text-gray-700"
-                      title="刷新教师负荷"
+                      title="刷新教师负荷" aria-label="刷新教师负荷"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${workloadLoading ? 'animate-spin' : ''}`} />
                     </Button>
@@ -1322,7 +1482,7 @@ export default function Reports() {
                       <tbody className="divide-y divide-gray-100 text-gray-700">
                         {workloadLoading ? (
                           <tr>
-                            <td colSpan="6" className="py-8 text-center text-gray-400">
+                            <td colSpan="6" className="py-8 text-center text-gray-500">
                               <RefreshCw className="w-5 h-5 animate-spin mx-auto text-primary-500 mb-1" />
                               加载教师负荷明细中...
                             </td>
@@ -1331,12 +1491,12 @@ export default function Reports() {
                           <tr>
                             <td colSpan="6" className="py-6 text-center text-rose-500">
                               <span>加载失败: {workloadError}</span>
-                              <button onClick={fetchTeachingWorkload} className="ml-2 text-primary-600 underline text-xs">重试</button>
+                              <button type="button" onClick={fetchTeachingWorkload} aria-label="重试加载教师负荷" className="ml-2 text-primary-600 underline text-xs">重试</button>
                             </td>
                           </tr>
                         ) : (!workloadData.list || workloadData.list.length === 0) ? (
                           <tr>
-                            <td colSpan="6" className="py-8 text-center text-gray-400">
+                            <td colSpan="6" className="py-8 text-center text-gray-500">
                               期间内暂无教师上课记录
                             </td>
                           </tr>
@@ -1354,7 +1514,7 @@ export default function Reports() {
                                     <div>
                                       <span className="font-semibold text-gray-900 block">{displayName}</span>
                                       {teacher.english_name && teacher.name && (
-                                        <span className="text-[10px] text-gray-400">{teacher.english_name}</span>
+                                        <span className="text-[10px] text-gray-500">{teacher.english_name}</span>
                                       )}
                                     </div>
                                   </div>
@@ -1372,7 +1532,7 @@ export default function Reports() {
                                       />
                                     </div>
                                     <span className="font-mono text-xs text-gray-700">
-                                      {fmtPct(fbRatio, { ratio: true, digits: 0 })} <span className="text-[10px] text-gray-400">({teacher.feedback_filled ?? 0}/{teacher.completed ?? 0})</span>
+                                      {fmtPct(fbRatio, { ratio: true, digits: 0 })} <span className="text-[10px] text-gray-500">({teacher.feedback_filled ?? 0}/{teacher.completed ?? 0})</span>
                                     </span>
                                   </div>
                                 </td>
@@ -1438,11 +1598,11 @@ export default function Reports() {
 
       {/* ─── 阶段 B：财务经营报表核心内容 ─── */}
       {activeTab === 'financial' && (
-        <div className="space-y-6">
-        <ReportFinancialGate enabled={isAdmin}>
+        <div className="space-y-6" role="tabpanel" aria-label="财务经营">
+        <ReportFinancialGate enabled={isAdmin} locked={!salaryUnlocked}>
           {/* 加载中与错误提示 */}
           {finLoading && (
-            <div className="py-12 text-center text-gray-500 space-y-2">
+            <div className="py-12 text-center text-gray-500 space-y-2" role="status" aria-live="polite">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary-500" />
               <p className="text-sm">正在核算财务经营数据...</p>
             </div>
@@ -1455,7 +1615,7 @@ export default function Reports() {
                   <AlertTriangle className="w-5 h-5 shrink-0" />
                   <span>{finError}</span>
                 </div>
-                <Button size="sm" variant="outline" onClick={fetchFinSummary}>重试</Button>
+                <Button size="sm" variant="outline" onClick={() => fetchFinancial(trendScope)} aria-label="重试加载财务报表">重试</Button>
               </CardContent>
             </Card>
           )}
@@ -1474,6 +1634,18 @@ export default function Reports() {
                   </div>
                   <Button size="sm" className="bg-warning-600 hover:bg-warning-700 text-white shrink-0" onClick={() => handleOpenFxModal()}>
                     立即维护汇率
+                  </Button>
+                </div>
+              )}
+
+              {isAdmin && (finSummary.teacher_cost?.fx_stale || finSummary.fx_stale || finSummary.gross_profit?.fx_stale) && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-800 text-xs sm:text-sm" role="alert">
+                  <div className="flex items-center gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span><strong>汇率已过期（fx_stale）：</strong>当前折算汇率非最新月份，人民币教师成本与毛利为参考值，请维护最新汇率后复核。</span>
+                  </div>
+                  <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white shrink-0" onClick={() => handleOpenFxModal()}>
+                    维护汇率
                   </Button>
                 </div>
               )}
@@ -1502,7 +1674,7 @@ export default function Reports() {
                           </div>
                         </div>
                         <div className="text-2xl font-bold text-gray-900">
-                          ¥{(finSummary.recharge?.cash_income || 0).toLocaleString()}
+                          {fmtMoney(finSummary.recharge?.cash_income, { digits: 0 })}
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
                           <div className="flex justify-between">
@@ -1511,13 +1683,14 @@ export default function Reports() {
                           </div>
                           {finSummary.recharge?.cash_breakdown && (
                             <div className="flex justify-between text-[11px]">
-                              <span>个人 ¥{(finSummary.recharge.cash_breakdown.personal || 0).toLocaleString()}</span>
-                              <span>机构结算 ¥{(finSummary.recharge.cash_breakdown.org_settlement || 0).toLocaleString()} · 历史包 ¥{(finSummary.recharge.cash_breakdown.org_package || 0).toLocaleString()}</span>
+                              <span>个人 {fmtMoney(finSummary.recharge.cash_breakdown.personal, { digits: 0 })}</span>
+                              <span>机构结算 {fmtMoney(finSummary.recharge.cash_breakdown.org_settlement, { digits: 0 })} · 历史包 {fmtMoney(finSummary.recharge.cash_breakdown.org_package, { digits: 0 })}</span>
                             </div>
                           )}
+                          <RefundLine refund={finSummary.recharge?.refund} />
                           {finSummary.receivables && (
                             <div className="pt-1">
-                              <div className="text-[11px] text-amber-700 mb-1">待收（时点值，三列披露）</div>
+                              <div className="text-[11px] text-amber-800 mb-1 flex items-center gap-1.5">待收（三列披露）<SnapshotBadge /></div>
                               <ReceivablesThreeColumns receivables={finSummary.receivables} />
                             </div>
                           )}
@@ -1542,7 +1715,7 @@ export default function Reports() {
                           </div>
                         </div>
                         <div className="text-2xl font-bold text-gray-900">
-                          ¥{(finSummary.consumption_revenue?.amount || 0).toLocaleString()}
+                          {fmtMoney(finSummary.consumption_revenue?.amount, { digits: 0 })}
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
                           <div className="flex justify-between">
@@ -1550,10 +1723,10 @@ export default function Reports() {
                             <span className="font-medium text-gray-700">{finSummary.consumption_revenue?.total_hours || 0} 课时</span>
                           </div>
                           <div className="flex justify-between text-[11px]">
-                            <span>个人 {finSummary.consumption_revenue?.personal_hours || 0}h · ¥{(finSummary.consumption_revenue?.personal_amount_cny || 0).toLocaleString()}</span>
-                            <span>机构 {finSummary.consumption_revenue?.org_hours || 0}h · ¥{(finSummary.consumption_revenue?.org_amount_cny || 0).toLocaleString()}</span>
+                            <span>个人 {finSummary.consumption_revenue?.personal_hours || 0}h · {fmtMoney(finSummary.consumption_revenue?.personal_amount_cny, { digits: 0 })}</span>
+                            <span>机构 {finSummary.consumption_revenue?.org_hours || 0}h · {fmtMoney(finSummary.consumption_revenue?.org_amount_cny, { digits: 0 })}</span>
                           </div>
-                          <div className="text-[11px] text-gray-400">确认收入按学员级单价（该学员累计实付÷累计课时；机构轨按机构结算单价）</div>
+                          <div className="text-[11px] text-gray-500">确认收入按学员级单价（该学员累计实付÷累计课时；机构轨按机构结算单价）</div>
                           <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px]">
                             <span>计费 {finSummary.consumption_revenue?.priced_hours || 0}h</span>
                             <span className="text-warning-600">未定价 {finSummary.consumption_revenue?.unpriced_hours || 0}h</span>
@@ -1563,7 +1736,7 @@ export default function Reports() {
                               {finSummary.consumption_revenue.by_organization.map((org) => (
                                 <div key={org.organization_id ?? 'unassigned'} className="flex justify-between text-[11px]">
                                   <span>{org.organization_name}</span>
-                                  <span>{org.total_hours} 课时 · ¥{(org.amount || 0).toLocaleString()}</span>
+                                  <span>{org.total_hours} 课时 · {fmtMoney(org.amount, { digits: 0 })}</span>
                                 </div>
                               ))}
                             </div>
@@ -1582,7 +1755,7 @@ export default function Reports() {
                           </div>
                         </div>
                         <div className="text-2xl font-bold text-gray-900">
-                          ₱{(finSummary.teacher_cost?.amount_php || 0).toLocaleString()}
+                          {fmtMoney(finSummary.teacher_cost?.amount_php, { currency: '₱', digits: 0 })}
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
                           <div className="flex items-center justify-between font-medium">
@@ -1591,15 +1764,23 @@ export default function Reports() {
                               <Badge variant="warning">汇率未设置</Badge>
                             ) : (
                               <span className="text-indigo-700 font-bold">
-                                ≈ ¥{(finSummary.teacher_cost?.amount_cny || 0).toLocaleString()}
+                                ≈ {fmtMoney(finSummary.teacher_cost?.amount_cny, { digits: 0 })}
                               </span>
                             )}
                           </div>
-                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
+                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-500">
                             <span>
                               {fmtFxRate(finSummary.teacher_cost)}
                             </span>
                           </div>
+                          {allocationNote(finSummary.teacher_cost) && (
+                            <div className="text-[11px] text-indigo-700">{allocationNote(finSummary.teacher_cost)}</div>
+                          )}
+                          {(finSummary.teacher_cost?.missing_period_end_count ?? finSummary.missing_period_end_count) > 0 && (
+                            <div className="text-[11px] text-amber-800">
+                              {finSummary.teacher_cost?.missing_period_end_count ?? finSummary.missing_period_end_count} 张结算单缺少结算期末日（period_end），成本归期为估算，请核对
+                            </div>
+                          )}
                         </div>
                       </CardContent>
                     </Card>
@@ -1617,7 +1798,7 @@ export default function Reports() {
                           {finSummary.gross_profit?.fx_missing || finSummary.gross_profit?.overall_gross_profit_cny === null ? (
                             <span className="text-warning-600 text-lg">汇率未设置</span>
                           ) : (
-                            `¥${(finSummary.gross_profit?.overall_gross_profit_cny || 0).toLocaleString()}`
+                            fmtMoney(finSummary.gross_profit?.overall_gross_profit_cny, { digits: 0 })
                           )}
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
@@ -1625,14 +1806,22 @@ export default function Reports() {
                             <span>消课收入估算 − 教师成本</span>
                           </div>
                           {(isUnimplemented(finSummary.unimplemented, 'gross_profit.direct_gross_profit_cny')
-                            || finSummary.gross_profit?.direct_gross_profit_cny === null) && (
-                            <div className="flex justify-between text-[11px] text-gray-400">
+                            || finSummary.gross_profit?.direct_gross_profit_cny === null) ? (
+                            <div className="flex justify-between text-[11px] text-gray-500">
                               <span>直营毛利:</span>
                               <span>未接入（教师成本未按轨道拆分）</span>
                             </div>
+                          ) : finSummary.gross_profit?.direct_gross_profit_cny !== undefined && (
+                            <div className="flex justify-between text-[11px] text-gray-600">
+                              <span>直营毛利:</span>
+                              <span>{fmtMoney(finSummary.gross_profit.direct_gross_profit_cny, { digits: 0 })}</span>
+                            </div>
                           )}
-                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
-                            <span>已出单待收: ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}</span>
+                          {allocationNote(finSummary.teacher_cost) && (
+                            <div className="text-[11px] text-indigo-700">{allocationNote(finSummary.teacher_cost)}</div>
+                          )}
+                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-gray-500">
+                            <span>已出单待收: {fmtMoney(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements, { digits: 0 })}</span>
                           </div>
                         </div>
                       </CardContent>
@@ -1645,23 +1834,50 @@ export default function Reports() {
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">课时负债</span>
                             <Badge variant="warning" className="text-[10px] px-1 py-0">估算</Badge>
+                            <SnapshotBadge />
                           </div>
                           <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
                             <Clock className="w-5 h-5" />
                           </div>
                         </div>
                         <div className="text-2xl font-bold text-gray-900">
-                          ¥{(finSummary.class_hours_liability?.direct_liability_cny || 0).toLocaleString()}
+                          {fmtMoney(finSummary.class_hours_liability?.direct_liability_cny, { digits: 0 })}
                         </div>
                         <div className="mt-2 text-xs text-gray-500 space-y-1">
                           <div className="flex justify-between">
                             <span>计费剩余:</span>
                             <span className="font-medium text-gray-700">{finSummary.class_hours_liability?.direct_priced_remaining_hours || 0} 课时</span>
                           </div>
-                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-amber-700">
-                            <span>机构未清: ¥{(finSummary.class_hours_liability?.org_packages_unpaid_cny || 0).toLocaleString()}</span>
+                          <div className="pt-1.5 border-t border-gray-100 flex justify-between text-[11px] text-amber-800">
+                            <span>机构未清: {fmtMoney(finSummary.class_hours_liability?.org_packages_unpaid_cny, { digits: 0 })}</span>
                             <span>({finSummary.class_hours_liability?.org_remaining_hours || 0}h)</span>
                           </div>
+                          {(() => {
+                            const liab = finSummary.class_hours_liability;
+                            const nonActiveAmt = pickField(liab, ['non_active_liability_cny', 'inactive_liability_cny', 'non_active_hours_liability_cny']);
+                            const nonActiveHours = pickField(liab, ['non_active_remaining_hours', 'inactive_remaining_hours']);
+                            const negHours = pickField(liab, ['negative_remaining_hours', 'negative_hours']);
+                            const negCount = pickField(liab, ['negative_remaining_count', 'negative_students_count', 'negative_count']);
+                            const negAmt = pickField(liab, ['negative_liability_cny', 'negative_remaining_liability_cny']);
+                            if (nonActiveAmt === undefined && nonActiveHours === undefined
+                              && negHours === undefined && negCount === undefined && negAmt === undefined) return null;
+                            return (
+                              <div className="pt-1.5 border-t border-gray-100 space-y-1 text-[11px] text-gray-600">
+                                {(nonActiveAmt !== undefined || nonActiveHours !== undefined) && (
+                                  <div className="flex justify-between">
+                                    <span>非在读剩余披露:</span>
+                                    <span>{nonActiveAmt !== undefined ? fmtMoney(nonActiveAmt, { digits: 0 }) : '—'}{nonActiveHours !== undefined ? `（${nonActiveHours}h）` : ''}</span>
+                                  </div>
+                                )}
+                                {(negHours !== undefined || negCount !== undefined || negAmt !== undefined) && (
+                                  <div className="flex justify-between text-red-700">
+                                    <span>负剩余披露:</span>
+                                    <span>{negHours !== undefined ? `${negHours}h` : ''}{negCount !== undefined ? `（${negCount} 名学员）` : ''}{negAmt !== undefined ? ` ${fmtMoney(negAmt, { digits: 0 })}` : ''}</span>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </CardContent>
                     </Card>
@@ -1677,7 +1893,7 @@ export default function Reports() {
                             <CreditCard className="w-4 h-4 text-primary-500" />
                             收款方式构成看板（期间）
                           </h3>
-                          <span className="text-xs text-gray-400">不含 gift 赠送</span>
+                          <span className="text-xs text-gray-500">不含 gift 赠送</span>
                         </div>
                       </CardHeader>
                       <CardContent className="p-5 space-y-4">
@@ -1695,7 +1911,7 @@ export default function Reports() {
                                     {!['wechat', 'alipay', 'bank', 'cash', 'other'].includes(item.method) && item.method}
                                   </span>
                                   <span className="text-gray-500">
-                                    ¥{item.amount.toLocaleString()} ({item.count} 笔，{fmtPct(item.percentage)})
+                                    {fmtMoney(item.amount, { digits: 0 })} ({item.count} 笔，{fmtPct(item.percentage)})
                                   </span>
                                 </div>
                                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -1708,7 +1924,7 @@ export default function Reports() {
                             ))}
                           </div>
                         ) : (
-                          <div className="py-6 text-center text-xs text-gray-400">期间暂无现金收款记录</div>
+                          <div className="py-6 text-center text-xs text-gray-500">期间暂无现金收款记录</div>
                         )}
 
                         {/* Gift 赠送单列说明 (D3) */}
@@ -1742,10 +1958,10 @@ export default function Reports() {
                             <div className="text-lg font-bold text-red-700 mt-1">
                               -{finSummary.hour_adjustments?.negative_hours || 0} 课时
                             </div>
-                            <div className="text-xs text-red-600/80 mt-1">
-                              估算金额: ¥{(finSummary.hour_adjustments?.negative_estimated_amount || 0).toLocaleString()}
+                            <div className="text-xs text-red-700 mt-1">
+                              估算金额: {fmtMoney(finSummary.hour_adjustments?.negative_estimated_amount, { digits: 0 })}
                             </div>
-                            <div className="text-[11px] text-gray-400 mt-0.5">
+                            <div className="text-[11px] text-gray-500 mt-0.5">
                               共 {finSummary.hour_adjustments?.negative_count || 0} 笔调减
                             </div>
                           </div>
@@ -1755,7 +1971,7 @@ export default function Reports() {
                             <div className="text-lg font-bold text-emerald-700 mt-1">
                               +{finSummary.hour_adjustments?.positive_hours || 0} 课时
                             </div>
-                            <div className="text-xs text-emerald-600/80 mt-1">
+                            <div className="text-xs text-emerald-700 mt-1">
                               共 {finSummary.hour_adjustments?.positive_count || 0} 笔调增
                             </div>
                           </div>
@@ -1775,7 +1991,7 @@ export default function Reports() {
                         <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
                           <span>期间机构结算单应收合计:</span>
                           <span className="font-bold text-gray-800">
-                            ¥{(finSummary.org_settlements?.amount_due_cny || 0).toLocaleString()} ({finSummary.org_settlements?.count || 0} 张结算单)
+                            {fmtMoney(finSummary.org_settlements?.amount_due_cny, { digits: 0 })} ({finSummary.org_settlements?.count || 0} 张结算单)
                           </span>
                         </div>
                       </CardContent>
@@ -1791,7 +2007,12 @@ export default function Reports() {
                             <BarChart2 className="w-4 h-4 text-primary-500" />
                             财务月度经营趋势（充值、消课收入、教师成本、毛利）
                           </h3>
-                          <p className="text-xs text-gray-400 mt-0.5">按业务发生月份归集四线指标序列，纯原生平滑曲线可视化</p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            按业务发生月份归集四线指标序列，纯原生平滑曲线可视化
+                            {trendPeriodLabel && <>；趋势期间 {trendPeriodLabel}</>}
+                            {trendKpiMismatch && <span className="text-amber-800 font-medium">，与上方 KPI 期间（{fromDate} 至 {toDate}）不一致，勿直接对比合计</span>}
+                            {trendMissingCount > 0 && <span>；{trendMissingCount} 个月无数据，曲线断线不补零</span>}
+                          </p>
                         </div>
                         
                         <div className="flex flex-wrap items-center gap-4">
@@ -1799,7 +2020,7 @@ export default function Reports() {
                           <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-xs font-medium text-gray-600">
                             <button
                               type="button"
-                              onClick={() => handleTrendScopeChange('6m')}
+                              onClick={() => handleTrendScopeChange('6m')} aria-pressed={trendScope === '6m'}
                               className={`px-2.5 py-1 rounded-md transition-all ${
                                 trendScope === '6m' ? 'bg-white text-gray-900 font-bold shadow-sm' : 'hover:text-gray-900'
                               }`}
@@ -1808,7 +2029,7 @@ export default function Reports() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleTrendScopeChange('12m')}
+                              onClick={() => handleTrendScopeChange('12m')} aria-pressed={trendScope === '12m'}
                               className={`px-2.5 py-1 rounded-md transition-all ${
                                 trendScope === '12m' ? 'bg-white text-gray-900 font-bold shadow-sm' : 'hover:text-gray-900'
                               }`}
@@ -1817,7 +2038,7 @@ export default function Reports() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleTrendScopeChange('sync')}
+                              onClick={() => handleTrendScopeChange('sync')} aria-pressed={trendScope === 'sync'}
                               className={`px-2.5 py-1 rounded-md transition-all ${
                                 trendScope === 'sync' ? 'bg-white text-gray-900 font-bold shadow-sm' : 'hover:text-gray-900'
                               }`}
@@ -1838,15 +2059,21 @@ export default function Reports() {
                     </CardHeader>
                     <CardContent className="p-5 space-y-5">
                       {finTrendLoading ? (
-                        <div className="py-16 text-center text-xs text-gray-400">
+                        <div className="py-16 text-center text-xs text-gray-500" role="status" aria-live="polite">
                           <div className="w-6 h-6 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-2"></div>
                           加载经营走势数据中...
                         </div>
-                      ) : finTrend?.length > 0 ? (
+                      ) : filledTrend.length > 0 ? (
                         <>
-                          {/* ── 原生 SVG 四线平滑经营趋势曲线图 ── */}
+                          {trendKpiMismatch && (
+                            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" role="note">
+                              趋势期间 {trendPeriodLabel} 与上方 KPI 期间（{fromDate} 至 {toDate}）不一致，勿直接对比合计
+                              {trendMissingCount > 0 ? `；其中 ${trendMissingCount} 个月无数据，曲线断线不补零` : ''}。
+                            </div>
+                          )}
+                          {/* ── 原生 SVG 四线平滑经营趋势曲线图（包3：缺月 null 断线，connectNulls=false 等价实现） ── */}
                           {(() => {
-                            const N = finTrend.length;
+                            const N = filledTrend.length;
                             const padL = 60;
                             const padR = 30;
                             const padT = 25;
@@ -1856,34 +2083,66 @@ export default function Reports() {
                             const graphW = W - padL - padR;
                             const graphH = H - padT - padB;
 
-                            const allVals = finTrend.flatMap(t => [
-                              t.recharge_cny || 0,
-                              t.consumption_revenue_cny || 0,
-                              t.teacher_cost_cny || 0,
-                              t.gross_profit_cny || 0
-                            ]);
+                            const allVals = filledTrend.flatMap(t => [
+                              t.recharge_cny,
+                              t.consumption_revenue_cny,
+                              t.fx_missing ? null : t.teacher_cost_cny,
+                              t.fx_missing ? null : t.gross_profit_cny
+                            ]).filter(v => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
                             const rawMax = Math.max(...allVals, 100);
                             const rawMin = Math.min(...allVals, 0);
                             const maxVal = Math.max(500, Math.ceil(rawMax * 1.15 / 500) * 500);
                             const minVal = Math.min(0, Math.floor(rawMin / 500) * 500);
                             const range = maxVal - minVal || 1;
 
-                            const getX = (i) => (N === 1 ? padL + graphW / 2 : padL + (i / (N - 1)) * graphW);
+                            const getX = (idx) => (N === 1 ? padL + graphW / 2 : padL + (idx / (N - 1)) * graphW);
                             const getY = (val) => padT + graphH - ((val - minVal) / range) * graphH;
                             const zeroY = getY(0);
 
-                            const ptsRecharge = finTrend.map((t, i) => ({ x: getX(i), y: getY(t.recharge_cny || 0), val: t.recharge_cny || 0 }));
-                            const ptsConsumption = finTrend.map((t, i) => ({ x: getX(i), y: getY(t.consumption_revenue_cny || 0), val: t.consumption_revenue_cny || 0 }));
-                            const ptsCost = finTrend.map((t, i) => ({ x: getX(i), y: getY(t.teacher_cost_cny || 0), val: t.teacher_cost_cny, fxMissing: t.fx_missing }));
-                            const ptsProfit = finTrend.map((t, i) => ({ x: getX(i), y: getY(t.gross_profit_cny || 0), val: t.gross_profit_cny, fxMissing: t.fx_missing }));
+                            // null 不画 0：点位 val=null，曲线按连续非空段分段绘制（断线）
+                            const mkPts = (getVal) => filledTrend.map((t, idx) => {
+                              const v = getVal(t);
+                              const val = (v === null || v === undefined || Number.isNaN(Number(v))) ? null : Number(v);
+                              return { x: getX(idx), y: val === null ? null : getY(val), val };
+                            });
+                            const segments = (pts) => {
+                              const runs = [];
+                              let cur = [];
+                              for (const pt of pts) {
+                                if (pt.val === null) {
+                                  if (cur.length > 0) runs.push(cur);
+                                  cur = [];
+                                } else {
+                                  cur.push(pt);
+                                }
+                              }
+                              if (cur.length > 0) runs.push(cur);
+                              return runs;
+                            };
+                            const ptsRecharge = mkPts(t => t.recharge_cny);
+                            const ptsConsumption = mkPts(t => t.consumption_revenue_cny);
+                            const ptsCost = mkPts(t => (t.fx_missing ? null : t.teacher_cost_cny));
+                            const ptsProfit = mkPts(t => (t.fx_missing ? null : t.gross_profit_cny));
+                            const series = [
+                              { pts: ptsRecharge, stroke: '#10b981', width: 2.5, r: 3.5, rHover: 6, area: 'url(#gradRecharge)' },
+                              { pts: ptsConsumption, stroke: '#3b82f6', width: 2.5, r: 3.5, rHover: 6, area: 'url(#gradConsumption)' },
+                              { pts: ptsCost, stroke: '#6366f1', width: 2, r: 3, rHover: 5, dash: '5 3' },
+                              { pts: ptsProfit, stroke: '#f59e0b', width: 2.5, r: 3.5, rHover: 6 },
+                            ];
 
                             const yTicks = [0, 0.25, 0.5, 0.75, 1].map(r => minVal + r * range);
-                            const hoveredItem = hoveredTrendIdx !== null ? finTrend[hoveredTrendIdx] : null;
+                            const hoveredItem = hoveredTrendIdx !== null ? filledTrend[hoveredTrendIdx] : null;
+                            const trendVal = (v) => (hoveredItem?.__missing || v === null || v === undefined)
+                              ? '无数据' : fmtMoney(v, { digits: 0 });
 
                             return (
-                              <div className="relative bg-white rounded-xl border border-gray-100 p-2 sm:p-4 shadow-sm">
+                              <div
+                                className="relative bg-white rounded-xl border border-gray-100 p-2 sm:p-4 shadow-sm"
+                                role="img"
+                                aria-label={`财务月度经营趋势图，趋势期间 ${trendPeriodLabel}，共 ${N} 个月${trendMissingCount > 0 ? `，其中 ${trendMissingCount} 个月无数据、曲线断线不补零` : ''}；四条曲线为充值现金、消课收入估算、教师成本与毛利，逐月数值见下方月度卡片。`}
+                              >
                                 <div className="w-full overflow-x-auto">
-                                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-56 sm:h-64 overflow-visible select-none">
+                                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-56 sm:h-64 overflow-visible select-none" aria-hidden="true">
                                     <defs>
                                       <linearGradient id="gradRecharge" x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="0%" stopColor="#10b981" stopOpacity="0.18" />
@@ -1914,10 +2173,10 @@ export default function Reports() {
                                             y={y + 3.5}
                                             textAnchor="end"
                                             fontSize="10"
-                                            fill="#94a3b8"
+                                            fill="#64748b"
                                             className="font-mono"
                                           >
-                                            ¥{Math.round(tickVal).toLocaleString()}
+                                            {fmtMoney(Math.round(tickVal), { digits: 0 })}
                                           </text>
                                         </g>
                                       );
@@ -1929,8 +2188,8 @@ export default function Reports() {
                                     )}
 
                                     {/* X 轴刻度线与月份文字 */}
-                                    {finTrend.map((t, i) => {
-                                      const x = getX(i);
+                                    {filledTrend.map((t, idx) => {
+                                      const x = getX(idx);
                                       return (
                                         <g key={t.month}>
                                           <line x1={x} x2={x} y1={padT + graphH} y2={padT + graphH + 5} stroke="#cbd5e1" />
@@ -1939,8 +2198,8 @@ export default function Reports() {
                                             y={padT + graphH + 20}
                                             textAnchor="middle"
                                             fontSize="11"
-                                            fill={hoveredTrendIdx === i ? '#0f172a' : '#64748b'}
-                                            fontWeight={hoveredTrendIdx === i ? 'bold' : 'normal'}
+                                            fill={hoveredTrendIdx === idx ? '#0f172a' : '#64748b'}
+                                            fontWeight={hoveredTrendIdx === idx ? 'bold' : 'normal'}
                                           >
                                             {t.month}
                                           </text>
@@ -1948,48 +2207,25 @@ export default function Reports() {
                                       );
                                     })}
 
-                                    {/* 面积渐变阴影 (充值与消课) */}
-                                    {N > 1 && (
-                                      <>
-                                        <path d={getSmoothAreaPath(ptsRecharge, zeroY)} fill="url(#gradRecharge)" />
-                                        <path d={getSmoothAreaPath(ptsConsumption, zeroY)} fill="url(#gradConsumption)" />
-                                      </>
-                                    )}
-
-                                    {/* 四线曲线路径 */}
-                                    {N > 1 && (
-                                      <>
-                                        <path
-                                          d={getSmoothCurvePath(ptsRecharge)}
-                                          fill="none"
-                                          stroke="#10b981"
-                                          strokeWidth="2.5"
-                                          strokeLinecap="round"
-                                        />
-                                        <path
-                                          d={getSmoothCurvePath(ptsConsumption)}
-                                          fill="none"
-                                          stroke="#3b82f6"
-                                          strokeWidth="2.5"
-                                          strokeLinecap="round"
-                                        />
-                                        <path
-                                          d={getSmoothCurvePath(ptsCost)}
-                                          fill="none"
-                                          stroke="#6366f1"
-                                          strokeWidth="2"
-                                          strokeLinecap="round"
-                                          strokeDasharray="5 3"
-                                        />
-                                        <path
-                                          d={getSmoothCurvePath(ptsProfit)}
-                                          fill="none"
-                                          stroke="#f59e0b"
-                                          strokeWidth="2.5"
-                                          strokeLinecap="round"
-                                        />
-                                      </>
-                                    )}
+                                    {/* 面积渐变阴影与四线曲线：逐连续段绘制，null 处断线 */}
+                                    {series.map((line, li) => (
+                                      <g key={`series-${li}`}>
+                                        {line.area && segments(line.pts).filter(run => run.length > 1).map((run, ri) => (
+                                          <path key={`area-${ri}`} d={getSmoothAreaPath(run, zeroY)} fill={line.area} />
+                                        ))}
+                                        {segments(line.pts).filter(run => run.length > 1).map((run, ri) => (
+                                          <path
+                                            key={`line-${ri}`}
+                                            d={getSmoothCurvePath(run)}
+                                            fill="none"
+                                            stroke={line.stroke}
+                                            strokeWidth={line.width}
+                                            strokeLinecap="round"
+                                            strokeDasharray={line.dash}
+                                          />
+                                        ))}
+                                      </g>
+                                    ))}
 
                                     {/* 悬停竖线 */}
                                     {hoveredTrendIdx !== null && (
@@ -2004,59 +2240,23 @@ export default function Reports() {
                                       />
                                     )}
 
-                                    {/* 点标记 */}
-                                    {ptsRecharge.map((p, i) => (
+                                    {/* 点标记（null 不画点） */}
+                                    {series.map((line, li) => line.pts.map((pt, idx) => pt.val !== null && (
                                       <circle
-                                        key={`r-${i}`}
-                                        cx={p.x}
-                                        cy={p.y}
-                                        r={hoveredTrendIdx === i ? 6 : 3.5}
+                                        key={`pt-${li}-${idx}`}
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r={hoveredTrendIdx === idx ? line.rHover : line.r}
                                         fill="white"
-                                        stroke="#10b981"
+                                        stroke={line.stroke}
                                         strokeWidth="2"
                                         className="transition-all"
                                       />
-                                    ))}
-                                    {ptsConsumption.map((p, i) => (
-                                      <circle
-                                        key={`c-${i}`}
-                                        cx={p.x}
-                                        cy={p.y}
-                                        r={hoveredTrendIdx === i ? 6 : 3.5}
-                                        fill="white"
-                                        stroke="#3b82f6"
-                                        strokeWidth="2"
-                                        className="transition-all"
-                                      />
-                                    ))}
-                                    {ptsCost.map((p, i) => p.val !== null && (
-                                      <circle
-                                        key={`k-${i}`}
-                                        cx={p.x}
-                                        cy={p.y}
-                                        r={hoveredTrendIdx === i ? 5 : 3}
-                                        fill="white"
-                                        stroke="#6366f1"
-                                        strokeWidth="2"
-                                        className="transition-all"
-                                      />
-                                    ))}
-                                    {ptsProfit.map((p, i) => p.val !== null && (
-                                      <circle
-                                        key={`m-${i}`}
-                                        cx={p.x}
-                                        cy={p.y}
-                                        r={hoveredTrendIdx === i ? 6 : 3.5}
-                                        fill="white"
-                                        stroke="#f59e0b"
-                                        strokeWidth="2"
-                                        className="transition-all"
-                                      />
-                                    ))}
+                                    )))}
 
                                     {/* 鼠标感应交互矩形 */}
-                                    {finTrend.map((t, i) => {
-                                      const x = getX(i);
+                                    {filledTrend.map((t, idx) => {
+                                      const x = getX(idx);
                                       const stepW = N > 1 ? graphW / (N - 1) : graphW;
                                       return (
                                         <rect
@@ -2067,7 +2267,7 @@ export default function Reports() {
                                           height={H}
                                           fill="transparent"
                                           className="cursor-pointer"
-                                          onMouseEnter={() => setHoveredTrendIdx(i)}
+                                          onMouseEnter={() => setHoveredTrendIdx(idx)}
                                           onMouseLeave={() => setHoveredTrendIdx(null)}
                                         />
                                       );
@@ -2075,7 +2275,7 @@ export default function Reports() {
                                   </svg>
                                 </div>
 
-                                {/* 悬停 Tooltip 浮窗 */}
+                                {/* 悬停 Tooltip 浮窗（null 显「无数据」） */}
                                 {hoveredItem && (
                                   <div
                                     className="pointer-events-none absolute z-20 bg-slate-900/90 text-white rounded-xl px-3 py-2 text-xs shadow-xl backdrop-blur-sm border border-slate-700 space-y-1 transition-all"
@@ -2087,16 +2287,16 @@ export default function Reports() {
                                   >
                                     <div className="font-bold border-b border-slate-700 pb-1 text-slate-200 flex items-center justify-between gap-4">
                                       <span>{hoveredItem.month}</span>
-                                      <span className="text-[10px] text-slate-400">汇率: {hoveredItem.rate || '未设'}</span>
+                                      <span className="text-[10px] text-slate-300">汇率: {hoveredItem.__missing ? '无数据' : (hoveredItem.rate || '未设')}</span>
                                     </div>
                                     <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 pt-0.5">
-                                      <span className="text-emerald-400">充值: ¥{(hoveredItem.recharge_cny || 0).toLocaleString()}</span>
-                                      <span className="text-blue-400">消课: ¥{(hoveredItem.consumption_revenue_cny || 0).toLocaleString()}</span>
-                                      <span className="text-indigo-300">
-                                        成本: {hoveredItem.fx_missing ? '未折算' : `¥${hoveredItem.teacher_cost_cny?.toLocaleString()}`}
+                                      <span className="text-emerald-300">充值: {trendVal(hoveredItem.recharge_cny)}</span>
+                                      <span className="text-blue-300">消课: {trendVal(hoveredItem.consumption_revenue_cny)}</span>
+                                      <span className="text-indigo-200">
+                                        成本: {!hoveredItem.__missing && hoveredItem.fx_missing ? '未折算' : trendVal(hoveredItem.teacher_cost_cny)}
                                       </span>
-                                      <span className="text-amber-400 font-bold">
-                                        毛利: {hoveredItem.fx_missing ? '未核算' : `¥${(hoveredItem.gross_profit_cny || 0).toLocaleString()}`}
+                                      <span className="text-amber-300 font-bold">
+                                        毛利: {!hoveredItem.__missing && hoveredItem.fx_missing ? '未核算' : trendVal(hoveredItem.gross_profit_cny)}
                                       </span>
                                     </div>
                                   </div>
@@ -2104,54 +2304,56 @@ export default function Reports() {
 
                                 {/* 单月提示 */}
                                 {N === 1 && (
-                                  <div className="mt-2 text-center text-xs text-gray-500 bg-amber-50/70 border border-amber-200/60 rounded-lg py-1.5 px-3">
-                                    💡 当前选择仅包含 <b>{finTrend[0].month}</b> 单月数据点。您可以点击右上角<b>【近 6 个月】</b>或<b>【近 12 个月】</b>切换至多月连续经营走势曲线。
+                                  <div className="mt-2 text-center text-xs text-gray-600 bg-amber-50/70 border border-amber-200/60 rounded-lg py-1.5 px-3">
+                                    💡 当前选择仅包含 <b>{filledTrend[0].month}</b> 单月数据点。您可以点击右上角<b>【近 6 个月】</b>或<b>【近 12 个月】</b>切换至多月连续经营走势曲线。
                                   </div>
                                 )}
                               </div>
                             );
                           })()}
 
-                          {/* 月度卡片列表 */}
+                          {/* 月度卡片列表（缺月显无数据） */}
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-                            {finTrend.map((t, idx) => (
+                            {filledTrend.map((t, idx) => (
                               <div
                                 key={t.month}
                                 onMouseEnter={() => setHoveredTrendIdx(idx)}
                                 onMouseLeave={() => setHoveredTrendIdx(null)}
                                 className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                                  hoveredTrendIdx === idx 
-                                    ? 'bg-primary-50/50 border-primary-300 shadow-sm ring-1 ring-primary-200' 
+                                  hoveredTrendIdx === idx
+                                    ? 'bg-primary-50/50 border-primary-300 shadow-sm ring-1 ring-primary-200'
                                     : 'bg-gray-50/70 border-gray-200 hover:border-gray-300'
                                 }`}
                               >
                                 <div className="flex items-center justify-between font-semibold text-xs text-gray-800 border-b border-gray-200 pb-1.5">
                                   <span>{t.month}</span>
-                                  {t.fx_missing ? (
+                                  {t.__missing ? (
+                                    <Badge variant="secondary" className="text-[9px] px-1 py-0">无数据</Badge>
+                                  ) : t.fx_missing ? (
                                     <Badge variant="warning" className="text-[9px] px-1 py-0">无汇率</Badge>
                                   ) : (
-                                    <span className="text-[10px] text-gray-400">r: {t.rate}</span>
+                                    <span className="text-[10px] text-gray-500">r: {t.rate}</span>
                                   )}
                                 </div>
                                 <div className="space-y-1 text-xs pt-1">
                                   <div className="flex justify-between text-emerald-700">
                                     <span>充值:</span>
-                                    <span className="font-medium">¥{(t.recharge_cny || 0).toLocaleString()}</span>
+                                    <span className="font-medium">{t.__missing || t.recharge_cny == null ? '无数据' : fmtMoney(t.recharge_cny, { digits: 0 })}</span>
                                   </div>
                                   <div className="flex justify-between text-blue-700">
                                     <span>消课估算:</span>
-                                    <span className="font-medium">¥{(t.consumption_revenue_cny || 0).toLocaleString()}</span>
+                                    <span className="font-medium">{t.__missing || t.consumption_revenue_cny == null ? '无数据' : fmtMoney(t.consumption_revenue_cny, { digits: 0 })}</span>
                                   </div>
                                   <div className="flex justify-between text-indigo-700">
                                     <span>教师成本:</span>
                                     <span className="font-medium">
-                                      {t.fx_missing ? '未折算' : `¥${t.teacher_cost_cny?.toLocaleString()}`}
+                                      {t.__missing || t.teacher_cost_cny == null ? (t.fx_missing ? '未折算' : '无数据') : fmtMoney(t.teacher_cost_cny, { digits: 0 })}
                                     </span>
                                   </div>
                                   <div className="flex justify-between text-amber-800 pt-1 border-t border-gray-200 font-bold">
                                     <span>毛利:</span>
                                     <span>
-                                      {t.fx_missing ? '未核算' : `¥${(t.gross_profit_cny || 0).toLocaleString()}`}
+                                      {t.__missing || t.gross_profit_cny == null ? (t.fx_missing ? '未核算' : '无数据') : fmtMoney(t.gross_profit_cny, { digits: 0 })}
                                     </span>
                                   </div>
                                 </div>
@@ -2160,7 +2362,7 @@ export default function Reports() {
                           </div>
                         </>
                       ) : (
-                        <div className="py-8 text-center text-xs text-gray-400">所选时间范围内暂无趋势记录</div>
+                        <div className="py-8 text-center text-xs text-gray-500">所选时间范围内暂无趋势记录</div>
                       )}
                     </CardContent>
                   </Card>
@@ -2173,13 +2375,18 @@ export default function Reports() {
                           <Coins className="w-4 h-4 text-primary-500" />
                           PHP→CNY 月度参考汇率维护（D4 汇率库）
                         </h3>
-                        <p className="text-xs text-gray-400 mt-0.5">
+                        <p className="text-xs text-gray-500 mt-0.5">
                           供教师比索课酬折算人民币及毛利分析使用。每月锁定人工录入，若无记录则自动回退至上一记录月。
                         </p>
                       </div>
-                      <Button size="sm" onClick={() => handleOpenFxModal()} className="flex items-center gap-1.5 text-xs py-1.5">
-                        <Plus className="w-3.5 h-3.5" /> 录入汇率
-                      </Button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button size="sm" variant="outline" onClick={() => fetchFxRates()} aria-label="刷新汇率列表" className="flex items-center gap-1.5 text-xs py-1.5">
+                          <RefreshCw className="w-3.5 h-3.5" /> 刷新
+                        </Button>
+                        <Button size="sm" onClick={() => handleOpenFxModal()} className="flex items-center gap-1.5 text-xs py-1.5">
+                          <Plus className="w-3.5 h-3.5" /> 录入汇率
+                        </Button>
+                      </div>
                     </CardHeader>
                     <CardContent className="p-0">
                       <div className="overflow-x-auto">
@@ -2212,12 +2419,12 @@ export default function Reports() {
                                     </td>
                                     <td className="py-3 px-4 text-gray-500">{fx.source || '—'}</td>
                                     <td className="py-3 px-4 text-gray-500">{fx.updated_by || 'system'}</td>
-                                    <td className="py-3 px-4 text-gray-400">{fx.updated_at}</td>
+                                    <td className="py-3 px-4 text-gray-500">{fx.updated_at}</td>
                                     <td className="py-3 px-4 text-right">
                                       <Button
                                         size="sm"
                                         variant="ghost"
-                                        onClick={() => handleOpenFxModal(fx)}
+                                        onClick={() => handleOpenFxModal(fx)} aria-label={`编辑 ${fx.month} 汇率`}
                                         className="text-primary-600 hover:text-primary-700 h-7 px-2 text-xs"
                                       >
                                         <Edit2 className="w-3 h-3 mr-1" /> 编辑
@@ -2228,7 +2435,7 @@ export default function Reports() {
                               })()
                             ) : (
                               <tr>
-                                <td colSpan="6" className="py-8 text-center text-gray-400">
+                                <td colSpan="6" className="py-8 text-center text-gray-500">
                                   暂无月度参考汇率记录，请点击上方「录入汇率」新增
                                 </td>
                               </tr>
@@ -2298,9 +2505,9 @@ export default function Reports() {
                       <CardContent className="p-5">
                         <div className="text-xs font-semibold text-gray-500 uppercase">机构应收账款合计</div>
                         <div className="text-2xl font-bold text-gray-900 mt-2">
-                          ¥{(finSummary.org_settlements?.amount_due_cny || 0).toLocaleString()}
+                          {fmtMoney(finSummary.org_settlements?.amount_due_cny, { digits: 0 })}
                         </div>
-                        <div className="text-xs text-gray-400 mt-1">
+                        <div className="text-xs text-gray-500 mt-1">
                           共 {finSummary.org_settlements?.count || 0} 张结算单
                         </div>
                       </CardContent>
@@ -2310,29 +2517,29 @@ export default function Reports() {
                       <CardContent className="p-5">
                         <div className="text-xs font-semibold text-gray-500 uppercase">已结款金额</div>
                         <div className="text-2xl font-bold text-emerald-600 mt-2">
-                          ¥{(finSummary.org_settlements?.paid_amount_cny || 0).toLocaleString()}
+                          {fmtMoney(finSummary.org_settlements?.paid_amount_cny, { digits: 0 })}
                         </div>
-                        <div className="text-xs text-emerald-600/80 mt-1">已确认入账</div>
+                        <div className="text-xs text-emerald-700 mt-1">已确认入账</div>
                       </CardContent>
                     </Card>
 
                     <Card>
                       <CardContent className="p-5">
-                        <div className="text-xs font-semibold text-gray-500 uppercase">已出单待收</div>
+                        <div className="text-xs font-semibold text-gray-500 uppercase flex items-center gap-1.5">已出单待收 <SnapshotBadge /></div>
                         <div className="text-2xl font-bold text-warning-600 mt-2">
-                          ¥{(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements ?? 0).toLocaleString()}
+                          {fmtMoney(finSummary.receivables?.billed ?? finSummary.receivables?.org_settlements, { digits: 0 })}
                         </div>
-                        <div className="text-xs text-warning-600/80 mt-1">待核对/未结清</div>
+                        <div className="text-xs text-warning-700 mt-1">待核对/未结清</div>
                       </CardContent>
                     </Card>
 
                     <Card>
                       <CardContent className="p-5">
-                        <div className="text-xs font-semibold text-gray-500 uppercase">机构课时包剩余</div>
+                        <div className="text-xs font-semibold text-gray-500 uppercase flex items-center gap-1.5">机构课时包剩余 <SnapshotBadge /></div>
                         <div className="text-2xl font-bold text-blue-600 mt-2">
                           {finSummary.org_packages?.remaining_hours || 0} 课时
                         </div>
-                        <div className="text-xs text-gray-400 mt-1">
+                        <div className="text-xs text-gray-500 mt-1">
                           已消耗 {finSummary.org_packages?.used_hours || 0} / 总 {finSummary.org_packages?.total_hours || 0}h
                         </div>
                       </CardContent>
@@ -2342,9 +2549,9 @@ export default function Reports() {
                       <CardContent className="p-5">
                         <div className="text-xs font-semibold text-gray-500 uppercase">课时包未付清金额</div>
                         <div className="text-2xl font-bold text-gray-800 mt-2">
-                          ¥{(finSummary.org_packages?.unpaid_amount_cny || 0).toLocaleString()}
+                          {fmtMoney(finSummary.org_packages?.unpaid_amount_cny, { digits: 0 })}
                         </div>
-                        <div className="text-xs text-gray-400 mt-1">
+                        <div className="text-xs text-gray-500 mt-1">
                           共 {finSummary.org_packages?.packages_count || 0} 个采购课时包
                         </div>
                       </CardContent>
@@ -2354,8 +2561,43 @@ export default function Reports() {
                   {finSummary.receivables && (
                     <Card>
                       <CardContent className="p-5 space-y-2">
-                        <div className="text-xs font-semibold text-gray-500">待收（时点值，三列披露）</div>
+                        <div className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">待收（三列披露）<SnapshotBadge /></div>
                         <ReceivablesThreeColumns receivables={finSummary.receivables} />
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {filledTrend.length > 0 && (
+                    <Card>
+                      <CardHeader className="pb-3 border-b border-gray-100">
+                        <h3 className="font-bold text-gray-800 text-sm">月度趋势（充值 / 消课估算）</h3>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          趋势期间 {trendPeriodLabel}
+                          {trendKpiMismatch && <span className="text-amber-800 font-medium">，与上方 KPI 期间（{fromDate} 至 {toDate}）不一致，勿直接对比合计</span>}
+                          ；教师成本与毛利机构端不展示
+                        </p>
+                      </CardHeader>
+                      <CardContent className="p-5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                          {filledTrend.map((t) => (
+                            <div key={t.month} className="p-3 rounded-xl border bg-gray-50/70 border-gray-200">
+                              <div className="flex items-center justify-between font-semibold text-xs text-gray-800 border-b border-gray-200 pb-1.5">
+                                <span>{t.month}</span>
+                                {t.__missing && <Badge variant="secondary" className="text-[9px] px-1 py-0">无数据</Badge>}
+                              </div>
+                              <div className="space-y-1 text-xs pt-1">
+                                <div className="flex justify-between text-emerald-700">
+                                  <span>充值:</span>
+                                  <span className="font-medium">{t.__missing || t.recharge_cny == null ? '无数据' : fmtMoney(t.recharge_cny, { digits: 0 })}</span>
+                                </div>
+                                <div className="flex justify-between text-blue-700">
+                                  <span>消课估算:</span>
+                                  <span className="font-medium">{t.__missing || t.consumption_revenue_cny == null ? '无数据' : fmtMoney(t.consumption_revenue_cny, { digits: 0 })}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </CardContent>
                     </Card>
                   )}
@@ -2387,8 +2629,8 @@ export default function Reports() {
                                   <td className="py-3 px-4">{it.period_start} ~ {it.period_end}</td>
                                   <td className="py-3 px-4 text-center">{it.total_classes}</td>
                                   <td className="py-3 px-4 text-center">{it.total_hours}h</td>
-                                  <td className="py-3 px-4 text-right font-bold">¥{it.amount_due_cny.toLocaleString()}</td>
-                                  <td className="py-3 px-4 text-right text-emerald-600">¥{it.paid_amount_cny.toLocaleString()}</td>
+                                  <td className="py-3 px-4 text-right font-bold">{fmtMoney(it.amount_due_cny, { digits: 0 })}</td>
+                                  <td className="py-3 px-4 text-right text-emerald-600">{fmtMoney(it.paid_amount_cny, { digits: 0 })}</td>
                                   <td className="py-3 px-4 text-center">
                                     <Badge variant={it.status === 'paid' ? 'success' : 'warning'}>
                                       {it.status === 'paid' ? '已结清' : '待确认/未结'}
@@ -2398,7 +2640,7 @@ export default function Reports() {
                               ))
                             ) : (
                               <tr>
-                                <td colSpan="7" className="py-8 text-center text-gray-400">
+                                <td colSpan="7" className="py-8 text-center text-gray-500">
                                   期间暂无结算单
                                 </td>
                               </tr>
@@ -2446,8 +2688,9 @@ export default function Reports() {
                     维护 PHP→CNY 月度参考汇率
                   </h3>
                   <button
+                    type="button" aria-label="关闭汇率维护"
                     onClick={() => setFxModalOpen(false)}
-                    className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                    className="text-gray-500 hover:text-gray-600 p-1 rounded-lg"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2467,7 +2710,7 @@ export default function Reports() {
                       placeholder="2026-10"
                       className="w-full text-xs px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
                     />
-                    <p className="text-[11px] text-gray-400 mt-1">以教师结算单 period_end 所在月为准</p>
+                    <p className="text-[11px] text-gray-500 mt-1">以教师结算单 period_end 所在月为准</p>
                   </div>
 
                   <div>
@@ -2484,7 +2727,7 @@ export default function Reports() {
                       placeholder="0.1240"
                       className="w-full text-xs px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
                     />
-                    <p className="text-[11px] text-gray-400 mt-1">例如 0.1240，表示 100 菲律宾比索折合 12.4 元人民币</p>
+                    <p className="text-[11px] text-gray-500 mt-1">例如 0.1240，表示 100 菲律宾比索折合 12.4 元人民币</p>
                   </div>
 
                   <div>
@@ -2530,7 +2773,7 @@ export default function Reports() {
 
       {/* ─── 阶段 A：学习分析核心内容 ─── */}
       {activeTab === 'learning' && (
-        <div className="space-y-6">
+        <div className="space-y-6" role="tabpanel" aria-label="学习分析">
           {summaryError ? (
             <Card className="border-danger-200 bg-danger-50">
               <CardContent className="p-4 text-sm text-danger-700 flex items-center justify-between">
@@ -2538,7 +2781,7 @@ export default function Reports() {
                   <AlertTriangle className="w-5 h-5 shrink-0" />
                   <span>学习分析加载失败：{summaryError}（不展示假 0）</span>
                 </div>
-                <Button size="sm" variant="outline" onClick={fetchSummary}>重试</Button>
+                <Button size="sm" variant="outline" onClick={fetchSummary} aria-label="重试加载学习分析">重试</Button>
               </CardContent>
             </Card>
           ) : (
@@ -2561,7 +2804,7 @@ export default function Reports() {
                 <div className="mt-2 text-xs text-gray-500 flex items-center justify-between">
                   <span>剩余总课时:</span>
                   <span className="font-semibold text-gray-700">
-                    {summaryLoading ? '...' : summary?.hour_health?.total_remaining_hours || 0} 节
+                    {summaryLoading ? '...' : summary?.hour_health?.total_remaining_hours || 0} 节 <SnapshotBadge />
                   </span>
                 </div>
               </CardContent>
@@ -2602,7 +2845,7 @@ export default function Reports() {
                   <span>
                     {summaryLoading ? '...' : (summary?.competency_scores?.period?.dimensions?.overall ?? '--')}
                   </span>
-                  <span className="text-xs text-gray-400 font-normal">/ 5.0 分</span>
+                  <span className="text-xs text-gray-500 font-normal">/ 5.0 分</span>
                 </div>
                 <div className="mt-2 text-xs text-gray-500 flex items-center justify-between">
                   <span>本期评分覆盖率:</span>
@@ -2642,16 +2885,16 @@ export default function Reports() {
                 <div>
                   <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-primary-600" />
-                    课时健康分布（剩余课时）
+                    课时健康分布（剩余课时） <SnapshotBadge />
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-500 mt-0.5">
                     口径：剩余课时 = students.total_hours − used_hours
                   </p>
                 </div>
               </CardHeader>
               <CardContent className="space-y-5">
                 {summaryLoading ? (
-                  <div className="h-32 flex items-center justify-center text-sm text-gray-400">加载中...</div>
+                  <div className="h-32 flex items-center justify-center text-sm text-gray-500">加载中...</div>
                 ) : (
                   <>
                     {/* 轻量可视化：横向堆叠条形 */}
@@ -2736,12 +2979,12 @@ export default function Reports() {
                     <Users className="w-4 h-4 text-indigo-600" />
                     学员生命周期状态
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">系统全量建档学员分布</p>
+                  <p className="text-xs text-gray-500 mt-0.5">系统全量建档学员分布</p>
                 </div>
               </CardHeader>
               <CardContent>
                 {summaryLoading ? (
-                  <div className="h-32 flex items-center justify-center text-sm text-gray-400">加载中...</div>
+                  <div className="h-32 flex items-center justify-center text-sm text-gray-500">加载中...</div>
                 ) : (
                   <div className="space-y-4">
                     {[
@@ -2804,7 +3047,7 @@ export default function Reports() {
                     <Award className="w-4 h-4 text-amber-500" />
                     五维核心能力综合评分与覆盖率
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-500 mt-0.5">
                     数据源：classes.fb_score_*（1–5星评分，按已完成课程现算）
                   </p>
                 </div>
@@ -2818,7 +3061,7 @@ export default function Reports() {
             </CardHeader>
             <CardContent>
               {summaryLoading ? (
-                <div className="h-40 flex items-center justify-center text-sm text-gray-400">加载中...</div>
+                <div className="h-40 flex items-center justify-center text-sm text-gray-500">加载中...</div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {/* 左栏：五维分值横向柱形 */}
@@ -2879,7 +3122,7 @@ export default function Reports() {
                       )}
                     </div>
 
-                    <div className="text-xs text-gray-400 py-6 text-center">
+                    <div className="text-xs text-gray-500 py-6 text-center">
                       {(isUnimplemented(summary?.unimplemented, 'competency_scores.monthly_trend')
                         || summary?.competency_scores?.monthly_trend == null)
                         ? '月度评分趋势后端尚未真统计，未接入（不拿空表冒充「暂无记录」）'
@@ -2901,14 +3144,14 @@ export default function Reports() {
                     <BookOpen className="w-4 h-4 text-emerald-600" />
                     教材分布与在学进度
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-500 mt-0.5">
                     数据源：student_textbook_progress + textbooks
                   </p>
                 </div>
               </CardHeader>
               <CardContent className="p-0">
                 {summaryLoading ? (
-                  <div className="h-32 flex items-center justify-center text-sm text-gray-400">加载中...</div>
+                  <div className="h-32 flex items-center justify-center text-sm text-gray-500">加载中...</div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -2926,20 +3169,20 @@ export default function Reports() {
                         {(isUnimplemented(summary?.unimplemented, 'textbook_distribution')
                           || summary?.textbook_distribution == null) ? (
                           <tr>
-                            <td colSpan={6} className="py-8 text-center text-gray-400">
+                            <td colSpan={6} className="py-8 text-center text-gray-500">
                               教材分布后端尚未真统计，未接入（不拿空表冒充「暂无记录」）
                             </td>
                           </tr>
                         ) : summary.textbook_distribution.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="py-8 text-center text-gray-400">暂无记录</td>
+                            <td colSpan={6} className="py-8 text-center text-gray-500">暂无记录</td>
                           </tr>
                         ) : (
                           summary.textbook_distribution.map(tb => (
                             <tr key={tb.textbook_code} className="hover:bg-gray-50/60">
                               <td className="py-3 px-4 font-medium text-gray-800">
                                 <div>{tb.textbook_name}</div>
-                                <div className="text-[11px] text-gray-400">{tb.textbook_code}</div>
+                                <div className="text-[11px] text-gray-500">{tb.textbook_code}</div>
                               </td>
                               <td className="py-3 px-3 text-gray-600">
                                 {tb.series || '--'} ({tb.level || '--'})
@@ -2977,12 +3220,12 @@ export default function Reports() {
                     <Award className="w-4 h-4 text-indigo-600" />
                     里程碑阶段报告
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5">口径：迁移030现行标准(8/30/60/100/升级)</p>
+                  <p className="text-xs text-gray-500 mt-0.5">口径：迁移030现行标准(8/30/60/100/升级)</p>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
                 {summaryLoading ? (
-                  <div className="h-32 flex items-center justify-center text-sm text-gray-400">加载中...</div>
+                  <div className="h-32 flex items-center justify-center text-sm text-gray-500">加载中...</div>
                 ) : (
                   <>
                     {[
@@ -2995,7 +3238,7 @@ export default function Reports() {
                       <div key={m.key} className="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg">
                         <div>
                           <div className="text-xs font-semibold text-gray-800">{m.label}</div>
-                          <div className="text-[11px] text-gray-400">{m.badge}</div>
+                          <div className="text-[11px] text-gray-500">{m.badge}</div>
                         </div>
                         <span className="text-base font-bold text-primary-600">
                           {m.count} <span className="text-xs font-normal text-gray-500">份</span>
@@ -3024,7 +3267,7 @@ export default function Reports() {
                   <AlertTriangle className="w-4 h-4 text-danger-600" />
                   流失预警名单（保续费与召回跟踪）
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-xs text-gray-500 mt-0.5">
                   预警口径：在读学员命中任一项即入名单——剩余课时 ≤2 节 / ≥14 天未完课（含无完课记录）/ 口语·听力均分 &lt;3；命中 ≥2 项为高危，命中 1 项为关注
                 </p>
               </div>
@@ -3055,7 +3298,7 @@ export default function Reports() {
                   <tbody className="divide-y divide-gray-100">
                     {riskLoading ? (
                       <tr>
-                        <td colSpan={7} className="py-12 text-center text-gray-400">
+                        <td colSpan={7} className="py-12 text-center text-gray-500">
                           <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-primary-500" />
                           正在核算流失预警名单...
                         </td>
@@ -3064,12 +3307,12 @@ export default function Reports() {
                       <tr>
                         <td colSpan={7} className="py-12 text-center text-rose-500">
                           <span>预警名单加载失败: {riskError}</span>
-                          <button onClick={fetchRiskStudents} className="ml-2 text-primary-600 underline text-xs">重试</button>
+                          <button type="button" onClick={fetchRiskStudents} aria-label="重试加载流失预警名单" className="ml-2 text-primary-600 underline text-xs">重试</button>
                         </td>
                       </tr>
                     ) : (riskData?.students || []).length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-12 text-center text-gray-400">
+                        <td colSpan={7} className="py-12 text-center text-gray-500">
                           <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-success-500 opacity-60" />
                           太棒了！当前没有命中预警条件的在读学员。
                         </td>
@@ -3092,10 +3335,10 @@ export default function Reports() {
                               <div className="font-bold text-gray-800">
                                 {st.name || '未命名学员'}
                                 {st.english_name && (
-                                  <span className="text-gray-400 font-normal ml-1.5">({st.english_name})</span>
+                                  <span className="text-gray-500 font-normal ml-1.5">({st.english_name})</span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-gray-400 mt-0.5">ID: #{st.student_id}</div>
+                              <div className="text-[11px] text-gray-500 mt-0.5">ID: #{st.student_id}</div>
                             </td>
                             <td className="py-3 px-3 text-gray-600">{orgName}</td>
                             <td className="py-3 px-3 text-center">
@@ -3104,11 +3347,11 @@ export default function Reports() {
                               </Badge>
                             </td>
                             <td className="py-3 px-3 text-center text-gray-600 font-mono">
-                              {st.last_class_date || <span className="text-gray-400">无完课记录</span>}
+                              {st.last_class_date || <span className="text-gray-500">无完课记录</span>}
                             </td>
                             <td className="py-3 px-3 text-center">
                               {st.days_since_last_class === null || st.days_since_last_class === undefined ? (
-                                <span className="text-gray-400">—</span>
+                                <span className="text-gray-500">—</span>
                               ) : (
                                 <span className={`font-bold ${st.days_since_last_class >= 14 ? 'text-danger-600' : 'text-gray-700'}`}>
                                   {st.days_since_last_class} 天
@@ -3195,8 +3438,9 @@ export default function Reports() {
                 数据报表中心 · 核心口径说明
               </h3>
               <button
+                type="button" aria-label="关闭口径说明"
                 onClick={() => setShowCaliberModal(false)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors"
+                className="text-gray-500 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
