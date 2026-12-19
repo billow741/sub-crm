@@ -65,7 +65,7 @@ export default function TeacherPayments() {
   const [voucherForm, setVoucherForm] = useState({
     teacher_id: '',
     amount: '',
-    voucher_type: 'advance', // 固定预付款；「结算付款」死选项已下线（无结算单选择器），结算付款走结算单列表「支付结清」绑定具体单
+    voucher_type: 'advance', // 'advance' 预付（FIFO核销未结+余留预付）| 'settlement' 指定结算单付款（须选单）
     settlement_id: '',
     payment_method: 'gcash',
     paid_at: new Date().toISOString().split('T')[0],
@@ -378,6 +378,13 @@ export default function TeacherPayments() {
     setShowVoucherModal(true);
   };
 
+  // 指定结算单付款：该教师待付/部分付款的结算单（payments 已全量分页拉取）
+  const settlementBalanceDue = (p) => p.balance_due !== undefined
+    ? Number(p.balance_due) : Math.max(0, (p.total_amount || 0) - (p.paid_amount || 0));
+  const voucherUnpaidSettlements = payments.filter(p =>
+    voucherForm.teacher_id && p.teacher_id === parseInt(voucherForm.teacher_id)
+    && (p.status === 'pending' || p.status === 'partial') && settlementBalanceDue(p) > 0.001);
+
   const handleCreateVoucher = async (e) => {
     e.preventDefault();
     if (submittingVoucher) return; // 提交中防连点（按钮 disabled 之外再挡一层）
@@ -385,20 +392,32 @@ export default function TeacherPayments() {
       showToast('请完整填写教师和有效付款金额', 'error');
       return;
     }
+    const isSettlementPay = voucherForm.voucher_type === 'settlement';
+    if (isSettlementPay) {
+      const target = voucherUnpaidSettlements.find(p => p.id === parseInt(voucherForm.settlement_id));
+      if (!target) {
+        showToast('请选择要付款的结算单（该教师暂无待付结算单时请改选预付薪资）', 'error');
+        return;
+      }
+      if (parseFloat(voucherForm.amount) > settlementBalanceDue(target) + 0.001) {
+        showToast(`付款金额超过该结算单待付余额 ₱${settlementBalanceDue(target).toFixed(2)}`, 'error');
+        return;
+      }
+    }
     const idempotencyKey = voucherIdempotencyKey || newIdempotencyKey('voucher');
     if (!voucherIdempotencyKey) setVoucherIdempotencyKey(idempotencyKey);
     setSubmittingVoucher(true);
     try {
       const res = await teacherPaymentOps.createVoucher({
         ...voucherForm,
-        voucher_type: 'advance',
+        voucher_type: isSettlementPay ? 'settlement' : 'advance',
         teacher_id: parseInt(voucherForm.teacher_id),
         amount: parseFloat(voucherForm.amount),
-        settlement_id: null,
+        settlement_id: isSettlementPay ? parseInt(voucherForm.settlement_id) : null,
         idempotency_key: idempotencyKey
       });
 
-      showToast(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: 预付款\n金额: ₱${voucherForm.amount}`, 'success');
+      showToast(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: ${isSettlementPay ? '结算付款' : '预付款'}\n金额: ₱${voucherForm.amount}`, 'success');
       setShowVoucherModal(false);
       loadAllData();
     } catch (err) {
@@ -1517,7 +1536,7 @@ export default function TeacherPayments() {
                   <label className="block text-sm font-semibold text-gray-700 mb-1">收款教师 *</label>
                   <select
                     value={voucherForm.teacher_id}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, teacher_id: e.target.value })}
+                    onChange={(e) => setVoucherForm({ ...voucherForm, teacher_id: e.target.value, settlement_id: '' })}
                     className="w-full px-3.5 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 text-sm"
                     required
                   >
@@ -1530,12 +1549,59 @@ export default function TeacherPayments() {
 
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">付款凭证类型</label>
-                  <div className="flex items-center gap-2 p-3 border border-sky-500 bg-sky-50 text-sky-900 rounded-xl text-sm font-medium">
-                    <span>预付薪资 (Advance)</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={`flex items-center gap-2 p-3 border rounded-xl text-sm font-medium cursor-pointer ${voucherForm.voucher_type === 'settlement' ? 'border-emerald-500 bg-emerald-50 text-emerald-900' : 'border-gray-200 text-gray-600'}`}>
+                      <input
+                        type="radio"
+                        name="voucher_type"
+                        checked={voucherForm.voucher_type === 'settlement'}
+                        onChange={() => setVoucherForm({ ...voucherForm, voucher_type: 'settlement' })}
+                      />
+                      <span>结算付款</span>
+                    </label>
+                    <label className={`flex items-center gap-2 p-3 border rounded-xl text-sm font-medium cursor-pointer ${voucherForm.voucher_type === 'advance' ? 'border-sky-500 bg-sky-50 text-sky-900' : 'border-gray-200 text-gray-600'}`}>
+                      <input
+                        type="radio"
+                        name="voucher_type"
+                        checked={voucherForm.voucher_type === 'advance'}
+                        onChange={() => setVoucherForm({ ...voucherForm, voucher_type: 'advance', settlement_id: '' })}
+                      />
+                      <span>预付薪资 (Advance)</span>
+                    </label>
                   </div>
-                  <p className="text-[11px] text-gray-500 mt-1">
-                    💡 预付款可在该教师未来生成结算单时自动扣减抵充。结算单付款请到「结算单列表」对具体结算单点「支付结清」，以绑定核销对象。
-                  </p>
+                  {voucherForm.voucher_type === 'settlement' ? (
+                    <div className="mt-2">
+                      <label className="block text-sm font-semibold text-gray-700 mb-1">选择结算单 *</label>
+                      <select
+                        value={voucherForm.settlement_id}
+                        onChange={(e) => {
+                          const target = voucherUnpaidSettlements.find(p => p.id === parseInt(e.target.value));
+                          setVoucherForm({
+                            ...voucherForm,
+                            settlement_id: e.target.value,
+                            amount: target ? settlementBalanceDue(target).toFixed(2) : voucherForm.amount
+                          });
+                        }}
+                        className="w-full px-3.5 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 text-sm"
+                        required
+                      >
+                        <option value="">{voucherForm.teacher_id ? '请选择结算单...' : '请先选择教师...'}</option>
+                        {voucherUnpaidSettlements.map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.period_start} ~ {p.period_end} · 待付 ₱{settlementBalanceDue(p).toFixed(2)}（应结 ₱{(p.total_amount || 0).toFixed(2)}）
+                          </option>
+                        ))}
+                      </select>
+                      {voucherForm.teacher_id && voucherUnpaidSettlements.length === 0 && (
+                        <p className="text-[11px] text-amber-600 mt-1">该教师暂无待付结算单，请先生成结算单，或改选「预付薪资」。</p>
+                      )}
+                      <p className="text-[11px] text-gray-500 mt-1">💡 金额已按所选结算单待付余额填好，可改小做部分付款，不可超过待付余额。</p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      💡 预付款会先按时间顺序核销该教师已有未结清结算单，剩余部分留作预付、未来结算时抵充。要指定付某一张结算单，请选「结算付款」。
+                    </p>
+                  )}
                 </div>
 
                 <div>
