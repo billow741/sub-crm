@@ -155,20 +155,23 @@ function giftChannelText(gift) {
   return `赠送单 ${gift.payment_hours ?? 0}h/${gift.payment_count ?? 0} 笔 · 手工赠送 ${gift.ledger_hours ?? 0}h/${gift.ledger_count ?? 0} 笔；不计现金收入，课时计入分母摊薄学员级单价`;
 }
 
-// 汇率回传（包0 §8）：teacher_cost.rate/rate_month 为实际折算汇率；
+// 汇率回传（包0 §8 + 包C快照）：teacher_cost.rate/rate_month 为实际折算汇率；
 // 单一汇率给值，多汇率 rate=null + fx_rates_used[] 清单，缺失 fx_missing=true。
+// 包C：逐单优先建单汇率快照，fx_snapshot_count/fx_live_count 分列，fallback 标参考并告警。
 function fmtFxRate(tc) {
   if (!tc) return '—';
   if (tc.fx_missing) return '汇率未设置（成本未折算）';
+  const snapNote = (tc.fx_snapshot_count || tc.fx_live_count)
+    ? ` · 快照${tc.fx_snapshot_count || 0}单/现行${tc.fx_live_count || 0}单` : '';
   if (tc.rate !== null && tc.rate !== undefined) {
-    return `汇率 1 PHP = ¥${tc.rate}（${tc.rate_month || ''}${tc.rate_is_fallback ? ' 参考' : ''}）`;
+    return `汇率 1 PHP = ¥${tc.rate}（${tc.rate_month || ''}${tc.rate_is_fallback ? ' 参考' : ''}）${snapNote}`;
   }
   const used = Array.isArray(tc.fx_rates_used) ? tc.fx_rates_used : null;
   if (used && used.length > 1) {
-    return `多汇率逐单折算：${used.map((u) => `${u.month} ¥${u.rate ?? '—'}${u.rate_is_fallback ? '(参考)' : ''}`).join(' · ')}`;
+    return `多汇率逐单折算：${used.map((u) => `${u.month} ¥${u.rate ?? '—'}${u.rate_is_fallback ? '(参考)' : ''}${u.fx_source === 'snapshot' ? '(快照)' : ''}`).join(' · ')}${snapNote}`;
   }
   if (used && used.length === 1 && used[0].rate !== null && used[0].rate !== undefined) {
-    return `汇率 1 PHP = ¥${used[0].rate}（${used[0].rate_month || used[0].month}${used[0].rate_is_fallback ? ' 参考' : ''}）`;
+    return `汇率 1 PHP = ¥${used[0].rate}（${used[0].rate_month || used[0].month}${used[0].rate_is_fallback ? ' 参考' : ''}）${snapNote}`;
   }
   if (used) return '期间无教师结算，无折算汇率';
   return '按结算月逐单折算（多汇率或期间无结算）';
@@ -1475,11 +1478,11 @@ export default function Reports() {
                 </div>
               )}
 
-              {isAdmin && !finSummary.teacher_cost?.fx_missing && finSummary.teacher_cost?.rate_is_fallback && finSummary.teacher_cost?.rate_month && (
+              {isAdmin && !finSummary.teacher_cost?.fx_missing && (finSummary.teacher_cost?.fx_alert || finSummary.teacher_cost?.rate_is_fallback) && (
                 <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2.5 text-blue-800 text-xs sm:text-sm">
                   <Info className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>
-                    <strong>汇率回退提示：</strong> 结算月未录入独立汇率，已自动采用不晚于该月的最近汇率。{fmtFxRate(finSummary.teacher_cost)}。
+                    <strong>汇率回退提示：</strong> 有结算单建单时结算月未录入独立汇率，汇率快照采用不晚于该月的最近汇率（fallback），人民币金额为参考值。{fmtFxRate(finSummary.teacher_cost)}。
                   </span>
                 </div>
               )}

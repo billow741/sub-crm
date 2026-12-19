@@ -55,7 +55,8 @@ export default function TeacherPayments() {
     period_end: '',
     notes: '',
     manual_amount: '', // 手工调整应结总额（留空=自动测算金额）
-    adjust_reason: '' // 手工金额与自动金额不同时必填
+    adjust_reason: '', // 手工金额与自动金额不同时必填
+    is_supplement: false // 包C补充结算：补录进已结周期，只结未进快照的课
   });
 
   // 2. 录入付款单 / 预付款
@@ -87,6 +88,11 @@ export default function TeacherPayments() {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [detailData, setDetailData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // 4b. 取消结算单（包C：须填原因，核销标记冲回不删）
+  const [cancellingSettlement, setCancellingSettlement] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [submittingCancel, setSubmittingCancel] = useState(false);
 
   // 5. 教师时薪设置
   const [showRateModal, setShowRateModal] = useState(false);
@@ -286,7 +292,8 @@ export default function TeacherPayments() {
       period_end: '',
       notes: '',
       manual_amount: '',
-      adjust_reason: ''
+      adjust_reason: '',
+      is_supplement: false
     });
     setSettlementPreview(null);
     // 每次打开表单生成一枚幂等键：双击/重试同一单不重复建单
@@ -353,7 +360,9 @@ export default function TeacherPayments() {
       loadAllData();
     } catch (err) {
       if (err.status === 409) {
-        showToast('该教师此结算周期与已有结算单重叠，未重复建单。请核对周期后重试。\n' + err.message, 'error');
+        showToast((formData.is_supplement
+          ? '补充结算未建单（无未结课或课已结过）。\n'
+          : '该教师此结算周期与已有结算单重叠，未重复建单。补录课补结可勾选「补充结算」。\n') + err.message, 'error');
       } else {
         showToast('创建结算单失败: ' + err.message, 'error');
       }
@@ -479,19 +488,32 @@ export default function TeacherPayments() {
   };
 
   // ── 结算单取消与删除 ──
-  const handleCancelSettlement = async (id) => {
-    if (!confirm('确认取消此结算单？取消后将自动释放/反冲所有已核销的付款单额度。')) return;
+  const handleCancelSettlement = (payment) => {
+    setCancellingSettlement(payment);
+    setCancelReason('');
+  };
+
+  const confirmCancelSettlement = async (e) => {
+    e.preventDefault();
+    if (!cancellingSettlement || submittingCancel) return;
+    if (!cancelReason.trim()) {
+      showToast('取消结算必须填写原因', 'error');
+      return;
+    }
+    setSubmittingCancel(true);
     try {
-      await teacherPaymentOps.cancel(id);
-      showToast('结算单已取消，核销额度已释放', 'success');
+      await teacherPaymentOps.cancel(cancellingSettlement.id, cancelReason.trim());
+      showToast('结算单已取消，核销已标记冲回（历史保留）', 'success');
+      setCancellingSettlement(null);
       loadAllData();
     } catch (err) {
       showToast('取消失败: ' + err.message, 'error');
     }
+    setSubmittingCancel(false);
   };
 
   const handleDeleteSettlement = async (id) => {
-    if (!confirm('确定要彻底删除此结算记录吗？')) return;
+    if (!confirm('确定要删除此结算记录吗？有核销历史（含已冲回）的结算单留痕禁止删除，后端会拒绝。')) return;
     try {
       await teacherPaymentOps.delete(id);
       showToast('结算记录已删除', 'success');
@@ -982,6 +1004,16 @@ export default function TeacherPayments() {
                           <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${statusMeta.color}`}>
                             {statusMeta.label}
                           </span>
+                          {payment.is_supplement && (
+                            <span className="px-2 py-0.5 text-xs font-semibold rounded-full border text-indigo-700 bg-indigo-50 border-indigo-200">
+                              补充单{payment.supplement_of ? ` · 补 #${payment.supplement_of}` : ''}
+                            </span>
+                          )}
+                          {payment.snapshot_missing && (
+                            <span className="px-2 py-0.5 text-xs font-semibold rounded-full border text-amber-700 bg-amber-50 border-amber-200">
+                              历史单无课快照
+                            </span>
+                          )}
                         </div>
                         
                         <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-600 bg-gray-50 w-fit px-2.5 py-1 rounded-lg">
@@ -1012,6 +1044,12 @@ export default function TeacherPayments() {
                             </>
                           )}
                         </div>
+                        {payment.status === 'cancelled' && payment.cancel_reason && (
+                          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-2.5 py-1 w-fit">
+                            取消原因：{payment.cancel_reason}
+                            {payment.cancelled_at && <span className="text-rose-500">（{String(payment.cancelled_at).slice(0, 10)}）</span>}
+                          </div>
+                        )}
                         {payment.adjust_reason && (
                           <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1 w-fit">
                             手工调整原因：{payment.adjust_reason}
@@ -1032,6 +1070,18 @@ export default function TeacherPayments() {
                           </div>
                         </div>
 
+                        <div className="text-[11px] text-gray-500">
+                          {payment.fx_rate != null ? (
+                            <span className={payment.fx_alert ? 'text-amber-700 font-medium' : ''}>
+                              {payment.fx_source === 'snapshot' ? '汇率快照' : '现行汇率（无快照）'} {payment.fx_rate}
+                              {payment.fx_rate_month ? `（${payment.fx_rate_month}）` : ''}
+                              {payment.fx_is_fallback ? ' ⚠️ fallback' : ''}
+                              {payment.amount_cny != null ? ` · ≈¥${Number(payment.amount_cny).toFixed(2)}` : ''}
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-medium">⚠️ 汇率缺失，人民币金额未折算</span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 text-xs">
                           <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
                             已付: ₱{paidAmt.toFixed(2)}
@@ -1059,7 +1109,7 @@ export default function TeacherPayments() {
                                 支付结清
                               </Button>
                               <button 
-                                onClick={() => handleCancelSettlement(payment.id)} 
+                                onClick={() => handleCancelSettlement(payment)} 
                                 className="text-gray-400 hover:text-danger-600 p-1.5 rounded hover:bg-gray-50" 
                                 title="取消结算单 (释放核销)"
                               >
@@ -1387,6 +1437,19 @@ export default function TeacherPayments() {
                     />
                   </div>
                 </div>
+
+                <label className="flex items-start gap-2 p-3 border border-indigo-100 bg-indigo-50/60 rounded-xl text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.is_supplement}
+                    onChange={(e) => setFormData({ ...formData, is_supplement: e.target.checked })}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="font-bold text-indigo-900">补充结算</span>
+                    <span className="text-indigo-700">：补录课进了已结周期时勾选，周期可与原单重叠，只结还没进任何结算单的课；无未结课不建单。下方预览含已结课，实际金额以建单结果为准。</span>
+                  </span>
+                </label>
 
                 <button
                   type="button"
@@ -1842,6 +1905,37 @@ export default function TeacherPayments() {
                     </div>
                   )}
 
+                  <div className="bg-white border border-gray-200 rounded-xl p-3.5 text-xs text-gray-600 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>
+                      汇率：{detailData.payment?.fx_rate != null
+                        ? <b className={detailData.payment?.fx_alert ? 'text-amber-700' : 'text-gray-800'}>
+                            {detailData.payment.fx_source === 'snapshot' ? '快照' : '现行（无快照）'} {detailData.payment.fx_rate}
+                            {detailData.payment.fx_rate_month ? `（${detailData.payment.fx_rate_month}）` : ''}
+                            {detailData.payment.fx_is_fallback ? ' ⚠️ fallback' : ''}
+                            {detailData.payment.amount_cny != null ? ` · ≈¥${Number(detailData.payment.amount_cny).toFixed(2)}` : ''}
+                          </b>
+                        : <b className="text-amber-700">⚠️ 缺失，未折算人民币</b>}
+                    </span>
+                    {detailData.payment?.is_supplement && (
+                      <span className="text-indigo-700 font-medium">
+                        补充单{detailData.payment.supplement_of ? `（补 #${detailData.payment.supplement_of}）` : ''}
+                      </span>
+                    )}
+                    <span>{detailData.details_estimated
+                      ? '⚠️ 历史单无课快照，下方课明细按周期测算（估算）'
+                      : '课明细按建单快照'}</span>
+                  </div>
+
+                  {detailData.payment?.status === 'cancelled' && detailData.payment?.cancel_reason && (
+                    <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-sm text-rose-800">
+                      <span className="font-bold">已取消，原因：</span>{detailData.payment.cancel_reason}
+                      {detailData.payment.cancelled_at && (
+                        <span className="text-rose-500">（{String(detailData.payment.cancelled_at).slice(0, 10)}）</span>
+                      )}
+                      <span className="block text-xs text-rose-600 mt-1">核销已标记冲回、额度已释放，冲回历史保留在下方。</span>
+                    </div>
+                  )}
+
                   {/* 核销付款凭证列表 */}
                   <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
                     <div className="flex items-center justify-between border-b border-gray-100 pb-2">
@@ -1849,8 +1943,15 @@ export default function TeacherPayments() {
                         <Wallet className="w-4 h-4 text-sky-600" />
                         已核销付款凭证 (Allocated Vouchers)
                       </h4>
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                        已付/已抵扣: ₱{(detailData.payment?.paid_amount || 0).toFixed(2)}
+                      <span className="flex items-center gap-2">
+                        {detailData.reversed_total > 0 && (
+                          <span className="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded">
+                            已冲回: ₱{Number(detailData.reversed_total).toFixed(2)}
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                          已付/已抵扣: ₱{(detailData.payment?.paid_amount || 0).toFixed(2)}
+                        </span>
                       </span>
                     </div>
 
@@ -1863,6 +1964,7 @@ export default function TeacherPayments() {
                               <th className="p-2">凭证类型</th>
                               <th className="p-2">支付方式</th>
                               <th className="p-2">支付日期</th>
+                              <th className="p-2">状态</th>
                               <th className="p-2 text-right">本次核销抵扣</th>
                             </tr>
                           </thead>
@@ -1879,7 +1981,17 @@ export default function TeacherPayments() {
                                 </td>
                                 <td className="p-2 text-gray-600">{PAYMENT_METHOD_MAP[a.payment_method] || a.payment_method}</td>
                                 <td className="p-2 text-gray-500">{a.paid_at?.split(' ')[0]}</td>
-                                <td className="p-2 text-right font-bold text-emerald-700">
+                                <td className="p-2">
+                                  {a.is_reversed || a.status === 'reversed' ? (
+                                    <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-rose-100 text-rose-700"
+                                      title={a.reversed_reason ? `冲回原因：${a.reversed_reason}` : undefined}>
+                                      已冲回{a.reversed_at ? ` ${String(a.reversed_at).slice(0, 10)}` : ''}
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-700">有效</span>
+                                  )}
+                                </td>
+                                <td className={`p-2 text-right font-bold ${a.is_reversed || a.status === 'reversed' ? 'text-gray-400 line-through' : 'text-emerald-700'}`}>
                                   ₱{a.allocated_amount?.toFixed(2)}
                                 </td>
                               </tr>
@@ -1947,6 +2059,49 @@ export default function TeacherPayments() {
             <div className="shrink-0 p-4 border-t border-gray-100 bg-white flex justify-end rounded-b-xl">
               <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>关闭</Button>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════
+          MODAL 4b: 取消结算单（包C：须填原因，核销标记冲回不删）
+         ════════════════════════════════════════════════════════════════ */}
+      {cancellingSettlement && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <Card className="w-full max-w-md shadow-2xl border-0">
+            <CardHeader className="border-b border-gray-100 pb-4">
+              <h2 className="text-lg font-bold text-gray-900">取消结算单</h2>
+            </CardHeader>
+            <CardContent className="p-5">
+              <form onSubmit={confirmCancelSettlement} className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  {cancellingSettlement.teacher_name} · {cancellingSettlement.period_start} ~ {cancellingSettlement.period_end}
+                  · ₱{cancellingSettlement.total_amount?.toFixed(2)}
+                </p>
+                <p className="text-xs text-gray-500">
+                  取消后已核销额度冲回付款单，核销记录标记「已冲回」保留历史、不删除；本单不可再付款，同周期可重建。
+                </p>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    取消原因 <span className="text-rose-600">*（必填）</span>
+                  </label>
+                  <textarea
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    rows={3}
+                    className={`w-full px-3.5 py-2 border rounded-xl focus:ring-2 text-sm ${cancelReason.trim() ? 'border-gray-200 focus:ring-primary-500' : 'border-rose-300 focus:ring-rose-400'}`}
+                    placeholder="如：周期填错作废重建 / 教师离职未上课"
+                    required
+                  />
+                </div>
+                <div className="flex gap-3 pt-2 border-t border-gray-100">
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => setCancellingSettlement(null)} disabled={submittingCancel}>返回</Button>
+                  <Button type="submit" variant="primary" className="flex-1 bg-rose-600 hover:bg-rose-700" disabled={submittingCancel || !cancelReason.trim()}>
+                    {submittingCancel ? '取消中...' : '确认取消'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
           </Card>
         </div>
       )}
