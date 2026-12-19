@@ -83,6 +83,8 @@ export default function Payments() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return; // 包A防重复：in-flight 拦截连点，幂等键防重试双入账
+    const idempotencyKey = paymentKey || newIdempotencyKey('payment');
+    if (!paymentKey) setPaymentKey(idempotencyKey);
     setSubmitting(true);
     try {
       await paymentOps.add(formData.studentId, {
@@ -91,7 +93,7 @@ export default function Payments() {
         payment_method: formData.method,
         description: formData.notes,
         hours: parseFloat(formData.packageHours) || 0,
-        idempotency_key: paymentKey || newIdempotencyKey('payment')
+        idempotency_key: idempotencyKey
       });
 
       setShowModal(false);
@@ -462,8 +464,9 @@ export default function Payments() {
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h2 className="text-xl font-bold text-gray-800">添加收款</h2>
-              <button 
+              <button
                 onClick={() => setShowModal(false)}
+                disabled={submitting}
                 className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 关闭
@@ -599,6 +602,7 @@ export default function Payments() {
                 variant="outline"
                 type="button"
                 onClick={() => setShowModal(false)}
+                disabled={submitting}
                 className="flex-1 bg-white"
               >
                 取消
