@@ -487,9 +487,11 @@ export const teacherPaymentOps = {
     });
     return result.data;
   },
-  cancel: async (id) => {
+  cancel: async (id, cancelReason) => {
+    // 包C：取消须填原因，核销标记冲回不删
     const result = await request(`/teacher-payments/${id}/cancel`, {
       method: 'PATCH',
+      body: { cancel_reason: cancelReason },
     });
     return result.data;
   },
