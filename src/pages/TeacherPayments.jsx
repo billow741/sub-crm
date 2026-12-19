@@ -10,6 +10,7 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
+import { newIdempotencyKey } from '../utils/escapeHtml';
 
 export default function TeacherPayments() {
   // ── 导航与视图状态 ──
@@ -52,16 +53,19 @@ export default function TeacherPayments() {
     teacher_id: '',
     period_start: '',
     period_end: '',
-    notes: ''
+    notes: '',
+    manual_amount: '', // 手工调整应结总额（留空=自动测算金额）
+    adjust_reason: '' // 手工金额与自动金额不同时必填
   });
 
   // 2. 录入付款单 / 预付款
   const [showVoucherModal, setShowVoucherModal] = useState(false);
   const [submittingVoucher, setSubmittingVoucher] = useState(false);
+  const [voucherIdempotencyKey, setVoucherIdempotencyKey] = useState('');
   const [voucherForm, setVoucherForm] = useState({
     teacher_id: '',
     amount: '',
-    voucher_type: 'advance', // 'advance' | 'settlement'
+    voucher_type: 'advance', // 固定预付款；「结算付款」死选项已下线（无结算单选择器），结算付款走结算单列表「支付结清」绑定具体单
     settlement_id: '',
     payment_method: 'gcash',
     paid_at: new Date().toISOString().split('T')[0],
@@ -77,6 +81,7 @@ export default function TeacherPayments() {
   const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0]);
   const [payNotes, setPayNotes] = useState('');
   const [submittingPay, setSubmittingPay] = useState(false);
+  const [payIdempotencyKey, setPayIdempotencyKey] = useState('');
 
   // 4. 明细弹窗
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -258,7 +263,7 @@ export default function TeacherPayments() {
         if (!cancelled) {
           setSettlementPreview(stats);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           setSettlementPreview(null);
         }
@@ -279,13 +284,13 @@ export default function TeacherPayments() {
       teacher_id: initialTeacherId,
       period_start: '',
       period_end: '',
-      notes: ''
+      notes: '',
+      manual_amount: '',
+      adjust_reason: ''
     });
     setSettlementPreview(null);
     // 每次打开表单生成一枚幂等键：双击/重试同一单不重复建单
-    setSettlementIdempotencyKey(
-      (window.crypto?.randomUUID ? window.crypto.randomUUID() : `settle-${Date.now()}-${Math.random().toString(36).slice(2)}`)
-    );
+    setSettlementIdempotencyKey(newIdempotencyKey('settle'));
     setShowModal(true);
     if (initialTeacherId) {
       handleTeacherChangeInSettlement(initialTeacherId);
@@ -298,13 +303,33 @@ export default function TeacherPayments() {
   const handleCreateSettlement = async (e) => {
     e.preventDefault();
     if (creatingSettlement) return; // 双击禁用（按钮 disabled 之外再挡一层）
+    if (manualAmountNum !== null && (Number.isNaN(manualAmountNum) || manualAmountNum < 0)) {
+      showToast('手工调整金额须为不小于 0 的数字', 'error');
+      return;
+    }
+    if (manualDiffers && !formData.adjust_reason.trim()) {
+      showToast('手工金额与自动测算金额不同，必须填写调整原因', 'error');
+      return;
+    }
+    // 同一表单重试复用同键；键缺失时生成并存回 state，后续重试仍复用
+    const idempotencyKey = settlementIdempotencyKey || newIdempotencyKey('settle');
+    if (!settlementIdempotencyKey) setSettlementIdempotencyKey(idempotencyKey);
+    const adjust_reason = formData.adjust_reason;
+    const settlementForm = { ...formData };
+    delete settlementForm.manual_amount;
+    delete settlementForm.adjust_reason;
+    const payload = { ...settlementForm, idempotency_key: idempotencyKey };
+    if (manualAmountNum !== null) {
+      payload.total_amount = manualAmountNum; // 手工覆盖自动算薪
+      if (adjust_reason.trim()) payload.adjust_reason = adjust_reason.trim();
+    }
     setCreatingSettlement(true);
     try {
-      const result = await teacherPaymentOps.create({ ...formData, idempotency_key: settlementIdempotencyKey });
+      const result = await teacherPaymentOps.create(payload);
       const c50 = result.count_50min ?? 0;
       const c25 = result.count_25min ?? 0;
-      const r50 = result.rate_50min ?? result.hourly_rate ?? 0;
-      const r25 = result.rate_25min ?? 0;
+      const r50 = result.rate_50min || result.hourly_rate || 150;
+      const r25 = result.rate_25min || 70;
       const appliedAdv = result.applied_advance !== undefined ? result.applied_advance : (result.advance_deducted || 0);
       const balDue = result.balance_due !== undefined ? result.balance_due : (result.total_amount - appliedAdv);
 
@@ -313,6 +338,12 @@ export default function TeacherPayments() {
       msg += `• 50分钟课: ${c50}节 × ₱${r50} = ₱${c50 * r50}\n`;
       msg += `• 25分钟课: ${c25}节 × ₱${r25} = ₱${c25 * r25}\n`;
       msg += `• 应结总额: ₱${result.total_amount}\n`;
+      if (result.trial_count > 0) {
+        msg += `• 其中体验课: ${result.trial_count}节 = ₱${result.trial_amount ?? 0}（已计入总额）\n`;
+      }
+      if (manualAmountNum !== null && manualDiffers) {
+        msg += `• 手工调整: 自动 ₱${autoAmount ?? '-'} → ₱${manualAmountNum}，原因：${formData.adjust_reason.trim()}\n`;
+      }
       if (appliedAdv > 0) {
         msg += `\n⚡ 自动核销预付款: -₱${appliedAdv}\n`;
         msg += `• 待付余额: ₱${balDue} (${result.status === 'paid' ? '已全额结清' : '部分结清'})\n`;
@@ -331,11 +362,13 @@ export default function TeacherPayments() {
   };
 
   // ── 录入付款单 ──
-  const openCreateVoucherModal = (prefilledTeacherId = '', type = 'advance') => {
+  const openCreateVoucherModal = (prefilledTeacherId = '') => {
+    // 每次打开表单生成一枚幂等键：连点/超时重试同一笔预付款不重复入账
+    setVoucherIdempotencyKey(newIdempotencyKey('voucher'));
     setVoucherForm({
       teacher_id: prefilledTeacherId ? String(prefilledTeacherId) : '',
       amount: '',
-      voucher_type: type,
+      voucher_type: 'advance',
       settlement_id: '',
       payment_method: 'gcash',
       paid_at: new Date().toISOString().split('T')[0],
@@ -347,20 +380,25 @@ export default function TeacherPayments() {
 
   const handleCreateVoucher = async (e) => {
     e.preventDefault();
+    if (submittingVoucher) return; // 提交中防连点（按钮 disabled 之外再挡一层）
     if (!voucherForm.teacher_id || !voucherForm.amount || parseFloat(voucherForm.amount) <= 0) {
       showToast('请完整填写教师和有效付款金额', 'error');
       return;
     }
+    const idempotencyKey = voucherIdempotencyKey || newIdempotencyKey('voucher');
+    if (!voucherIdempotencyKey) setVoucherIdempotencyKey(idempotencyKey);
     setSubmittingVoucher(true);
     try {
       const res = await teacherPaymentOps.createVoucher({
         ...voucherForm,
+        voucher_type: 'advance',
         teacher_id: parseInt(voucherForm.teacher_id),
         amount: parseFloat(voucherForm.amount),
-        settlement_id: voucherForm.settlement_id ? parseInt(voucherForm.settlement_id) : null
+        settlement_id: null,
+        idempotency_key: idempotencyKey
       });
 
-      showToast(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: ${voucherForm.voucher_type === 'advance' ? '预付款' : '结算付款'}\n金额: ₱${voucherForm.amount}`, 'success');
+      showToast(`✅ 付款单录入成功！\n凭证号: ${res.voucher_no || res.id}\n类型: 预付款\n金额: ₱${voucherForm.amount}`, 'success');
       setShowVoucherModal(false);
       loadAllData();
     } catch (err) {
@@ -393,19 +431,24 @@ export default function TeacherPayments() {
     setPayMethod('gcash');
     setPayDate(new Date().toISOString().split('T')[0]);
     setPayNotes('');
+    // 每次打开付款表单生成一枚幂等键：连点/超时重试同一笔付款不重复核销
+    setPayIdempotencyKey(newIdempotencyKey('pay'));
     setShowPayModal(true);
   };
 
   const confirmPay = async (e) => {
     e.preventDefault();
-    if (!payingSettlement) return;
+    if (!payingSettlement || submittingPay) return; // 提交中防连点
+    const idempotencyKey = payIdempotencyKey || newIdempotencyKey('pay');
+    if (!payIdempotencyKey) setPayIdempotencyKey(idempotencyKey);
     setSubmittingPay(true);
     try {
       await teacherPaymentOps.markPaid(payingSettlement.id, {
         amount: payAmount ? parseFloat(payAmount) : undefined,
         payment_method: payMethod,
         paid_at: payDate,
-        notes: payNotes
+        notes: payNotes,
+        idempotency_key: idempotencyKey
       });
       showToast('结算单付款已记录', 'success');
       setShowPayModal(false);
@@ -456,8 +499,8 @@ export default function TeacherPayments() {
   // ── 教师时薪设置 ──
   const handleEditRate = (teacher) => {
     setEditingRateTeacher(teacher);
-    setRateValue(teacher.hourly_rate || '');
-    setRateValue25(teacher.hourly_rate_25 !== undefined && teacher.hourly_rate_25 !== null ? teacher.hourly_rate_25 : '80');
+    setRateValue(teacher.hourly_rate || 150);
+    setRateValue25(teacher.hourly_rate_25 || 70);
     setShowRateModal(true);
   };
 
@@ -531,6 +574,12 @@ export default function TeacherPayments() {
 
   const activeTeachers = teachers.filter(t => t.status === 'active');
 
+  // 手工调整金额：与自动测算金额不同（或自动金额未知）时 adjust_reason 必填
+  const manualAmountNum = formData.manual_amount === '' ? null : parseFloat(formData.manual_amount);
+  const autoAmount = settlementPreview?.total_amount ?? null;
+  const manualDiffers = manualAmountNum !== null && !Number.isNaN(manualAmountNum)
+    && (autoAmount === null || Math.abs(manualAmountNum - autoAmount) > 0.005);
+
   return (
     <div className="p-4 sm:p-6 relative min-h-screen space-y-6 max-w-7xl mx-auto">
       {/* ── 顶部标题与快捷操作 ── */}
@@ -550,7 +599,7 @@ export default function TeacherPayments() {
           </Button>
           <Button 
             variant="outline" 
-            onClick={() => openCreateVoucherModal('', 'advance')}
+            onClick={() => openCreateVoucherModal('')}
             className="border-primary-200 text-primary-700 bg-primary-50/50 hover:bg-primary-100"
           >
             <Wallet className="w-4 h-4 mr-1.5 text-primary-600" /> 录入付款 / 预付款
@@ -706,9 +755,9 @@ export default function TeacherPayments() {
                           </Badge>
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
-                          <span>50m: <span className="font-semibold text-gray-700">₱{t.hourly_rate || 0}</span></span>
+                          <span>50m: <span className="font-semibold text-gray-700">₱{t.hourly_rate || 150}</span></span>
                           <span className="text-gray-300">|</span>
-                          <span>25m: <span className="font-semibold text-gray-700">₱{t.hourly_rate_25 || 80}</span></span>
+                          <span>25m: <span className="font-semibold text-gray-700">₱{t.hourly_rate_25 || 70}</span></span>
                           <button 
                             onClick={() => handleEditRate(t)} 
                             className="text-primary-600 hover:text-primary-800 ml-1 p-0.5" 
@@ -788,7 +837,7 @@ export default function TeacherPayments() {
                         variant="outline" 
                         size="sm" 
                         className="flex-1 text-xs border-sky-200 text-sky-700 hover:bg-sky-50"
-                        onClick={() => openCreateVoucherModal(t.id, 'advance')}
+                        onClick={() => openCreateVoucherModal(t.id)}
                       >
                         <Wallet className="w-3.5 h-3.5 mr-1" /> 预付薪资
                       </Button>
@@ -928,10 +977,15 @@ export default function TeacherPayments() {
                               {payment.count_50min || 0}节50m + {payment.count_25min || 0}节25m
                             </span>
                           )}
+                          {payment.trial_count > 0 && (
+                            <span className="text-[11px] text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded font-medium">
+                              体验课 {payment.trial_count}节 · ₱{(payment.trial_amount || 0).toFixed(2)}
+                            </span>
+                          )}
                           <span className="w-1 h-1 rounded-full bg-gray-300"></span>
                           <span>工时: <b className="text-gray-800">{payment.total_hours}</b> 小时</span>
                           <span className="w-1 h-1 rounded-full bg-gray-300"></span>
-                          <span>基准时薪: ₱{payment.hourly_rate}</span>
+                          <span>基准时薪: ₱{payment.hourly_rate || 150}</span>
                           {payment.notes && (
                             <>
                               <span className="w-1 h-1 rounded-full bg-gray-300"></span>
@@ -939,6 +993,14 @@ export default function TeacherPayments() {
                             </>
                           )}
                         </div>
+                        {payment.adjust_reason && (
+                          <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1 w-fit">
+                            手工调整原因：{payment.adjust_reason}
+                            {payment.auto_amount != null && (
+                              <span className="text-amber-600">（自动 ₱{Number(payment.auto_amount).toFixed(2)} → 应结 ₱{payment.total_amount?.toFixed(2)}）</span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       {/* 中间/右侧：金额与核销情况 */}
@@ -1346,15 +1408,23 @@ export default function TeacherPayments() {
                         <div className="flex justify-between items-center py-0.5 border-b border-primary-100">
                           <span>50分钟课时:</span>
                           <span className="font-semibold text-gray-900">
-                            {settlementPreview.count_50min || 0} 节 × ₱{settlementPreview.rate_50min} = ₱{(settlementPreview.count_50min || 0) * (settlementPreview.rate_50min || 0)}
+                            {settlementPreview.count_50min || 0} 节 × ₱{settlementPreview.rate_50min || 150} = ₱{(settlementPreview.count_50min || 0) * (settlementPreview.rate_50min || 150)}
                           </span>
                         </div>
                         <div className="flex justify-between items-center py-0.5 border-b border-primary-100">
                           <span>25分钟课时:</span>
                           <span className="font-semibold text-gray-900">
-                            {settlementPreview.count_25min || 0} 节 × ₱{settlementPreview.rate_25min} = ₱{(settlementPreview.count_25min || 0) * (settlementPreview.rate_25min || 0)}
+                            {settlementPreview.count_25min || 0} 节 × ₱{settlementPreview.rate_25min || 70} = ₱{(settlementPreview.count_25min || 0) * (settlementPreview.rate_25min || 70)}
                           </span>
                         </div>
+                        {settlementPreview.trial_count > 0 && (
+                          <div className="flex justify-between items-center py-0.5 border-b border-primary-100 text-violet-700">
+                            <span>其中体验课:</span>
+                            <span className="font-semibold">
+                              {settlementPreview.trial_count} 节 = ₱{(settlementPreview.trial_amount || 0).toFixed(2)}（已计入总额）
+                            </span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-center py-0.5 font-bold text-sm text-primary-700">
                           <span>应结总额:</span>
                           <span>₱{settlementPreview.total_amount || 0}</span>
@@ -1386,8 +1456,39 @@ export default function TeacherPayments() {
                   </div>
                 )}
 
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">手工调整应结总额 (₱，可选)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.manual_amount}
+                    onChange={(e) => setFormData({ ...formData, manual_amount: e.target.value })}
+                    className="w-full px-3.5 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 text-sm"
+                    placeholder={autoAmount !== null ? `留空按自动测算 ₱${autoAmount}` : '留空按自动测算金额'}
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    {manualDiffers
+                      ? `⚠️ 与自动测算${autoAmount !== null ? ` ₱${autoAmount}` : ''}不同，必须填写调整原因。`
+                      : '留空或与自动测算相同则无需填调整原因。'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    调整原因{manualDiffers ? <span className="text-rose-600"> *（必填）</span> : ' (可选)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.adjust_reason}
+                    onChange={(e) => setFormData({ ...formData, adjust_reason: e.target.value })}
+                    className={`w-full px-3.5 py-2 border rounded-xl focus:ring-2 text-sm ${manualDiffers && !formData.adjust_reason.trim() ? 'border-rose-300 focus:ring-rose-400' : 'border-gray-200 focus:ring-primary-500'}`}
+                    placeholder="如：补发上期漏结 2 节 / 扣除预支款"
+                  />
+                </div>
+
                 <div className="flex gap-3 pt-4 border-t border-gray-100">
-                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>取消</Button>
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)} disabled={creatingSettlement}>取消</Button>
                   <Button type="submit" variant="primary" className="flex-1" disabled={creatingSettlement}>
                     {creatingSettlement ? '核算生成中...' : '生成结算单'}
                   </Button>
@@ -1429,43 +1530,11 @@ export default function TeacherPayments() {
 
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">付款凭证类型</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className={`flex items-center gap-2 p-3 border rounded-xl cursor-pointer text-sm font-medium transition-colors ${
-                      voucherForm.voucher_type === 'advance' 
-                        ? 'border-sky-500 bg-sky-50 text-sky-900' 
-                        : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                    }`}>
-                      <input
-                        type="radio"
-                        name="voucher_type"
-                        value="advance"
-                        checked={voucherForm.voucher_type === 'advance'}
-                        onChange={() => setVoucherForm({ ...voucherForm, voucher_type: 'advance', settlement_id: '' })}
-                        className="text-sky-600"
-                      />
-                      <span>预付薪资 (Advance)</span>
-                    </label>
-
-                    <label className={`flex items-center gap-2 p-3 border rounded-xl cursor-pointer text-sm font-medium transition-colors ${
-                      voucherForm.voucher_type === 'settlement' 
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900' 
-                        : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                    }`}>
-                      <input
-                        type="radio"
-                        name="voucher_type"
-                        value="settlement"
-                        checked={voucherForm.voucher_type === 'settlement'}
-                        onChange={() => setVoucherForm({ ...voucherForm, voucher_type: 'settlement' })}
-                        className="text-emerald-600"
-                      />
-                      <span>结算付款 (Settlement)</span>
-                    </label>
+                  <div className="flex items-center gap-2 p-3 border border-sky-500 bg-sky-50 text-sky-900 rounded-xl text-sm font-medium">
+                    <span>预付薪资 (Advance)</span>
                   </div>
                   <p className="text-[11px] text-gray-500 mt-1">
-                    {voucherForm.voucher_type === 'advance' 
-                      ? '💡 预付款可在该教师未来生成结算单时自动扣减抵充。' 
-                      : '💡 直接针对现有结算单核销支付。'}
+                    💡 预付款可在该教师未来生成结算单时自动扣减抵充。结算单付款请到「结算单列表」对具体结算单点「支付结清」，以绑定核销对象。
                   </p>
                 </div>
 
@@ -1532,7 +1601,7 @@ export default function TeacherPayments() {
                 </div>
 
                 <div className="flex gap-3 pt-4 border-t border-gray-100">
-                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowVoucherModal(false)}>取消</Button>
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowVoucherModal(false)} disabled={submittingVoucher}>取消</Button>
                   <Button type="submit" variant="primary" className="flex-1 bg-sky-600 hover:bg-sky-700" disabled={submittingVoucher}>
                     {submittingVoucher ? '保存中...' : '确认录入付款'}
                   </Button>
@@ -1630,7 +1699,7 @@ export default function TeacherPayments() {
                 </div>
 
                 <div className="flex gap-3 pt-3 border-t border-gray-100">
-                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowPayModal(false)}>取消</Button>
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => setShowPayModal(false)} disabled={submittingPay}>取消</Button>
                   <Button type="submit" variant="primary" className="flex-1 bg-emerald-600 hover:bg-emerald-700" disabled={submittingPay}>
                     {submittingPay ? '提交中...' : '确认已付款'}
                   </Button>
@@ -1665,24 +1734,47 @@ export default function TeacherPayments() {
               ) : detailData ? (
                 <>
                   {/* 顶栏周期与统计卡片 */}
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
                     <div>
                       <div className="text-xs text-gray-400 mb-0.5">结算周期</div>
                       <div className="font-bold text-gray-800 text-xs sm:text-sm">{detailData.payment?.period_start} ~ {detailData.payment?.period_end}</div>
                     </div>
                     <div>
                       <div className="text-xs text-gray-400 mb-0.5">50分钟课时</div>
-                      <div className="font-bold text-gray-800">{detailData.payment?.count_50min} 节 × ₱{detailData.payment?.rate_50min}</div>
+                      <div className="font-bold text-gray-800">{detailData.payment?.count_50min} 节 × ₱{detailData.payment?.rate_50min || 150}</div>
                     </div>
                     <div>
                       <div className="text-xs text-gray-400 mb-0.5">25分钟课时</div>
-                      <div className="font-bold text-gray-800">{detailData.payment?.count_25min} 节 × ₱{detailData.payment?.rate_25min}</div>
+                      <div className="font-bold text-gray-800">{detailData.payment?.count_25min} 节 × ₱{detailData.payment?.rate_25min || 70}</div>
                     </div>
                     <div>
                       <div className="text-xs text-gray-400 mb-0.5">应付总额</div>
                       <div className="font-black text-primary-600 text-lg">₱{detailData.payment?.total_amount}</div>
                     </div>
+                    {(detailData.payment?.trial_count ?? detailData.trial_count) > 0 && (
+                      <div>
+                        <div className="text-xs text-gray-400 mb-0.5">其中体验课</div>
+                        <div className="font-bold text-violet-700">
+                          {detailData.payment?.trial_count ?? detailData.trial_count} 节 · ₱{((detailData.payment?.trial_amount ?? detailData.trial_amount) || 0).toFixed(2)}
+                        </div>
+                      </div>
+                    )}
+                    {detailData.payment?.auto_amount != null && (
+                      <div>
+                        <div className="text-xs text-gray-400 mb-0.5">自动测算金额</div>
+                        <div className="font-bold text-gray-800">₱{Number(detailData.payment.auto_amount).toFixed(2)}</div>
+                      </div>
+                    )}
                   </div>
+
+                  {detailData.payment?.adjust_reason && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-sm text-amber-800">
+                      <span className="font-bold">手工调整原因：</span>{detailData.payment.adjust_reason}
+                      {detailData.payment.adjust_amount != null && (
+                        <span className="text-amber-600">（调整差额 ₱{Number(detailData.payment.adjust_amount).toFixed(2)}）</span>
+                      )}
+                    </div>
+                  )}
 
                   {/* 核销付款凭证列表 */}
                   <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
@@ -1768,9 +1860,12 @@ export default function TeacherPayments() {
                                 }`}>
                                   {d.is_50min ? '50min' : '25min'}
                                 </span>
+                                {d.is_trial && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-violet-100 text-violet-700">体验课</span>
+                                )}
                               </td>
                               <td className="px-3 py-2 text-right font-medium">
-                                ₱{d.is_50min ? detailData.payment?.rate_50min : detailData.payment?.rate_25min}
+                                ₱{d.is_50min ? (detailData.payment?.rate_50min || 150) : (detailData.payment?.rate_25min || 70)}
                               </td>
                             </tr>
                           ))}
@@ -1815,7 +1910,7 @@ export default function TeacherPayments() {
                   <label className="block text-xs font-semibold text-gray-700 mb-1">50分钟课程单价 (₱/节)</label>
                   <input
                     type="number" step="0.01"
-                    value={rateValue} onChange={(e) => setRateValue(e.target.value)}
+                    value={rateValue} onChange={(e) => setRateValue(e.target.value)} placeholder="默认 150"
                     className="w-full px-3 py-2 font-semibold border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 text-sm"
                   />
                 </div>
@@ -1823,7 +1918,7 @@ export default function TeacherPayments() {
                   <label className="block text-xs font-semibold text-gray-700 mb-1">25分钟课程单价 (₱/节)</label>
                   <input
                     type="number" step="0.01"
-                    value={rateValue25} onChange={(e) => setRateValue25(e.target.value)}
+                    value={rateValue25} onChange={(e) => setRateValue25(e.target.value)} placeholder="默认 70"
                     className="w-full px-3 py-2 font-semibold border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 text-sm"
                   />
                 </div>
