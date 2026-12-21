@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Calendar, Plus, Trash2, Clock, Search, CheckCircle, X, XCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, UserX, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Search, CheckCircle, X, XCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, UserX, AlertTriangle } from 'lucide-react';
 import { classOps, studentOps, packageOps, teacherOps } from '../store';
 import { useSearchParams } from 'react-router-dom';
 import { organizationOps, API_BASE_URL } from '../store/api';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg } from '../store/api';
-import { Card, CardContent } from '../components/ui/Card';
 import { escapeHtml as esc, newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -47,6 +46,7 @@ function Classes({ forceOrgId } = {}) {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [serverTotal, setServerTotal] = useState(null); // 后端分页 total（默认浏览模式）
   const [serverMissingCount, setServerMissingCount] = useState(null);
+  const [serverStatusCounts, setServerStatusCounts] = useState({ completed: null, in_progress: null });
   const [sortBy, setSortBy] = useState('date_desc');
   const [knownTeachers, setKnownTeachers] = useState([]);
   const [deleteTarget, setDeleteTarget] = useState(null); // 删课预检弹窗
@@ -107,11 +107,17 @@ function Classes({ forceOrgId } = {}) {
         const res = await classOps.getPage(currentPage, pageSize, { ...classParams, sort: sortBy });
         classesData = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
         total = res?.pagination?.total ?? null;
-        // 欠反馈计数走后端 feedback=missing 的 total；后端未支持时不编数，按钮不显数字
-        try {
-          const miss = await classOps.getPage(1, 1, { ...(selectedOrg ? { org_id: selectedOrg } : {}), feedback: 'missing' });
-          setServerMissingCount(miss?.pagination?.total ?? null);
-        } catch { setServerMissingCount(null); }
+        // KPI/欠反馈计数走后端筛选 total；后端未支持时不编数，显 — / 不显数字
+        const orgParam = selectedOrg ? { org_id: selectedOrg } : {};
+        const countOf = async (params) => {
+          try { const r = await classOps.getPage(1, 1, { ...orgParam, ...params }); return r?.pagination?.total ?? null; }
+          catch { return null; }
+        };
+        const [missCount, completedCount, inProgressCount] = await Promise.all([
+          countOf({ feedback: 'missing' }), countOf({ status: 'completed' }), countOf({ status: 'in_progress' }),
+        ]);
+        setServerMissingCount(missCount);
+        setServerStatusCounts({ completed: completedCount, in_progress: inProgressCount });
       }
       if (!fullSet && Array.isArray(classesData) && classesData.length === 0 && currentPage > 1 && total > 0) { setCurrentPage(currentPage - 1); return; }
       setServerTotal(total);
@@ -393,16 +399,98 @@ function Classes({ forceOrgId } = {}) {
     in_progress: 'primary'
   };
 
+  // ── 效果图施工（2026-12-21）：KPI 带 + 一行工具条 + 按日期分组 + 状态彩点 + 五维小柱 ──
+  const STATUS_DOTS = {
+    completed: 'bg-emerald-600', in_progress: 'bg-sky-600', scheduled: 'bg-primary-500',
+    pending: 'bg-amber-500', absent: 'bg-slate-300', cancelled: 'bg-rose-400',
+  };
+  const STATUS_TEXT = {
+    completed: 'text-emerald-700', in_progress: 'text-sky-700', scheduled: 'text-primary-700',
+    pending: 'text-amber-700', absent: 'text-slate-400', cancelled: 'text-rose-500',
+  };
+  const AVATAR_GRADS = [
+    'from-sky-200 to-teal-200 text-sky-700', 'from-amber-200 to-rose-200 text-amber-800',
+    'from-violet-200 to-pink-200 text-violet-700', 'from-emerald-200 to-sky-200 text-emerald-700',
+    'from-orange-200 to-amber-200 text-orange-700',
+  ];
+  const avatarCls = (name) => AVATAR_GRADS[[...String(name || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_GRADS.length];
+  const dayLabel = (dateStr) => {
+    const d = String(dateStr || '');
+    const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const md = m ? `${Number(m[2])}月${Number(m[3])}日` : d;
+    const today = localDateKey();
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (d === today) return `今天 · ${md}`;
+    if (d === localDateKey(y)) return `昨天 · ${md}`;
+    return md;
+  };
+  const durationLabel = (cls) => {
+    const dur = Number(cls.duration);
+    if (Number.isFinite(dur) && dur > 0) return `${dur} 分钟`;
+    const toMin = (t) => { const p = String(t || '').match(/^(\d{1,2}):(\d{2})/); return p ? Number(p[1]) * 60 + Number(p[2]) : null; };
+    const s = toMin(cls.startTime); const e = toMin(cls.endTime);
+    if (s != null && e != null && e > s) return `${e - s} 分钟`;
+    return cls.endTime ? `至 ${cls.endTime}` : '';
+  };
+  // KPI：浏览模式用后端 total；筛选/搜索模式用已拉全的命中集计数（同欠反馈既有口径）
+  const kpiCompleted = fullSetMode ? classes.filter((c) => c.status === 'completed').length : serverStatusCounts.completed;
+  const kpiInProgress = fullSetMode ? classes.filter((c) => c.status === 'in_progress').length : serverStatusCounts.in_progress;
+  const chipCls = (on, warn) => `px-3.5 py-2 min-h-[40px] text-[13px] rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${on ? (warn ? 'bg-amber-100 border-amber-300 text-amber-800 font-semibold' : 'bg-sky-100 border-sky-300 text-sky-800 font-semibold') : 'bg-white text-slate-600 border-slate-200 hover:border-sky-300 hover:text-sky-700'}`;
+  const pillSelectCls = 'px-3 py-2 min-h-[40px] text-[13px] rounded-full border border-slate-200 bg-white text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
+  // 五维小柱：真实评分定高，未评维灰柱占位不编数；整组可点开反馈弹窗
+  const renderDims = (cls) => {
+    const dims = scoreList(cls);
+    const title = dims.map((d) => `${d.label} ${d.value == null ? '未评级' : d.value + ' 星'}`).join(' · ');
+    return (
+      <button type="button" onClick={() => setShowFeedbackModal(cls)} title={title} aria-label={`查看反馈：${title}`}
+        className="inline-flex items-end gap-[3px] h-[22px] px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+        {dims.map((d) => (
+          <span key={d.key} aria-hidden="true" className={`w-[5px] rounded-sm ${d.value == null ? 'bg-slate-200' : 'bg-sky-400'}`}
+            style={{ height: d.value == null ? 4 : Math.round(6 + (d.value / 5) * 14) }} />
+        ))}
+      </button>
+    );
+  };
+  // 反馈格（桌面列与手机 meta 共用）：五维柱 / 查看反馈 / 查看报告 / 欠反馈琥珀字 / 已忽略 / —
+  const renderFeedback = (cls) => {
+    const hasAssess = assessmentClassIds.has(String(cls.id));
+    if (hasAnyScore(cls)) return renderDims(cls);
+    if (hasFeedback(cls, hasAssess) && hasFeedbackBody(cls)) return (
+      <button type="button" onClick={() => setShowFeedbackModal(cls)}
+        className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1">
+        <MessageSquare size={16} aria-hidden="true" /><span>查看反馈</span>
+      </button>
+    );
+    if (hasAssess) return (
+      <button type="button" onClick={() => setShowFeedbackModal(cls)}
+        className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1">
+        <FileText size={16} aria-hidden="true" /><span>查看报告</span>
+      </button>
+    );
+    if (isMissingFeedback(cls)) return <span className="text-amber-600 text-[13px] font-bold" title="昨日及更早已完课未填反馈">欠反馈</span>;
+    if (isMissingFeedbackRaw(cls)) return <span className="text-gray-400 text-[13px]" title="已忽略欠反馈报错">已忽略欠反馈</span>;
+    return <span className="text-gray-400 text-sm">-</span>;
+  };
+  // 按日期分组（仅日期排序时；按老师/学生排序保持平铺，行内显日期）
+  const groupByDate = sortBy === 'date_desc' || sortBy === 'date_asc';
+  const groupedClasses = [];
+  for (const cls of paginatedClasses) {
+    const last = groupedClasses[groupedClasses.length - 1];
+    if (groupByDate && last && last.date === cls.date) last.items.push(cls);
+    else groupedClasses.push({ date: cls.date, items: [cls] });
+  }
+
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
+      <div className="flex items-center justify-between gap-3 mb-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">上课记录</h1>
-          <p className="text-gray-500 mt-1">共 {totalCount} 条记录</p>
+          <h1 className="text-2xl font-bold text-slate-800">上课记录</h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">共 {totalCount} 条</p>
         </div>
         {!isOrg && (
-          <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setAddError(''); setAddConflicts(null); setAddForce(false); setAddForceReason(''); setShowAddModal(true); }} className="w-full sm:w-auto">
-            <Plus size={20} className="mr-2" aria-hidden="true" />
+          <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setAddError(''); setAddConflicts(null); setAddForce(false); setAddForceReason(''); setShowAddModal(true); }}
+            className="shrink-0 bg-gradient-to-br from-sky-600 to-teal-500 hover:from-sky-700 hover:to-teal-600 rounded-xl">
+            <Plus size={18} className="mr-1.5" aria-hidden="true" />
             添加记录
           </Button>
         )}
@@ -415,124 +503,97 @@ function Classes({ forceOrgId } = {}) {
         </div>
       )}
 
-      {/* 搜索 */}
-      <Card className="mb-6">
-        <CardContent className="p-4 md:p-6">
-          <div className="flex flex-col sm:flex-row gap-4 mb-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="搜索学生姓名、老师或日期..." aria-label="搜索上课记录"
-                value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow"
-              />
-            </div>
-            {!isOrg && <div className="w-full sm:w-auto">
-              <OrgFilter 
-                selectedOrg={selectedOrg} 
-                onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} 
-                className="w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-              />
-            </div>}
-          </div>
+      {/* KPI 带：手机四格行卡不横滑；欠反馈琥珀可点筛选 */}
+      <div className="grid grid-cols-4 bg-white border border-slate-200/80 rounded-2xl px-3 py-3 sm:px-5 sm:py-4 mb-3 shadow-[0_2px_10px_rgba(20,60,100,0.05)]">
+        {[
+          { key: 'all', label: '全部记录', value: totalCount, cls: 'text-slate-800', on: !quickFilter.status && !quickFilter.feedback,
+            act: () => { setQuickFilter((p) => ({ ...p, status: '', feedback: '' })); setCurrentPage(1); } },
+          { key: 'missing', label: '欠反馈', value: missingFeedbackCount, cls: 'text-amber-600', on: quickFilter.feedback === 'missing',
+            act: () => handleQuickFilter('feedback', 'missing') },
+          { key: 'completed', label: '已完成', value: kpiCompleted, cls: 'text-emerald-600', on: quickFilter.status === 'completed',
+            act: () => handleQuickFilter('status', 'completed') },
+          { key: 'in_progress', label: '上课中', value: kpiInProgress, cls: 'text-sky-600', on: quickFilter.status === 'in_progress',
+            act: () => handleQuickFilter('status', 'in_progress') },
+        ].map((k, i) => (
+          <button key={k.key} type="button" onClick={k.act} aria-pressed={k.on} title={`按「${k.label}」筛选`}
+            className={`text-left rounded-lg px-1.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${i > 0 ? 'border-l border-slate-100 pl-3 sm:pl-5' : ''} ${k.on ? 'bg-sky-50' : ''}`}>
+            <span className={`block text-xl sm:text-[26px] leading-tight font-bold ${k.cls}`}>{k.value == null ? '—' : k.value}</span>
+            <span className="block text-xs text-slate-500 mt-0.5">{k.label}</span>
+          </button>
+        ))}
+      </div>
 
-          {/* 快捷筛选 */}
-          <div className="space-y-3">
-            {/* 教师 */}
-            {uniqueTeachers.length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-medium text-gray-500 flex items-center gap-1 min-w-[40px]">
-                  <Filter size={12} aria-hidden="true" />教师
-                </span>
-                {uniqueTeachers.map(t => (
-                  <button
-                    key={t}
-                    onClick={() => handleQuickFilter('teacher', t)} aria-pressed={quickFilter.teacher === t}
-                    className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                      quickFilter.teacher === t
-                        ? 'bg-primary-600 text-white border-primary-600'
-                        : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
-                    }`}
-                  >{t}</button>
-                ))}
-              </div>
-            )}
-            
-            {/* 状态 */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-medium text-gray-500 min-w-[40px]">状态</span>
-              {[...new Set(classes.map(c => c.status).filter(Boolean))].sort().map(s => ({ key: s, label: STATUS_LABELS[s] || s })).map(s => (
-                <button
-                  key={s.key}
-                  onClick={() => handleQuickFilter('status', s.key)} aria-pressed={quickFilter.status === s.key}
-                  className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                    quickFilter.status === s.key
-                      ? 'bg-primary-600 text-white border-primary-600'
-                      : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
-                  }`}
-                >{s.label}</button>
-              ))}
-            </div>
-            
-            {/* 日期 */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-medium text-gray-500 min-w-[40px]">日期</span>
-              {[{ key: 'today', label: '今天' }, { key: 'thisWeek', label: '本周' }, { key: 'lastWeek', label: '上周' }, { key: 'thisMonth', label: '本月' }].map(d => (
-                <button
-                  key={d.key}
-                  onClick={() => handleQuickFilter('dateRange', d.key)} aria-pressed={quickFilter.dateRange === d.key}
-                  className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                    quickFilter.dateRange === d.key
-                      ? 'bg-primary-600 text-white border-primary-600'
-                      : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
-                  }`}
-                >{d.label}</button>
-              ))}
-            </div>
+      {/* 一行工具条：搜索 + 状态胶囊 + 老师/日期/排序下拉胶囊（机构筛选 admin 可见） */}
+      <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200/80 rounded-2xl p-2.5 mb-3 shadow-[0_2px_10px_rgba(20,60,100,0.05)]">
+        <div className="relative flex-1 min-w-[150px]">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="搜索学生、老师或日期" aria-label="搜索上课记录"
+            value={searchTerm}
+            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+            className="w-full pl-10 pr-4 py-2.5 min-h-[40px] bg-slate-50 border border-transparent rounded-[10px] text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white transition"
+          />
+        </div>
+        <button type="button" aria-pressed={!quickFilter.status && !quickFilter.feedback}
+          onClick={() => { setQuickFilter((p) => ({ ...p, status: '', feedback: '' })); setCurrentPage(1); }}
+          className={chipCls(!quickFilter.status && !quickFilter.feedback)}>全部</button>
+        <button type="button" aria-pressed={quickFilter.feedback === 'missing'} title="昨日及更早已完课未填反馈（口径同仪表盘待办）"
+          onClick={() => handleQuickFilter('feedback', 'missing')}
+          className={chipCls(quickFilter.feedback === 'missing', true)}>欠反馈{missingFeedbackCount == null ? '' : ` ${missingFeedbackCount}`}</button>
+        {['completed', 'in_progress', 'absent'].map((s) => (
+          <button key={s} type="button" aria-pressed={quickFilter.status === s}
+            onClick={() => handleQuickFilter('status', s)} className={chipCls(quickFilter.status === s)}>{STATUS_LABELS[s]}</button>
+        ))}
+        {/* 其余在册状态（待上课/已取消/待确认等）不删筛选入口，有数据才显 */}
+        {[...new Set(classes.map((c) => c.status).filter(Boolean))]
+          .filter((s) => !['completed', 'in_progress', 'absent'].includes(s)).sort().map((s) => (
+          <button key={s} type="button" aria-pressed={quickFilter.status === s}
+            onClick={() => handleQuickFilter('status', s)} className={chipCls(quickFilter.status === s)}>{STATUS_LABELS[s] || s}</button>
+        ))}
+        {uniqueTeachers.length > 0 && (
+          <select aria-label="按老师筛选" value={quickFilter.teacher}
+            onChange={(e) => { setQuickFilter((p) => ({ ...p, teacher: e.target.value })); setCurrentPage(1); }}
+            className={pillSelectCls}>
+            <option value="">老师 ▾</option>
+            {uniqueTeachers.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+        <select aria-label="按日期筛选" value={quickFilter.dateRange}
+          onChange={(e) => { setQuickFilter((p) => ({ ...p, dateRange: e.target.value })); setCurrentPage(1); }}
+          className={pillSelectCls}>
+          <option value="">日期 ▾</option>
+          <option value="today">今天</option>
+          <option value="thisWeek">本周</option>
+          <option value="lastWeek">上周</option>
+          <option value="thisMonth">本月</option>
+        </select>
+        <select aria-label="排序方式" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
+          className={pillSelectCls}>
+          <option value="date_desc">日期新→旧</option>
+          <option value="date_asc">日期旧→新</option>
+          <option value="teacher">按老师排序</option>
+          <option value="student">按学生排序</option>
+        </select>
+        {!isOrg && (
+          <OrgFilter
+            selectedOrg={selectedOrg}
+            onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }}
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          />
+        )}
+        <span aria-live="polite" className="text-xs text-slate-400">{debouncedSearch ? `「${debouncedSearch}」命中 ${filteredClasses.length} 条` : ''}</span>
+        {hasActiveFilter && (
+          <span className="flex items-center gap-2 text-[13px] text-slate-500">
+            已筛选出 {filteredClasses.length} 条
+            <button type="button" onClick={clearFilters}
+              className="text-primary-600 hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded px-1">清除全部</button>
+          </span>
+        )}
+      </div>
 
-            {/* 反馈 */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-medium text-gray-500 min-w-[40px]">反馈</span>
-              <button onClick={() => handleQuickFilter('feedback', 'missing')} aria-pressed={quickFilter.feedback === 'missing'}
-                title="昨日及更早已完课未填反馈（口径同仪表盘待办）"
-                className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${quickFilter.feedback === 'missing' ? 'bg-danger-500 text-white border-danger-500' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-danger-300 hover:text-danger-600'}`}>
-                欠反馈{missingFeedbackCount == null ? '' : ` ${missingFeedbackCount}`}
-              </button>
-            </div>
-
-            {/* 排序 */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-medium text-gray-500 min-w-[40px]">排序</span>
-              <select aria-label="排序方式" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
-                className="px-3 py-2 min-h-[40px] text-xs rounded-full border border-gray-200 bg-gray-50 text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                <option value="date_desc">日期新→旧</option>
-                <option value="date_asc">日期旧→新</option>
-                <option value="teacher">按老师</option>
-                <option value="student">按学生</option>
-              </select>
-              <span aria-live="polite" className="text-xs text-gray-400">{debouncedSearch ? `「${debouncedSearch}」命中 ${filteredClasses.length} 条` : ''}</span>
-            </div>
-          </div>
-
-          {/* 已激活筛选标签 */}
-          {hasActiveFilter && (
-            <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
-              <span className="text-sm text-gray-500">已筛选出 {filteredClasses.length} 条结果</span>
-              <button 
-                onClick={clearFilters} 
-                className="text-sm text-primary-600 hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded px-1"
-              >
-                清除全部
-              </button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 记录列表 */}
-      <Card className="overflow-hidden">
+      {/* 记录列表：按日期分组，状态彩点+文字，五维小柱 */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-[0_2px_10px_rgba(20,60,100,0.05)]">
         <ListState loading={loading} error={loadError} empty={filteredClasses.length === 0}
           emptyText={searchTerm ? '没有找到匹配的记录' : '暂无上课记录'} onRetry={loadData}
           skeleton={(
@@ -549,22 +610,24 @@ function Classes({ forceOrgId } = {}) {
           </div>
           )}>
           <div className="overflow-x-auto">
-              <table className="w-full text-sm sm:text-base whitespace-nowrap">
+              <table className="w-full text-sm">
                 <caption className="sr-only">上课记录列表</caption>
-                <thead className="bg-gray-50 border-b border-gray-100">
+                <thead className="sr-only">
                   <tr>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">日期</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">学生</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">课时</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden sm:table-cell">老师</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden lg:table-cell">所属机构</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">状态</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">反馈</th>
-                    <th scope="col" className="px-4 md:px-6 py-4 text-right font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
+                    <th scope="col">日期时间</th><th scope="col">学生</th><th scope="col">课时</th>
+                    <th scope="col">老师</th><th scope="col">所属机构</th><th scope="col">状态</th>
+                    <th scope="col">反馈</th><th scope="col">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedClasses.map(cls => {
+                {groupedClasses.map((group) => (
+                <tbody key={`${group.date}-${group.items[0]?.id}`} className="divide-y divide-slate-100">
+                  {groupByDate && (
+                    <tr><th scope="colgroup" colSpan={8} title={group.date}
+                      className="px-4 sm:px-5 py-2.5 bg-slate-50/80 text-left text-xs font-bold tracking-wide text-slate-500 border-b border-slate-100">
+                      <Highlight text={dayLabel(group.date)} kw={debouncedSearch} />
+                    </th></tr>
+                  )}
+                  {group.items.map(cls => {
                     const student = students.find(s => s.id === cls.studentId);
                     const englishName = student?.english_name || cls.studentEnglishName || cls.student_english_name;
                     let displayName = '未知';
@@ -576,106 +639,75 @@ function Classes({ forceOrgId } = {}) {
                       displayName = student.english_name ? `${student.name} (${student.english_name})` : student.name;
                     }
                     const status = cls.status || 'pending';
+                    const teacherName = cls.teacherName || cls.teacher || '-';
+                    const orgName = getOrgName(cls.organization_id);
 
                     return (
-                      <tr key={cls.id} className="hover:bg-gray-50/50 transition-colors">
-                        <td className="px-4 md:px-6 py-4">
-                          <div className="flex items-center gap-2">
-                            <Calendar size={16} className="text-gray-400" aria-hidden="true" />
-                            <span className="text-gray-800"><Highlight text={cls.date} kw={debouncedSearch} /></span>
+                      <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="px-3 sm:px-5 py-3 whitespace-nowrap align-middle">
+                          <div className="font-bold text-slate-800">{cls.startTime || '无时间'}</div>
+                          <div className="text-xs text-slate-400">
+                            {groupByDate ? durationLabel(cls) : <><Highlight text={cls.date} kw={debouncedSearch} />{durationLabel(cls) ? ` · ${durationLabel(cls)}` : ''}</>}
                           </div>
-                          <div className="text-xs text-gray-500 ml-6">{cls.startTime ? `${cls.startTime}${cls.endTime ? '-' + cls.endTime : ''}` : '无时间'}</div>
                         </td>
-                        <td className="px-4 md:px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center shrink-0 border border-primary-200/50">
-                              <span className="text-primary-700 font-medium text-sm">
-                                {displayName.charAt(0) || '学'}
-                              </span>
+                        <td className="px-2 sm:px-3 py-3 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <div aria-hidden="true" className={`w-[34px] h-[34px] rounded-full bg-gradient-to-br ${avatarCls(displayName)} hidden min-[420px]:grid place-items-center shrink-0 font-bold text-sm`}>
+                              {displayName.charAt(0) || '学'}
                             </div>
-                            <span className="font-medium text-gray-800"><Highlight text={displayName} kw={debouncedSearch} /></span>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-800 whitespace-nowrap"><Highlight text={displayName} kw={debouncedSearch} /></div>
+                              {/* 手机 meta：老师·机构·课时·反馈（桌面列隐藏时不丢字段与入口） */}
+                              <div className="sm:hidden text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
+                                <span><Highlight text={teacherName} kw={debouncedSearch} /> · {orgName} · {cls.hours} 节</span>
+                                {renderFeedback(cls)}
+                              </div>
+                            </div>
                           </div>
                         </td>
-                        <td className="px-4 md:px-6 py-4">
-                          <div className="flex items-center gap-1 text-gray-700">
-                            <Clock size={16} className="text-gray-400" aria-hidden="true" />
-                            <span>{cls.hours} 节</span>
-                          </div>
+                        <td className="px-3 py-3 text-slate-600 whitespace-nowrap hidden md:table-cell align-middle">{cls.hours} 节</td>
+                        <td className="px-3 py-3 text-slate-600 whitespace-nowrap hidden sm:table-cell align-middle">
+                          <Highlight text={teacherName} kw={debouncedSearch} />
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600 hidden sm:table-cell">
-                          <Highlight text={cls.teacherName || cls.teacher || '-'} kw={debouncedSearch} />
+                        <td className="px-3 py-3 hidden lg:table-cell align-middle">
+                          <span className="bg-slate-100 text-slate-500 rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap">{orgName}</span>
                         </td>
-                        <td className="px-4 md:px-6 py-4 hidden lg:table-cell">
-                          <Badge variant="primary" className="bg-indigo-50 text-indigo-700">
-                            {getOrgName(cls.organization_id)}
-                          </Badge>
-                        </td>
-                        <td className="px-4 md:px-6 py-4">
-                          <Badge variant={STATUS_VARIANTS[status] || 'default'}>
+                        <td className="px-2 sm:px-3 py-3 whitespace-nowrap align-middle">
+                          <span className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${STATUS_TEXT[status] || 'text-slate-600'}`}>
+                            <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOTS[status] || 'bg-slate-300'}`} />
                             {STATUS_LABELS[status] || status}
-                          </Badge>
-                        </td>
-                        <td className="px-4 md:px-6 py-4">
-                          <span className="inline-flex items-center gap-1.5">
-                          {(() => {
-                            const st = fbStateOf(cls);
-                            if (st === 'none') return null;
-                            const dot = st === 'done' ? 'bg-emerald-500' : st === 'missing' ? 'bg-red-500 animate-pulse' : 'bg-gray-300';
-                            const title = st === 'done' ? '已反馈' : st === 'missing' ? '欠反馈' : st === 'ignored' ? '已忽略欠反馈' : '反馈待填';
-                            return <span title={title} aria-label={title} className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />;
-                          })()}
-                          {hasFeedback(cls, assessmentClassIds.has(String(cls.id))) && (hasFeedbackBody(cls) || hasAnyScore(cls)) ? (
-                            <button
-                              onClick={() => setShowFeedbackModal(cls)}
-                              className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
-                            >
-                              <MessageSquare size={16} aria-hidden="true" />
-                              <span className="hidden sm:inline">查看反馈</span>
-                            </button>
-                          ) : assessmentClassIds.has(String(cls.id)) ? (
-                            <button
-                              onClick={() => setShowFeedbackModal(cls)}
-                              className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
-                            >
-                              <FileText size={16} aria-hidden="true" />
-                              <span className="hidden sm:inline">查看报告</span>
-                            </button>
-                          ) : isMissingFeedback(cls) ? (
-                            <span className="text-danger-600 text-sm font-medium" title="昨日及更早已完课未填反馈">欠反馈</span>
-                          ) : isMissingFeedbackRaw(cls) ? (
-                            <span className="text-gray-400 text-sm" title="已忽略欠反馈报错">已忽略欠反馈</span>
-                          ) : (
-                            <span className="text-gray-500 text-sm">-</span>
-                          )}
                           </span>
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-right sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">
-                          <div className="inline-flex items-center gap-0.5">
+                        <td className="px-3 py-3 whitespace-nowrap hidden sm:table-cell align-middle">
+                          {renderFeedback(cls)}
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 text-right whitespace-nowrap align-middle">
+                          <div className="inline-flex flex-wrap justify-end w-[72px] sm:w-auto sm:flex-nowrap">
                             {isActionableStatus(cls.status) && (
                               <>
                                 {!isOrg && (
                                   <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'completed')}
-                                    className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50" title="完课（扣时）" aria-label="完课">
+                                    className="p-1.5 min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50" title="完课（扣时）" aria-label="完课">
                                     <CheckCircle size={18} aria-hidden="true" />
                                   </button>
                                 )}
                                 <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'absent')}
-                                  className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-violet-600 hover:bg-violet-50 rounded-lg disabled:opacity-50" title="缺课（不扣时）" aria-label="缺课">
+                                  className="p-1.5 min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center text-violet-600 hover:bg-violet-50 rounded-lg disabled:opacity-50" title="缺课（不扣时）" aria-label="缺课">
                                   <UserX size={18} aria-hidden="true" />
                                 </button>
                                 <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'cancelled')}
-                                  className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50" title="取消课程" aria-label="取消课程">
+                                  className="p-1.5 min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50" title="取消课程" aria-label="取消课程">
                                   <XCircle size={18} aria-hidden="true" />
                                 </button>
                               </>
                             )}
                             {!isOrg && (
-                              <button
+                              <button type="button"
                                 onClick={() => handleDelete(cls)}
-                                className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
+                                className="p-1.5 min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center text-slate-300 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
                                 aria-label="删除记录" title="删除记录"
                               >
-                                <Trash2 size={18} aria-hidden="true" />
+                                <Trash2 size={17} aria-hidden="true" />
                               </button>
                             )}
                           </div>
@@ -684,38 +716,29 @@ function Classes({ forceOrgId } = {}) {
                     );
                   })}
                 </tbody>
+                ))}
               </table>
           </div>
         </ListState>
-      </Card>
-
-      {/* 分页控制 */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 px-4">
-          <div className="text-sm text-gray-500">
-            显示 {totalCount === 0 ? 0 : startIndex + 1}-{Math.min(endIndex, totalCount)} 条，共 {totalCount} 条
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1} aria-label="上一页"
-              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-            >
-              <ChevronLeft size={20} aria-hidden="true" />
-            </button>
-            <span className="px-4 py-2 text-sm font-medium">
-              第 {currentPage} / {totalPages} 页
+        {/* 分页脚（卡内） */}
+        {totalCount > 0 && !loading && !loadError && (
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-t border-slate-100 text-[13px] text-slate-500">
+            <span>第 {currentPage} / {totalPages} 页<span className="hidden sm:inline"> · 显示 {startIndex + 1}-{Math.min(endIndex, totalCount)} 条，共 {totalCount} 条</span></span>
+            <span className="flex items-center gap-1">
+              <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1} aria-label="上一页"
+                className="inline-flex items-center gap-0.5 px-2 py-1.5 min-h-[36px] rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                <ChevronLeft size={16} aria-hidden="true" />上一页
+              </button>
+              <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages} aria-label="下一页"
+                className="inline-flex items-center gap-0.5 px-2 py-1.5 min-h-[36px] rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                下一页<ChevronRight size={16} aria-hidden="true" />
+              </button>
             </span>
-            <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages} aria-label="下一页"
-              className="p-2 rounded-lg border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-            >
-              <ChevronRight size={20} />
-            </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* 添加记录弹窗 */}
       {showAddModal && (
