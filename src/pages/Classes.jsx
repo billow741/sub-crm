@@ -113,8 +113,20 @@ function Classes({ forceOrgId } = {}) {
           try { const r = await classOps.getPage(1, 1, { ...orgParam, ...params }); return r?.pagination?.total ?? null; }
           catch { return null; }
         };
+        // 欠反馈 KPI：后端参数是 feedback_status（旧写法 feedback=missing 被忽略、
+        // 返回全量 total，2026-12-21 误显 516）。口径同仪表盘：已完课+昨日及更早
+        // +反馈未完整（五维+正文），再扣已忽略报错的课。
+        const yday = new Date(); yday.setDate(yday.getDate() - 1);
+        const countMissing = async () => {
+          try {
+            const r = await classOps.getPage(1, 10000, { ...orgParam,
+              status: 'completed', date_to: localDateKey(yday), feedback_status: 'missing' });
+            const rows = Array.isArray(r?.data) ? r.data : [];
+            return rows.filter((c) => !ignores.overdueFeedback.has(Number(c.id))).length;
+          } catch { return null; }
+        };
         const [missCount, completedCount, inProgressCount] = await Promise.all([
-          countOf({ feedback: 'missing' }), countOf({ status: 'completed' }), countOf({ status: 'in_progress' }),
+          countMissing(), countOf({ status: 'completed' }), countOf({ status: 'in_progress' }),
         ]);
         setServerMissingCount(missCount);
         setServerStatusCounts({ completed: completedCount, in_progress: inProgressCount });
@@ -238,9 +250,11 @@ function Classes({ forceOrgId } = {}) {
 
   const assessmentClassIds = useMemo(
     () => new Set(assessments.map(a => String(a.class_id))), [assessments]);
+  const assessmentByClass = useMemo(
+    () => new Map(assessments.map(a => [String(a.class_id), a])), [assessments]);
   // 欠反馈统一口径（与 Schedule 圆点共用 feedbackState）：已完成+日期<今天(本地)+无反馈/评估
   const fbStateOf = (cls) => feedbackState(cls, {
-    hasAssessment: assessmentClassIds.has(String(cls.id)),
+    assessment: assessmentByClass.get(String(cls.id)) ?? null,
     ignored: ignoredFeedbackIds.has(Number(cls.id)),
   });
   const isMissingFeedbackRaw = (cls) => ['missing', 'ignored'].includes(fbStateOf(cls));

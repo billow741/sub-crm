@@ -55,11 +55,40 @@ export function hasFeedbackBody(cls) {
   return TEXT_FIELDS.some((f) => meaningfulText(cls[f]));
 }
 
-// ── 欠反馈统一口径（Schedule 圆点 / Classes 筛选计数共用同一函数）──
-// 已完成 + 日期 < 今天（本地时区）+ 无反馈/评估 = 欠反馈；已忽略单独一态不计数。
-export function feedbackState(cls, { today = todayLocalKey(), hasAssessment = false, ignored = false } = {}) {
+// ── 欠反馈统一口径（与后端 domain/feedback.ts 严格一致，2026-12-21 修复）──
+// 已反馈 = 五维齐（1-5）+ fb 正文，或已发布且有内容的评估。
+// 旧字段 content/homework、fb_submitted_at、一维评分、录音、草稿评估都不算。
+// 后端 feedback_filled 已按此判定（含评估），有则直接采信。
+const FB_BODY_FIELDS = [
+  'fb_vocab', 'fb_patterns', 'fb_grammar',
+  'fb_pronunciation_errors', 'fb_grammar_errors',
+  'fb_teacher_message', 'fb_homework', 'fb_next_preview',
+];
+const ASSESSMENT_BODY_FIELDS = [
+  'listening_conversation', 'listening_key_info', 'listening_comments',
+  'speaking_pronunciation', 'speaking_communication', 'speaking_comments',
+  'reading_vocabulary', 'reading_comprehension', 'reading_comments',
+  'writing_spelling', 'writing_sentences', 'writing_comments',
+  'classroom_participation', 'classroom_focus', 'classroom_interaction',
+  'classroom_comments', 'strengths', 'improvements', 'teacher_message',
+];
+export function feedbackComplete(cls, assessment = null) {
+  if (!cls) return false;
+  if (typeof cls.feedback_filled === 'boolean') return cls.feedback_filled;
+  const scoresOk = SCORE_FIELDS.every((f) => {
+    const n = Number(cls[f]);
+    return Number.isInteger(n) && n >= 1 && n <= 5;
+  });
+  if (scoresOk && FB_BODY_FIELDS.some((f) => meaningfulText(cls[f]))) return true;
+  return !!assessment && typeof assessment === 'object'
+    && assessment.status === 'published'
+    && ASSESSMENT_BODY_FIELDS.some((f) => meaningfulText(assessment[f]));
+}
+
+// 已完成 + 日期 < 今天（本地时区）+ 反馈未完整 = 欠反馈；已忽略单独一态不计数。
+export function feedbackState(cls, { today = todayLocalKey(), hasAssessment = false, assessment = null, ignored = false } = {}) {
   if (!cls || cls.status !== 'completed') return 'none';
-  if (hasFeedback(cls, hasAssessment)) return 'done';
+  if (feedbackComplete(cls, assessment ?? (hasAssessment && typeof hasAssessment === 'object' ? hasAssessment : null))) return 'done';
   if (String(cls.date) >= today) return 'pending'; // 今天及未来的已完课不算欠
   return ignored ? 'ignored' : 'missing';
 }
