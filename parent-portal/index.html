@@ -1139,6 +1139,14 @@ div.compact-card{box-shadow:none;}
       .sp-feedback-label { font-size: 13px; font-weight: 600; color: var(--sb-dark); margin-bottom: 2px; }
       .sp-feedback-text { font-size: 13px; color: var(--sb-muted); line-height: 1.5; }
       .sp-month-header { font-size: 14px; font-weight: 700; color: var(--sb-blue-dark); margin: 16px 0 8px; padding-left: 4px; }
+      .sp-history-search { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+      .sp-history-search-box { flex: 1; display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--sb-border); border-radius: 100px; padding: 0 6px 0 14px; }
+      .sp-history-search-box:focus-within { border-color: var(--sb-blue); }
+      .sp-history-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 14px; padding: 10px 0; color: var(--sb-dark); }
+      .sp-history-search-clear { display: none; border: none; background: var(--sb-surface-2); color: var(--sb-muted); width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 1; flex-shrink: 0; }
+      .sp-history-search-count { font-size: 12px; color: var(--sb-muted); white-space: nowrap; }
+      .sp-history-report-hit { display: flex; width: 100%; text-align: left; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--sb-border); border-left: 4px solid var(--sb-blue); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; cursor: pointer; font-size: 13px; color: var(--sb-dark); }
+      .sp-history-empty { text-align: center; color: var(--sb-muted); padding: 24px 16px; font-size: 13px; }
       .sp-share-btn { position: absolute; top: 14px; right: 14px; font-size: 13px; background: rgba(75,159,224,0.1); color: var(--sb-blue-dark); padding: 4px 10px; border-radius: 8px; border: none; cursor: pointer; }
       .sp-perf-bars { display: flex; gap: 6px; margin: 10px 0; }
       .sp-perf-bar { flex: 1; text-align: center; }
@@ -2286,7 +2294,17 @@ return {ok:false};});})();
     <!-- Tab: 上课记录 -->
     <div class="sp-tab-content active" id="sp-tab-history" role="tabpanel" aria-labelledby="sp-tabbtn-history" tabindex="0">
       <div id="sp-vocab-banner" style="text-align:center;padding:10px 16px;background:linear-gradient(135deg,rgba(75,159,224,0.06),rgba(245,166,35,0.06));border-radius:12px;margin-bottom:12px;font-size:14px;color:var(--sb-dark);">📚 累计学习词汇 <b id="sp-vocab-count" style="font-size:20px;color:var(--sb-orange);">0</b> 个</div>
+      <div class="sp-history-search">
+        <div class="sp-history-search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--sb-muted);flex-shrink:0;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="sp-history-search-input" placeholder="老师、日期、反馈或报告标题" aria-label="查上课记录" oninput="spApplyHistorySearch()">
+          <button type="button" class="sp-history-search-clear" id="sp-history-search-clear" aria-label="清除" onclick="spClearHistorySearch()">✕</button>
+        </div>
+        <span class="sp-history-search-count" id="sp-history-search-count"></span>
+      </div>
+      <div id="sp-history-report-results"></div>
       <div id="sp-history-list"></div>
+      <div class="sp-history-empty" id="sp-history-empty" style="display:none;">没有找到，换个词试试</div>
     </div>
 
     <!-- Tab: 课本与作业 (专属独立资料专区) -->
@@ -4993,7 +5011,7 @@ function renderStudyProfile(student, allClasses) {
   
   var classCounter = 0;
   months.forEach(function(month) {
-    histHtml += '<div class="sp-month-header">' + month + '</div>';
+    histHtml += '<div class="sp-month-header" data-month="' + escapeAttr(month) + '">' + month + '</div>';
     monthGroups[month].forEach(function(c) {
       classCounter++;
       var isFirstClass = classCounter === 1; // 仅最新一节课默认展开
@@ -5005,7 +5023,11 @@ function renderStudyProfile(student, allClasses) {
       var isTrialWithReport = c.is_trial === 1 && window_allAssessments && window_allAssessments.some(function(a) { return parseInt(a.class_id) === parseInt(c.id); });
       var globalIdx = window_allPastClasses ? window_allPastClasses.indexOf(c) : -1;
 
-      histHtml += '<div class="sp-card" style="margin-bottom:12px;padding:16px 18px;">';
+      var spSearchText = [c.date, c.teacher_name, c.subject, getBookName(c.textbook_code), c.textbook_code,
+        c.unit_number, c.fb_unit, c.fb_lesson, c.content, c.homework, c.notes, c.feedback,
+        c.fb_vocab, c.fb_patterns, c.fb_grammar, c.fb_pronunciation_errors, c.fb_grammar_errors,
+        c.fb_homework, c.fb_teacher_message, c.fb_next_preview].filter(Boolean).join(' ');
+      histHtml += '<div class="sp-card" data-search="' + escapeAttr(spSearchText.toLowerCase()) + '" style="margin-bottom:12px;padding:16px 18px;">';
       
       // Card Summary Header (Clickable to toggle)
       histHtml += '<div class="sp-card-summary" onclick="toggleCollapse(\'' + collapseId + '\')">';
@@ -5316,6 +5338,7 @@ function renderStudyProfile(student, allClasses) {
   });
   var hListEl = document.getElementById('sp-history-list');
   if (hListEl) hListEl.innerHTML = histHtml;
+  if (typeof spApplyHistorySearch === 'function') spApplyHistorySearch();
 
   // 渲染独立的【📚 课本与作业】全局专区
   renderHomeworkTab(pastClasses);
@@ -5741,6 +5764,65 @@ function renderStudyProfile(student, allClasses) {
 }
 
 // ===== Toggle Collapse Helper =====
+// ===== HUB-005 上课记录关键词查找（纯前端，含成长报告标题） =====
+var SP_REPORT_TITLES = {
+  milestone_8: '第 8 课时 · 智能教研阶段评估',
+  milestone_30: '第 30 课时 · 智能教研阶段评估',
+  milestone_60: '第 60 课时 · 智能教研阶段评估',
+  milestone_100: '第 100 课时 · 智能教研阶段评估',
+  level_up: '能力进阶 · 智能教研跃迁评估'
+};
+function spApplyHistorySearch() {
+  var input = document.getElementById('sp-history-search-input');
+  var list = document.getElementById('sp-history-list');
+  if (!input || !list) return;
+  var kw = (input.value || '').trim().toLowerCase();
+  var clearBtn = document.getElementById('sp-history-search-clear');
+  if (clearBtn) clearBtn.style.display = kw ? 'block' : 'none';
+  var cards = list.querySelectorAll('.sp-card[data-search]');
+  var visible = 0;
+  cards.forEach(function(card) {
+    var hit = !kw || (card.getAttribute('data-search') || '').indexOf(kw) !== -1;
+    card.style.display = hit ? '' : 'none';
+    if (hit) visible++;
+  });
+  // 月份头：其下无可见卡片则隐藏
+  var headers = list.querySelectorAll('.sp-month-header');
+  headers.forEach(function(h) {
+    var el = h.nextElementSibling, any = false;
+    while (el && !el.classList.contains('sp-month-header')) {
+      if (el.classList.contains('sp-card') && el.style.display !== 'none') { any = true; break; }
+      el = el.nextElementSibling;
+    }
+    h.style.display = any ? '' : 'none';
+  });
+  // 成长报告标题命中
+  var reportBox = document.getElementById('sp-history-report-results');
+  var reportHits = 0;
+  if (reportBox) {
+    var html = '';
+    if (kw && window.window_progressReports) {
+      window.window_progressReports.forEach(function(r) {
+        var title = SP_REPORT_TITLES[r.report_type] || '智能教研阶段评估';
+        var hay = [title, r.badge_name, r.teacher_name, (r.created_at || '').substring(0, 10)].filter(Boolean).join(' ').toLowerCase();
+        if (hay.indexOf(kw) !== -1) {
+          reportHits++;
+          html += '<button type="button" class="sp-history-report-hit" onclick="openMilestoneReport(' + parseInt(r.id, 10) + ')"><span>🏆</span><span style="flex:1;">' + spEsc(title) + (r.badge_name ? ' · ' + spEsc(r.badge_name) : '') + '</span><span style="color:var(--sb-muted);font-size:12px;">' + spEsc((r.created_at || '').substring(0, 10)) + '</span></button>';
+        }
+      });
+    }
+    reportBox.innerHTML = html;
+  }
+  var countEl = document.getElementById('sp-history-search-count');
+  if (countEl) countEl.textContent = kw ? (visible + ' 节' + (reportHits ? ' · ' + reportHits + ' 份报告' : '')) : '';
+  var emptyEl = document.getElementById('sp-history-empty');
+  if (emptyEl) emptyEl.style.display = (kw && visible === 0 && reportHits === 0) ? 'block' : 'none';
+}
+function spClearHistorySearch() {
+  var input = document.getElementById('sp-history-search-input');
+  if (input) { input.value = ''; input.focus(); }
+  spApplyHistorySearch();
+}
 function toggleCollapse(id) {
   var el = document.getElementById(id);
   var txt = document.getElementById(id + '-txt');
