@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 're
 import SessionGate from './components/SessionGate';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { ToastHost } from './components/toast';
-import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut } from 'lucide-react';
+import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut, Share2 } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
@@ -14,6 +14,7 @@ import Payments from './pages/Payments';
 import SettingsPage from './pages/Settings';
 import Classes from './pages/Classes';
 import Teachers from './pages/Teachers';
+import TeacherShare from './pages/TeacherShare';
 import Schedule from './pages/Schedule';
 import TeacherPortal from './pages/TeacherPortal';
 import Organizations from './pages/Organizations';
@@ -41,6 +42,7 @@ const NAV_GROUPS = [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
     { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt' },
+    { to: '/teacher-share', label: '教师分享', icon: Share2 },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
   { label: '财务', items: [
@@ -229,6 +231,7 @@ function App() {
                   <Route path="/payments" element={<Payments />} />
                   <Route path="/classes" element={<Classes />} />
                   <Route path="/teachers" element={<Teachers />} />
+                  <Route path="/teacher-share" element={<TeacherShare />} />
                   <Route path="/schedule" element={<Schedule />} />
                   <Route path="/teacher/:teacherId" element={<TeacherPortal />} />
                   <Route path="/organizations" element={<Organizations />} />
