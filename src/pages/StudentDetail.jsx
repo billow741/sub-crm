@@ -12,6 +12,7 @@ import {
   studentStatusLabel, isKnownStudentStatus, validateStudentForm,
   personalRemaining, orgRemaining, totalRemainingHours, LOW_HOURS_THRESHOLD,
   TIMEZONE_OPTIONS, resolveTimezone, timezoneFormFields, isVersionConflictError, parsePositiveHours,
+  versionConflictCurrentVersion,
 } from '../utils/studentForm';
 // 状态流转 409 强制确认与列表页共用口径：admin force_status+status_reason，org 显式报错
 import AdjustHoursModal from '../components/AdjustHoursModal';
@@ -342,7 +343,9 @@ export default function StudentDetail() {
     } catch (err) {
       if (isVersionConflictError(err)) {
         setVersionConflict(true);
-        const msg = '资料已被他人修改（409），请刷新后重新打开编辑，避免覆盖最新资料。';
+        const cur = versionConflictCurrentVersion(err);
+        const msg = '资料已被他人修改（409）' + (cur != null ? `，当前版本 ${cur}` : '')
+          + '，请刷新后重新打开编辑，避免覆盖最新资料。';
         setEditError(msg);
         showToast(msg, 'error');
         return;

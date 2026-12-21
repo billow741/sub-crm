@@ -17,6 +17,7 @@ import {
   personalRemaining, orgRemaining, totalRemainingHours, isLowHours, LOW_HOURS_THRESHOLD,
   errorBlockers, formatBlocker, duplicateExistingStudentId, isDuplicateStudentError,
   TIMEZONE_OPTIONS, resolveTimezone, timezoneFormFields, isVersionConflictError,
+  versionConflictCurrentVersion,
 } from '../utils/studentForm';
 
 const PAGE_SIZE = 20;
@@ -186,7 +187,9 @@ export default function Students() {
       // 乐观锁 409：资料已被他人修改，提示刷新后重编，不盲写覆盖
       if (editingStudent && isVersionConflictError(error)) {
         setVersionConflict(true);
-        const msg = '资料已被他人修改（409），请刷新列表后重新打开编辑，避免覆盖最新资料。';
+        const cur = versionConflictCurrentVersion(error);
+        const msg = '资料已被他人修改（409）' + (cur != null ? `，当前版本 ${cur}` : '')
+          + '，请刷新列表后重新打开编辑，避免覆盖最新资料。';
         setSubmitError(msg);
         showToast(msg, 'error');
         return;

@@ -168,12 +168,36 @@ export function timezoneFormFields(timezone) {
     : { timezone: '__custom', timezone_custom: tz };
 }
 
-// 乐观锁 409 与状态流转 409 区分：版本冲突提示刷新，不进 force_status
+// 乐观锁 409 与状态流转 409 区分（后端契约：error.code="version_conflict" 小写，
+// details 含 current_version）：只认 code 大小写不敏感精确匹配 version_conflict，
+// 不靠文案/子串猜——状态流转等其他 409 不误入此分支，版本冲突也先于 force 分支拦截。
 export function isVersionConflictError(err) {
   if (err?.status !== 409) return false;
-  const code = String(err?.code || err?.error?.code || '');
-  if (/VERSION|CONFLICT/i.test(code) && !/STATUS/i.test(code)) return true;
-  return /version|版本|已被(他人)?修改|数据已变更/i.test(String(err?.message || ''));
+  const code = String(err?.code || err?.error?.code || err?.data?.error?.code || '')
+    .trim().toLowerCase();
+  return code === 'version_conflict';
+}
+
+// 版本冲突时后端 details.current_version（对象或数组形态都认；api.js 透传
+// err.error/err.data 原文，err.details 数组化后对象形态 details 靠这两处取）。
+// 只用于提示当前版本，绝不拿它自动重发覆盖他人修改。
+export function versionConflictCurrentVersion(err) {
+  for (const v of [err?.current_version, err?.error?.current_version]) {
+    if (v != null && String(v).trim() !== '') return v;
+  }
+  const candidates = [
+    err?.details, err?.error?.details, err?.data?.error?.details, err?.data?.details,
+  ];
+  for (const c of candidates) {
+    if (c == null || typeof c !== 'object') continue;
+    if (Array.isArray(c)) {
+      const hit = c.find((d) => d?.current_version != null);
+      if (hit) return hit.current_version;
+    } else if (c.current_version != null) {
+      return c.current_version;
+    }
+  }
+  return null;
 }
 
 // 课时输入校验：NaN/空/≤0 一律拦截，不静默变 1
