@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import PasswordInput from '../components/PasswordInput';
 import { showToast } from '../components/toast';
+import { parseBase64Payload } from '../utils/imagePayload';
 
 export default function Textbooks() {
   // 核心数据状态
@@ -2643,7 +2644,7 @@ A Day at the Beach ... 10`
         setStatusMsg(`📸 正在切片 U${item.unit_number} (${item.unit_title}): 课本第 ${item.page_from}-${item.page_to} 页 (PDF 第 ${pdfStart}-${realPdfEnd} 页)...`);
 
         const thumbs = [];
-        const fd = new FormData();
+        const slices = [];
 
         for (let p = pdfStart; p <= realPdfEnd; p++) {
           const bookPageNum = p - pageOffset;
@@ -2657,17 +2658,20 @@ A Day at the Beach ... 10`
           await page.render({ canvasContext: ctx, viewport }).promise;
           const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
           thumbs.push({ url: URL.createObjectURL(blob), pageNum: bookPageNum, pdfPage: p, blob });
-          fd.append('images', blob, `page-${String(bookPageNum).padStart(2, '0')}.jpg`);
+          const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+          const parsed = parseBase64Payload(dataUrl);
+          slices.push({ page: bookPageNum, content_base64: parsed.data, content_type: parsed.mime });
         }
 
         // 上传到 R2 (不调 LLM，纯存储切图)
         try {
           const uploadRes = await fetch(`${API_BASE_URL}/textbooks/upload-unit-slices/${bookCode}/${item.unit_number}`, {
             method: 'POST',
-            headers: authHeaders(),
-            body: fd
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slices })
           });
           if (uploadRes.status === 401) notifyUnauthorized();
+          if (!uploadRes.ok) console.warn('Upload slices to R2 failed:', uploadRes.status);
         } catch (ue) {
           console.warn('Upload slices to R2 failed:', ue);
         }
