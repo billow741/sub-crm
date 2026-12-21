@@ -263,6 +263,16 @@ export default function StudentDetail() {
   const orgPool = orgRemaining(student); // null = 字段缺失未知，不编 0
   const totalRemaining = totalRemainingHours(student); // 双池合计，低课时口径与列表一致
   const totalSpent = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const orgId = student?.organization_id ?? student?.org_id;
+  const orgName = student?.organization_name || student?.org_name
+    || orgs.find((o) => String(o.id) === String(orgId))?.name
+    || (orgId ? `未知机构（#${orgId}）` : '未分配机构');
+  const nowStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).format(new Date()).slice(0, 16);
+  const nextClass = classes
+    .filter((c) => c.status === 'scheduled' && (!c.start_time || `${c.date} ${String(c.start_time).slice(0, 5)}` > nowStr))
+    .sort((a, b) => `${a.date} ${a.start_time || ''}`.localeCompare(`${b.date} ${b.start_time || ''}`))[0];
+  const personalTotal = Math.round((parseFloat(student?.total_hours ?? student?.package_summary?.total_hours) || 0) * 100) / 100;
+  const poolBarDenom = personalTotal + (parseFloat(student?.org_total_hours) || 0);
 
   if (loading) {
     return (
@@ -487,163 +497,180 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* 学生基本信息 */}
-      <Card className="p-4 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <div className="w-20 h-20 bg-gradient-to-br from-primary-100 to-primary-200 rounded-2xl flex items-center justify-center shadow-inner border border-primary-100">
-              <span className="text-3xl text-primary-700 font-bold">
-                {student.name?.charAt(0) || '学'}
-              </span>
-            </div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold text-gray-900">{student.name}</h1>
-                <Badge variant={student.status === 'active' ? 'success' : student.status === 'inactive' ? 'secondary' : student.status === 'graduated' ? 'primary' : 'danger'}>
-                  {studentStatusLabel(student.status)}
-                </Badge>
-              </div>
-              {student.english_name && <div className="text-sm font-medium text-gray-500 mt-1">{student.english_name}</div>}
-              <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-gray-600">
-                {student.phone && (
-                  <a href={`tel:${student.phone}`} className="flex items-center gap-1.5 text-primary-600 underline"><Phone size={14} aria-hidden="true" /> {student.phone}</a>
-                )}
-                {student.email && (
-                  <a href={`mailto:${student.email}`} className="flex items-center gap-1.5 text-primary-600 underline break-all"><Mail size={14} aria-hidden="true" /> {student.email}</a>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 mt-3">
-                {student.gender && (
-                  <Badge variant={normalizeGender(student.gender) === 'male' ? 'primary' : normalizeGender(student.gender) === 'female' ? 'danger' : 'default'} className="bg-opacity-10 border-0">
-                    {genderLabel(student.gender)}
-                  </Badge>
-                )}
-                {student.age && <Badge variant="default" className="bg-gray-100 border-0">{student.age}岁</Badge>}
-                {student.grade && <Badge variant="warning" className="bg-warning-50 border-0">等级: {student.grade}</Badge>}
-                {(student.parent_name || student.parentName) && (
-                  <Badge variant="default" className="bg-gray-100 border-0">家长: {student.parent_name || student.parentName}</Badge>
-                )}
-              </div>
-              {(() => {
-                const orgId = student.organization_id ?? student.org_id;
-                const orgName = student.organization_name || student.org_name
-                  || orgs.find((o) => String(o.id) === String(orgId))?.name
-                  || (orgId ? `未知机构（#${orgId}）` : '未分配机构');
-                const nowStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).format(new Date()).slice(0, 16);
-                const next = classes
-                  .filter((c) => c.status === 'scheduled' && (!c.start_time || `${c.date} ${String(c.start_time).slice(0, 5)}` > nowStr))
-                  .sort((a, b) => `${a.date} ${a.start_time || ''}`.localeCompare(`${b.date} ${b.start_time || ''}`))[0];
-                const rows = [
-                  ['学员ID', `#${student.id}`],
-                  ['机构', orgName],
-                  ['绑定状态', bindingLabel],
-                  ['下节课', next ? `${next.date}${next.start_time ? ` ${String(next.start_time).slice(0, 5)}` : ''}${next.teacher_name || next.teacher ? ` · ${next.teacher_name || next.teacher}` : ''}` : (sectionErrors.classes ? '加载失败' : '暂无排课')],
-                  ['时区', student.timezone || '未填写'],
-                  ['出生日期', student.birth_date ? String(student.birth_date).slice(0, 10) : '未填写'],
-                  ['家长电话', student.parent_phone
-                    ? <a key="pp" href={`tel:${student.parent_phone}`} className="text-primary-600 underline">{student.parent_phone}</a>
-                    : '未填写'],
-                  ['家长关系', student.parent_relation || '未填写'],
-                  ['备注', student.notes || '无'],
-                ];
-                return (
-                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 mt-4 text-sm" aria-label="学员概览">
-                    {rows.map(([k, v]) => (
-                      <div key={k} className={k === '备注' ? 'col-span-2 sm:col-span-3' : ''}>
-                        <dt className="text-xs text-gray-400">{k}</dt>
-                        <dd className="text-gray-700 break-words">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                );
-              })()}
-            </div>
+      {/* 学生基本信息：三段式 身份头 → KPI 带 → 学籍/家长/下节课（2026-12-21 UI 重调，字段零删除） */}
+      <Card className="p-4 sm:p-6 rounded-[20px]">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex items-start gap-4 min-w-0">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-2xl flex items-center justify-center flex-none">
+            <span className="text-2xl sm:text-[28px] text-white font-bold">{student.name?.charAt(0) || '学'}</span>
           </div>
-          <div className="flex flex-col gap-2 shrink-0 items-end">
-            {canWrite && (
-            <Button variant="outline" onClick={handleOpenEdit} className="w-full justify-start">
-              <Edit className="w-4 h-4 mr-2" /> 编辑资料
-            </Button>
-            )}
-            <div className="flex gap-2 w-full">
-              <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleOpenParentPortal}>
-                <ExternalLink className="w-4 h-4 mr-1.5" /> 访问家长端
-              </Button>
-              {isAdmin && (
-              <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleGenerateParentBindCode} disabled={generatingBindCode}>
-                {generatingBindCode ? '生成中…' : '生成绑定码'}
-              </Button>
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-900 leading-tight">{student.name}</h1>
+              {student.english_name && <span className="text-[15px] text-gray-500">{student.english_name}</span>}
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <Badge variant={student.status === 'active' ? 'success' : student.status === 'inactive' ? 'secondary' : student.status === 'graduated' ? 'primary' : 'danger'}>
+                {studentStatusLabel(student.status)}
+              </Badge>
+              {(student.gender || student.age) && (
+                <Badge variant="default" className="bg-gray-100 border-0">
+                  {[student.gender ? genderLabel(student.gender) : null, student.age ? `${student.age}岁` : null].filter(Boolean).join(' · ')}
+                </Badge>
+              )}
+              {student.grade && <Badge variant="warning" className="bg-warning-50 border-0">{student.grade}</Badge>}
+              <Badge variant="default" className="bg-gray-100 border-0">#{student.id} · {orgName}</Badge>
+              {(student.parent_name || student.parentName) && (
+                <Badge variant="default" className="bg-gray-100 border-0">家长: {student.parent_name || student.parentName}</Badge>
               )}
             </div>
-            {isAdmin && (
-            <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={() => setUnbindConfirm({ ack: false })}>
-              解除账号绑定
-            </Button>
+          </div>
+          </div>
+          <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto sm:ml-auto">
+            {canWrite && (
+              <Button onClick={handleOpenEdit} className="h-11 sm:h-10 rounded-xl">
+                <Edit className="w-4 h-4 mr-1.5" /> 编辑资料
+              </Button>
             )}
-            {parentBindCode && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="绑定码">
-                <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-                  <div className="text-base font-bold text-slate-900">绑定码</div>
-                  <p className="mt-2 text-sm leading-6 text-slate-500">
-                    把下面的绑定码发给家长：绑定后该学员计入对方账号名下，同一张码可在家长端、RN App 或网站学伴任一处输入绑定（7 天有效，只能用一次，大小写须照抄）。每台设备各生成一张，不要多台共用同一张。
-                  </p>
-                  <input
-                    id="parent-bind-code-input"
-                    readOnly
-                    value={parentBindCode.code}
-                    onFocus={(e) => e.target.select()}
-                    className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-center font-mono text-2xl font-bold tracking-[2px] text-slate-900"
-                  />
-                  {bindCodeCopyHint && <p className="mt-2 text-sm font-medium text-red-600">{bindCodeCopyHint}</p>}
-                  <div className="mt-4 flex gap-2">
-                    <Button className="flex-1" onClick={handleCopyParentBindCode}>
-                      <Copy className="w-4 h-4 mr-1.5" /> {bindCodeCopied ? '已复制 ✓' : '复制绑定码'}
-                    </Button>
-                    <Button variant="outline" className="flex-1" onClick={() => setParentBindCode(null)}>关闭</Button>
-                  </div>
+            <Button variant="outline" className="h-11 sm:h-10 rounded-xl border-primary-200 text-primary-700 hover:bg-primary-50" onClick={handleOpenParentPortal}>
+              <ExternalLink className="w-4 h-4 mr-1.5" /> 家长端
+            </Button>
+            {isAdmin && (
+              <Button variant="outline" className="h-11 sm:h-10 rounded-xl border-primary-200 text-primary-700 hover:bg-primary-50" onClick={handleGenerateParentBindCode} disabled={generatingBindCode}>
+                {generatingBindCode ? '生成中…' : '绑定码'}
+              </Button>
+            )}
+            {isAdmin && (
+              <Button variant="outline" className="h-11 sm:h-10 rounded-xl border-red-200 text-red-600 hover:bg-red-50" onClick={() => setUnbindConfirm({ ack: false })}>
+                解绑
+              </Button>
+            )}
+          </div>
+          {parentBindCode && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="绑定码">
+              <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+                <div className="text-base font-bold text-slate-900">绑定码</div>
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  把下面的绑定码发给家长：绑定后该学员计入对方账号名下，同一张码可在家长端、RN App 或网站学伴任一处输入绑定（7 天有效，只能用一次，大小写须照抄）。每台设备各生成一张，不要多台共用同一张。
+                </p>
+                <input
+                  id="parent-bind-code-input"
+                  readOnly
+                  value={parentBindCode.code}
+                  onFocus={(e) => e.target.select()}
+                  className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-center font-mono text-2xl font-bold tracking-[2px] text-slate-900"
+                />
+                {bindCodeCopyHint && <p className="mt-2 text-sm font-medium text-red-600">{bindCodeCopyHint}</p>}
+                <div className="mt-4 flex gap-2">
+                  <Button className="flex-1" onClick={handleCopyParentBindCode}>
+                    <Copy className="w-4 h-4 mr-1.5" /> {bindCodeCopied ? '已复制 ✓' : '复制绑定码'}
+                  </Button>
+                  <Button variant="outline" className="flex-1" onClick={() => setParentBindCode(null)}>关闭</Button>
                 </div>
               </div>
-            )}
+            </div>
+          )}
+        </div>
+
+        {/* KPI 带：剩余课时为视觉重心，警告收成徽章 */}
+        <div className="mt-5 grid grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr] bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="col-span-2 lg:col-span-1 p-4 sm:p-[18px] border-b lg:border-b-0 lg:border-r border-slate-200">
+            <div className="text-xs text-gray-500 flex items-center flex-wrap gap-2">
+              剩余课时
+              {totalRemaining > 0 && totalRemaining <= LOW_HOURS_THRESHOLD && (
+                <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  <AlertTriangle className="w-3.5 h-3.5" /> 课时不足 · 提醒续费/分配
+                </span>
+              )}
+              {totalRemaining <= 0 && (
+                <span className="inline-flex items-center gap-1 bg-red-100 text-red-800 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  <AlertTriangle className="w-3.5 h-3.5" /> 课时已用完 · 立即购买或分配
+                </span>
+              )}
+            </div>
+            <div className="text-[30px] font-extrabold leading-tight tabular-nums text-gray-900">{totalRemaining} <small className="text-sm font-semibold text-gray-500">节</small></div>
+            <div className="h-2 rounded-full bg-slate-200 mt-2.5 flex overflow-hidden" aria-hidden="true">
+              <i className="block bg-blue-600" style={{ width: `${poolBarDenom > 0 ? Math.min(100, (Math.max(personalPool, 0) / poolBarDenom) * 100) : 0}%` }} />
+              <b className="block bg-sky-400" style={{ width: `${poolBarDenom > 0 ? Math.min(100, (Math.max(orgPool ?? 0, 0) / poolBarDenom) * 100) : 0}%` }} />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[12.5px] text-gray-600">
+              <span><i className="inline-block w-2 h-2 rounded-[3px] bg-blue-600 mr-1.5" />个人预付 <b className="text-gray-900 tabular-nums">{personalPool}</b>（总{personalTotal}·已用{student?.used_hours ?? 0}）</span>
+              <span><i className="inline-block w-2 h-2 rounded-[3px] bg-sky-400 mr-1.5" />机构分配 <b className="text-gray-900 tabular-nums">{orgPool ?? '未知'}</b>（分配{student?.org_total_hours ?? 0}·已用{student?.org_used_hours ?? 0}）</span>
+            </div>
+          </div>
+          <div className="p-4 sm:p-[18px] border-r border-slate-200">
+            <div className="text-xs text-gray-500">上课次数</div>
+            <div className="text-[30px] font-extrabold leading-tight tabular-nums text-gray-900">{classes.filter(c => c.status === 'completed').length}</div>
+            <div className="text-[12.5px] text-gray-400 mt-1">累计完成</div>
+          </div>
+          <div className="p-4 sm:p-[18px] lg:border-r border-slate-200">
+            <div className="text-xs text-gray-500">累计消费</div>
+            <div className="text-[30px] font-extrabold leading-tight tabular-nums text-success-600">¥{totalSpent.toLocaleString()}</div>
+            <div className="text-[12.5px] text-gray-400 mt-1">付款 {payments.length} 次</div>
+          </div>
+          <div className="col-span-2 lg:col-span-1 p-4 sm:p-[18px] border-t lg:border-t-0 border-slate-200">
+            <div className="text-xs text-gray-500">绑定状态</div>
+            <div className="text-xl font-extrabold leading-tight pt-1.5 text-gray-900">{bindingLabel}</div>
+            <div className="text-[12.5px] text-gray-400 mt-1">{bindingLabel === '未绑定' ? '生成绑定码开通' : '账号绑定情况'}</div>
           </div>
         </div>
 
-        {/* 课时不足警告 */}
-        {totalRemaining > 0 && totalRemaining <= LOW_HOURS_THRESHOLD && (
-          <div className="mt-6 p-4 bg-warning-50 border border-warning-200 rounded-xl flex items-center gap-3 text-warning-800">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span className="font-medium">课时不足！双池合计剩余 {totalRemaining} 节（个人 {personalPool} · 机构 {orgPool ?? '未知'}），请提醒续费/分配</span>
+        {/* 学籍 / 家长 / 下节课 */}
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-5" aria-label="学员概览">
+          <div>
+            <h2 className="text-xs text-gray-400 font-bold tracking-wider mb-2">学籍</h2>
+            {[
+              ['学员ID', `#${student.id}`],
+              ['机构', orgName],
+              ['等级', student.grade || null],
+              ['时区', student.timezone || null],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 py-[7px] border-b border-dashed border-slate-100 last:border-0 text-sm">
+                <span className="text-gray-400 flex-none">{k}</span>
+                {v ? <b className="font-semibold text-right break-words">{v}</b> : <b className="font-normal text-gray-300 text-right">— 未填写</b>}
+              </div>
+            ))}
           </div>
-        )}
-        {totalRemaining <= 0 && (
-          <div className="mt-6 p-4 bg-danger-50 border border-danger-200 rounded-xl flex items-center gap-3 text-danger-800">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span className="font-medium">双池课时已用完（个人 {personalPool} · 机构 {orgPool ?? '未知'}），请立即购买或分配新课时</span>
+          <div>
+            <h2 className="text-xs text-gray-400 font-bold tracking-wider mb-2">家长</h2>
+            <div className="flex justify-between gap-3 py-[7px] border-b border-dashed border-slate-100 text-sm">
+              <span className="text-gray-400 flex-none">联系电话</span>
+              {student.phone
+                ? <a href={`tel:${student.phone}`} className="font-semibold text-primary-600 underline text-right"><Phone size={13} className="inline mr-1" aria-hidden="true" />{student.phone}</a>
+                : <b className="font-normal text-gray-300 text-right">— 未填写</b>}
+            </div>
+            <div className="flex justify-between gap-3 py-[7px] border-b border-dashed border-slate-100 text-sm">
+              <span className="text-gray-400 flex-none">邮箱</span>
+              {student.email
+                ? <a href={`mailto:${student.email}`} className="font-semibold text-primary-600 underline text-right break-all"><Mail size={13} className="inline mr-1" aria-hidden="true" />{student.email}</a>
+                : <b className="font-normal text-gray-300 text-right">— 未填写</b>}
+            </div>
+            {[
+              ['家长电话', student.parent_phone ? 'tel' : null],
+              ['家长关系', student.parent_relation || null],
+              ['出生日期', student.birth_date ? String(student.birth_date).slice(0, 10) : null],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 py-[7px] border-b border-dashed border-slate-100 last:border-0 text-sm">
+                <span className="text-gray-400 flex-none">{k}</span>
+                {k === '家长电话' && v
+                  ? <a href={`tel:${student.parent_phone}`} className="font-semibold text-primary-600 underline text-right">{student.parent_phone}</a>
+                  : v ? <b className="font-semibold text-right break-words">{v}</b> : <b className="font-normal text-gray-300 text-right">— 未填写</b>}
+              </div>
+            ))}
           </div>
-        )}
-
-        {/* 快速统计 */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-gray-100">
-          <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
-            <div className="text-sm text-gray-500 mb-1">个人预付剩余</div>
-            <div className="text-2xl font-bold text-gray-900">{personalPool}</div>
-            <div className="text-xs text-gray-400 mt-0.5">总 {Math.round((parseFloat(student?.total_hours ?? student?.package_summary?.total_hours) || 0) * 100) / 100} · 已用 {student?.used_hours ?? 0}</div>
-          </div>
-          <div className="bg-primary-50/50 rounded-xl p-4 border border-primary-100">
-            <div className="text-sm text-primary-600/80 mb-1">机构分配剩余（后付）</div>
-            <div className="text-2xl font-bold text-primary-600">{orgPool ?? '未知'}</div>
-            <div className="text-xs text-gray-400 mt-0.5">分配 {student?.org_total_hours ?? 0} · 已用 {student?.org_used_hours ?? 0}</div>
-          </div>
-          <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
-            <div className="text-sm text-gray-500 mb-1">上课次数</div>
-            <div className="text-2xl font-bold text-gray-900">{classes.filter(c => c.status === 'completed').length}</div>
-          </div>
-          <div className="bg-success-50/50 rounded-xl p-4 border border-success-100">
-            <div className="text-sm text-success-600/80 mb-1">累计消费</div>
-            <div className="text-2xl font-bold text-success-600">¥{totalSpent.toLocaleString()}</div>
-          </div>
-          <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
-            <div className="text-sm text-gray-500 mb-1">付款次数</div>
-            <div className="text-2xl font-bold text-gray-900">{payments.length}</div>
+          <div>
+            <div className="bg-gradient-to-br from-blue-50 to-cyan-50 border border-blue-100 rounded-2xl p-4">
+              <h2 className="text-xs text-blue-600 font-bold tracking-wider">下节课</h2>
+              {nextClass ? (
+                <>
+                  <div className="text-xl font-extrabold mt-1">{nextClass.date}{nextClass.start_time ? ` ${String(nextClass.start_time).slice(0, 5)}` : ''}</div>
+                  {(nextClass.teacher_name || nextClass.teacher) && <div className="text-sm font-semibold text-blue-600">{nextClass.teacher_name || nextClass.teacher} 老师</div>}
+                </>
+              ) : (
+                <div className="text-base font-semibold text-gray-400 mt-1">{sectionErrors.classes ? '加载失败' : '暂无排课'}</div>
+              )}
+            </div>
+            <div className="mt-3.5 text-[13.5px] text-gray-500 break-words"><b className="text-gray-400 font-semibold mr-2">备注</b>{student.notes || '无'}</div>
           </div>
         </div>
       </Card>
