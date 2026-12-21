@@ -45,7 +45,7 @@ const getStatusStyle = (status) => {
         bg: 'bg-amber-50 border-amber-200 border-l-4 border-l-amber-400 hover:bg-amber-100/80',
         text: 'text-amber-900',
         subtext: 'text-amber-700',
-        icon: <Clock size={14} strokeWidth={1.75} className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+        icon: <Clock size={11} strokeWidth={1.5} className="w-[11px] h-[11px] mx-[1.5px] text-amber-600 flex-shrink-0" />
       };
     case 'cancelled':
       return {
