@@ -13,7 +13,7 @@ import ListState from '../components/ListState';
 import { fetchAllPages } from '../store/api';
 import { showToast } from '../components/toast';
 import { hasFeedbackBody, feedbackState } from '../utils/feedback';
-import { ALLOWED_DURATIONS, isActionableStatus, localDateKey, validateScheduleWindow, endTimeOf, extractConflictError, extractWarning } from '../utils/schedule';
+import { ALLOWED_DURATIONS, isActionableStatus, localDateKey, validateScheduleWindow, endTimeOf, extractConflictError, extractWarning, classActionErrorMessage } from '../utils/schedule';
 import { loadAlertIgnores } from '../utils/alertIgnores';
 
 function Classes({ forceOrgId } = {}) {
@@ -257,7 +257,8 @@ function Classes({ forceOrgId } = {}) {
         notes: newClass.notes,
         complete_now: true,
         idempotency_key: addClassKey || newIdempotencyKey('class-record'),
-        ...(useForce ? { force: true, reason: addForceReason.trim() } : {}),
+        // force 契约：force:true + force_reason（非 reason），仅管理员，原因记审计
+        ...(useForce ? { force: true, force_reason: addForceReason.trim() } : {}),
       });
       const warning = extractWarning(result);
       showToast(warning ? `已补录 ${newClass.date} ${newClass.startTime}\n⚠️ ${warning}` : `已补录 ${newClass.date} ${newClass.startTime}`, warning ? 'info' : 'success');
@@ -303,13 +304,18 @@ function Classes({ forceOrgId } = {}) {
     if (!confirm(`确定${label}吗？`)) return;
     setActionBusyId(cls.id);
     try {
-      const result = await classOps.update(cls.id, { status: action });
+      // 完课走 POST /classes/:id/complete（PATCH 直写 completed 返回 400）；
+      // 取消/缺课仍 PATCH status（机构端保留可操作，absent 不扣时）
+      const result = action === 'completed'
+        ? await classOps.complete(cls.id)
+        : await classOps.update(cls.id, { status: action });
       const warning = extractWarning(result);
       const doneLabel = { cancelled: '已取消', absent: '已缺课', completed: '已完课' }[action];
       showToast(warning ? `${doneLabel}。⚠️ ${warning}` : doneLabel, warning ? 'info' : 'success');
       loadData(); // 保留筛选/搜索上下文
     } catch (e) {
-      showToast('操作失败：' + e.message, 'error');
+      // 未来课/反馈门槛 409 按 code 明示，筛选/搜索上下文保留
+      showToast('操作失败：' + classActionErrorMessage(e), 'error');
     } finally {
       setActionBusyId(null);
     }

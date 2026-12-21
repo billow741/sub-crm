@@ -350,6 +350,8 @@ export const classOps = {
     if (result.warning && data && typeof data === 'object' && !data.warning) return { ...data, warning: result.warning };
     return data;
   },
+  // 注意：PATCH 直写 status=completed/in_progress 后端返回 400，完课/开始走下方端点；
+  // PATCH 只用于改期/备注/反馈与 cancelled/absent（机构取消/缺课保留可操作）。
   update: async (id, updates) => {
     const result = await request(`/classes/${id}`, {
       method: 'PATCH',
@@ -358,6 +360,40 @@ export const classOps = {
     const data = result.data;
     if (result.warning && data && typeof data === 'object' && !data.warning) return { ...data, warning: result.warning };
     return data;
+  },
+  // 完课端点：原子扣时。未来课 409 CLASS_IN_FUTURE；教师/机构无反馈 409 FEEDBACK_REQUIRED
+  // （教师反馈表单 fb_*+status=completed 同单 PATCH 是另一条放行路径）；admin 无反馈完课带 warning。
+  complete: async (id) => {
+    const result = await request(`/classes/${id}/complete`, { method: 'POST', body: {} });
+    const data = result.data;
+    if (result.warning && data && typeof data === 'object' && !data.warning) return { ...data, warning: result.warning };
+    return data;
+  },
+  // 开始上课端点：scheduled -> in_progress（未来课 409 CLASS_IN_FUTURE）
+  start: async (id) => {
+    const result = await request(`/classes/${id}/start`, { method: 'POST', body: {} });
+    return result.data;
+  },
+  // 复制周/批量排课冲突预览：POST /classes/check-conflicts，不落库；
+  // 返回 { results: [{index, ok, conflicts, error?}], has_conflict }。
+  // 后端单次上限 200 节，超量分片合并（跨片批次内互撞由本地预览兜底，逐节建课仍走冲突引擎）
+  checkConflicts: async (items) => {
+    const list = Array.isArray(items) ? items : [];
+    if (list.length <= 200) {
+      const result = await request('/classes/check-conflicts', { method: 'POST', body: { items: list } });
+      return result.data;
+    }
+    const results = [];
+    let hasConflict = false;
+    for (let i = 0; i < list.length; i += 200) {
+      const result = await request('/classes/check-conflicts', {
+        method: 'POST', body: { items: list.slice(i, i + 200) },
+      });
+      const data = result.data || {};
+      (data.results || []).forEach((r) => results.push({ ...r, index: r.index + i }));
+      if (data.has_conflict) hasConflict = true;
+    }
+    return { results, has_conflict: hasConflict };
   },
   delete: async (id) => {
     await request(`/classes/${id}`, { method: 'DELETE' });

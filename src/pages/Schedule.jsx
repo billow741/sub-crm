@@ -10,7 +10,7 @@ import { newIdempotencyKey } from '../utils/escapeHtml';
 import ListState from '../components/ListState';
 import { Button } from '../components/ui/Button';
 import { showToast } from '../components/toast';
-import { ALLOWED_DURATIONS, isTerminalStatus, isActionableStatus, localDateKey, todayLocalKey, validateScheduleWindow, normalizeDuration, findConflicts, hasAnyConflict, conflictClassIds, isAnomalyClass, extractConflictError, extractWarning, endTimeOf } from '../utils/schedule';
+import { ALLOWED_DURATIONS, isTerminalStatus, isActionableStatus, localDateKey, todayLocalKey, validateScheduleWindow, normalizeDuration, findConflicts, hasAnyConflict, conflictClassIds, isAnomalyClass, extractConflictError, extractWarning, endTimeOf, classActionErrorMessage } from '../utils/schedule';
 import { feedbackState } from '../utils/feedback';
 import { loadAlertIgnores } from '../utils/alertIgnores';
 
@@ -325,15 +325,21 @@ export default function Schedule({ forceOrgId } = {}) {
     if (!window.confirm(`确定${label}吗？`)) return;
     setActionBusyId(schedule.id);
     try {
-      const result = await classOps.update(schedule.id, { status: action });
+      // 完课走 POST /classes/:id/complete（PATCH 直写 completed 返回 400）；
+      // 取消/缺课仍 PATCH status（机构端保留可操作，absent 不扣时）
+      const result = action === 'completed'
+        ? await classOps.complete(schedule.id)
+        : await classOps.update(schedule.id, { status: action });
       const warning = extractWarning(result);
       showToast(warning ? `已${STATUS_LABELS[action]}。⚠️ ${warning}` : `已${STATUS_LABELS[action]}`, warning ? 'info' : 'success');
       setShowModal(false);
       setEditingSchedule(null);
       loadData();
     } catch (err) {
-      // 失败保留上下文：弹窗/筛选/周次不动，只报错
-      showToast('操作失败：' + (err.message || ''), 'error');
+      // 失败保留上下文：弹窗/筛选/周次不动；未来课/反馈门槛 409 按 code 明示
+      const msg = classActionErrorMessage(err);
+      if (editingSchedule?.id === schedule.id) setFormError(msg);
+      showToast('操作失败：' + msg, 'error');
     } finally {
       setActionBusyId(null);
     }
@@ -389,7 +395,33 @@ export default function Schedule({ forceOrgId } = {}) {
     const errors = [];
     const warnings = [];
 
-    for (const item of previewList) {
+    // 创建前先调后端冲突预览复检（POST /classes/check-conflicts，含批次内互撞）：
+    // 预览后被他人排入的冲突节跳过并报明，不逐节硬闯 409；检测失败整批不建（fail-closed）
+    let toCreateList = previewList;
+    try {
+      const check = await classOps.checkConflicts(previewList.map((item) => ({
+        student_id: item.student_id,
+        teacher_id: item.teacher_id,
+        date: item.new_date,
+        start_time: item.start_time,
+        end_time: endTimeOf(item.start_time, item.duration),
+        duration_minutes: item.duration,
+      })));
+      const results = check?.results || [];
+      toCreateList = previewList.filter((item, idx) => {
+        const r = results.find((x) => x.index === idx);
+        if (r && !r.ok) {
+          errors.push(`${item.student_name || item.student_id} ${item.new_date}: ${r.error || '与已有课程时间冲突，已跳过'}`);
+          return false;
+        }
+        return true;
+      });
+    } catch (err) {
+      showToast('后端冲突检测失败，未复制：' + (err.message || ''), 'error');
+      return { done: 0, errors: [err.message || 'check-conflicts 失败'], warnings };
+    }
+
+    for (const item of toCreateList) {
       // 找到源课,基于它创建新课
       const source = copyData.sourceSchedules.find(s => s.id === item.source_id);
       if (!source) {
@@ -509,10 +541,11 @@ export default function Schedule({ forceOrgId } = {}) {
         subject: formData.subject,
         notes: formData.notes,
         is_trial: formData.is_trial ? 1 : 0,
-        // 编辑保留原状态，绝不恒写 scheduled；新建才是 scheduled
-        status: editingSchedule ? editingSchedule.status : 'scheduled',
+        // 不直写 status：编辑保留服务端原状态（PATCH 直写 completed/in_progress 返回 400），
+        // 新建由后端落 scheduled；状态流转走完课端点/快捷动作
         organization_id: isOrg ? parseInt(forceOrgId) : (formData.organization_id ? parseInt(formData.organization_id) : null),
-        ...(useForce ? { force: true, reason: forceReason.trim() } : {}),
+        // force 契约：force:true + force_reason（非 reason），仅管理员，原因记审计
+        ...(useForce ? { force: true, force_reason: forceReason.trim() } : {}),
       };
       const result = editingSchedule
         ? await classOps.update(editingSchedule.id, scheduleData)

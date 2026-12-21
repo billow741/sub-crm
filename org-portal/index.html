@@ -251,7 +251,11 @@ async function api(endpoint, opts={}) {
   try { d = await r.json(); } catch (_) {}
   if (!r.ok) {
     const msg = d?.error?.message || (Array.isArray(d) && d[0]?.error?.message) || d?.message || `HTTP ${r.status}`;
-    throw new Error(msg);
+    const e = new Error(msg);
+    e.code = d?.error?.code || ''; e.status = r.status;
+    // 409 冲突课透传（details[0].conflicts），页面展示冲突时段
+    e.conflicts = Array.isArray(d?.error?.details) ? d.error.details.flatMap(x => x?.conflicts || []) : [];
+    throw e;
   }
   return d;
 }
@@ -1139,7 +1143,10 @@ function bindScheduleEvents(date) {
         modal.remove(); renderSchedule(document.getElementById('main-content'));
         const warn = created?.warning || created?.data?.warning;
         if (warn) alert('已排课。⚠️ ' + (typeof warn === 'string' ? warn : (warn.message || '余额不足提醒')));
-      } catch(e) { alert('保存失败: '+e.message); }
+      } catch(e) {
+        const clashTxt = (e.conflicts || []).map(c => c.date + ' ' + c.start_time + '-' + c.end_time).join('、');
+        alert('保存失败: ' + e.message + (clashTxt ? '（冲突课：' + clashTxt + '）' : ''));
+      }
     });
   };
 
@@ -1170,8 +1177,20 @@ function bindScheduleEvents(date) {
       data.student_id = parseInt(data.student_id); data.teacher_id = parseInt(data.teacher_id);
       const startMin = (parseInt((data.start_time||'').split(':')[0])||0)*60 + (parseInt((data.start_time||'').split(':')[1])||0);
       if (data.status === 'scheduled' && (startMin < 480 || startMin > 1260)) { alert('开始时间须在 08:00–21:00 之间（21:00 最晚开始）'); return; }
-      try { await api(`/classes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }); modal.remove(); renderSchedule(document.getElementById('main-content')); }
-      catch(e) { alert('保存失败: '+e.message); }
+      // 取消/缺课只发 status+备注：不带排课字段，免终态只读/时间窗校验挡住机构取消缺课（absent 不扣时）；
+      // 完课不在机构端 PATCH 直写（后端 400），机构端只保留取消/缺课可操作
+      const payload = (data.status === 'absent' || data.status === 'cancelled')
+        ? { status: data.status, notes: data.notes }
+        : data;
+      try {
+        const saved = await api(`/classes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        modal.remove(); renderSchedule(document.getElementById('main-content'));
+        const warn = saved?.warning || saved?.data?.warning;
+        if (warn) alert('已保存。⚠️ ' + (typeof warn === 'string' ? warn : (warn.message || '余额不足提醒')));
+      } catch(e) {
+        const clashTxt = (e.conflicts || []).map(c => c.date + ' ' + c.start_time + '-' + c.end_time).join('、');
+        alert('保存失败: ' + e.message + (clashTxt ? '（冲突课：' + clashTxt + '）' : ''));
+      }
     });
   };
 

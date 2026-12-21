@@ -1560,7 +1560,11 @@ async function apiPatch(endpoint, data) {
       } catch (e) {
         throw new Error('Server error (' + res.status + '): ' + text.slice(0, 100));
       }
-      if (!res.ok) throw new Error(json.error?.message || json.message || ('Error ' + res.status));
+      if (!res.ok) {
+        var __e = new Error(json.error?.message || json.message || ('Error ' + res.status));
+        __e.code = json.error?.code || ''; __e.status = res.status;
+        throw __e;
+      }
       return json;
     } catch (err) {
       lastErr = err;
@@ -4517,7 +4521,8 @@ function openFeedback(cls) {
   var uploadProg = document.getElementById('fb-upload-progress');
   if (uploadProg) uploadProg.classList.add('hidden');
 
-  var statusValue = cls.status === 'scheduled' ? 'completed' : (cls.status || 'completed');
+  // scheduled/in_progress 默认完课（下拉无 in_progress 选项，直填会丢状态不完课）
+  var statusValue = (cls.status === 'scheduled' || cls.status === 'in_progress') ? 'completed' : (cls.status || 'completed');
   document.getElementById('input-status').value = statusValue;
   document.getElementById('feedback-modal').classList.remove('hidden');
   document.getElementById('feedback-modal').classList.add('flex');
@@ -4940,7 +4945,15 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
     }
     toast(msg, 'success');
   } catch (err) {
-    toast('Failed to submit: ' + err.message, 'error');
+    // 完课门槛 409 明示（fb+completed 同单被整单拒绝时弹窗保留、输入不丢）：
+    // 未来课不可完课；无反馈不可完课（先填反馈，同单提交可过）
+    var __gateMsg = err.code === 'CLASS_IN_FUTURE'
+      ? 'This is a future class — it cannot be completed before the lesson time. Your feedback is kept in this form.'
+      : err.code === 'FEEDBACK_REQUIRED'
+        ? 'Please fill in the lesson feedback first — a class cannot be completed without feedback.'
+        : 'Failed to submit: ' + err.message;
+    if (__errBox) { __errBox.textContent = __gateMsg; __errBox.classList.remove('hidden'); }
+    toast(__gateMsg, 'error');
   } finally {
     // Restore submit button and unlock
     _isSubmitting = false;
@@ -5423,6 +5436,17 @@ function renderAssessmentForm(cls, existingData) {
       if (__firstBad) __firstBad.focus();
       return;
     }
+    // 未来课不可完课（后端 409 CLASS_IN_FUTURE）：发布评估前先拦，避免评估已发布但课未完的半落状态
+    var __clsDate = String(currentAssessmentClass.date || '').slice(0, 10);
+    var __now = new Date();
+    var __today = __now.getFullYear() + '-' + String(__now.getMonth() + 1).padStart(2, '0') + '-' + String(__now.getDate()).padStart(2, '0');
+    var __start = String(currentAssessmentClass.start_time || '').slice(0, 5);
+    var __nowTime = String(__now.getHours()).padStart(2, '0') + ':' + String(__now.getMinutes()).padStart(2, '0');
+    if (currentAssessmentClass.status !== 'completed'
+        && (__clsDate > __today || (__clsDate === __today && __start && __start > __nowTime))) {
+      toast('This is a future class — it cannot be completed yet. The assessment was not published.', 'error');
+      return;
+    }
     data.class_id = currentAssessmentClass.id;
     data.status = 'published';
     if (data.fb_recording) {
@@ -5440,9 +5464,11 @@ function renderAssessmentForm(cls, existingData) {
         await apiPost('/assessments', data);
       }
       
-      // Update class: completed + sync fb_recording
-      var classUpdate = { is_trial: 1 };
-      if (currentAssessmentClass.status === 'scheduled') {
+      // Update class: completed + sync fb_recording（教师 fb/评估同单完课放行路径；
+      // is_trial 已是 1 不重发，免 PATCH 时间字段校验锁存量旧档课）
+      var classUpdate = {};
+      if (currentAssessmentClass.is_trial !== 1) classUpdate.is_trial = 1;
+      if (currentAssessmentClass.status === 'scheduled' || currentAssessmentClass.status === 'in_progress') {
         classUpdate.status = 'completed';
       }
       if (data.fb_recording !== undefined) {
@@ -5455,7 +5481,12 @@ function renderAssessmentForm(cls, existingData) {
       loadTeacherData();
       toast('Assessment report published to parents.','success');
     } catch(err) {
-      toast('Save failed: ' + err.message,'error');
+      var __gateMsg2 = err.code === 'CLASS_IN_FUTURE'
+        ? 'This is a future class — it cannot be completed before the lesson time.'
+        : err.code === 'FEEDBACK_REQUIRED'
+          ? 'Please fill in the lesson feedback first — a class cannot be completed without feedback.'
+          : 'Save failed: ' + err.message;
+      toast(__gateMsg2,'error');
     }
   });
 }

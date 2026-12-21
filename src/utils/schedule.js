@@ -8,7 +8,8 @@ export const DAY_LAST_START_MIN = 21 * 60; // 21:00 最晚开始
 export const TERMINAL_STATUSES = ['completed', 'cancelled', 'absent'];
 export const isTerminalStatus = (status) => TERMINAL_STATUSES.includes(status);
 // 可快捷动作（取消/缺课/完课）的状态
-export const isActionableStatus = (status) => status === 'scheduled' || status === 'pending' || !status;
+// in_progress 同样可完课/取消/缺课（后端状态机 in_progress->completed/cancelled/absent）
+export const isActionableStatus = (status) => status === 'scheduled' || status === 'in_progress' || status === 'pending' || !status;
 
 // 本地时区日期键 YYYY-MM-DD（禁用 toISOString 的 UTC，凌晨会偏一天）
 export function localDateKey(date = new Date()) {
@@ -137,23 +138,40 @@ export function isAnomalyClass(cls, rangeStartKey, rangeEndKey) {
   return start === null || start < DAY_START_MIN || start > DAY_LAST_START_MIN;
 }
 
-// 后端契约：409 冲突带冲突课。兼容多种字段落点，统一成 {teacher:[],student:[],all:[]}
+// 后端契约：409 SCHEDULE_CONFLICT，error.details[0].conflicts[] 每项
+// {class_id, conflict_types:['teacher'|'student'], student_id, teacher_id, date, start_time, end_time, status}。
+// 教师停用/学员非 active 同为 409 且 admin force 可越，一并进 force 确认流；
+// 未来课/无反馈等不可 force 的 409 返回 null，交页面按 code 展示，不误导勾 force。
+const FORCEABLE_CODES = ['SCHEDULE_CONFLICT', 'TEACHER_INACTIVE', 'STUDENT_NOT_ACTIVE'];
 export function extractConflictError(err) {
-  const is409 = err?.status === 409 || /CONFLICT/i.test(err?.code || '') || /冲突/.test(err?.message || '');
-  if (!is409) return null;
+  const code = err?.code || '';
   const raw = err?.conflicts
     || err?.data?.error?.conflicts
     || err?.data?.conflicts
     || err?.error?.conflicts
     || (Array.isArray(err?.details) ? err.details.flatMap((d) => d?.conflicts || []) : null)
     || [];
-  const all = Array.isArray(raw) ? raw : [];
+  const list = Array.isArray(raw) ? raw : [];
+  const isConflict = FORCEABLE_CODES.includes(code) || list.length > 0
+    || (err?.status === 409 && /冲突/.test(err?.message || ''));
+  if (!isConflict) return null;
+  // 归一：class_id -> id（列表 key/展示），conflict_types 数组拆教师/学生维
+  const all = list.map((c) => ({ ...c, id: c?.id ?? c?.class_id }));
+  const typesOf = (c) => (Array.isArray(c?.conflict_types) ? c.conflict_types
+    : [c?.conflict_type || c?.type].filter(Boolean));
   return {
-    teacher: all.filter((c) => c?.conflict_type === 'teacher' || c?.type === 'teacher'),
-    student: all.filter((c) => c?.conflict_type === 'student' || c?.type === 'student'),
+    teacher: all.filter((c) => typesOf(c).includes('teacher')),
+    student: all.filter((c) => typesOf(c).includes('student')),
     all,
     message: err?.message || '时间冲突',
   };
+}
+
+// 完课/状态动作 409 展示文案：未来课、反馈门槛按 code 给明确指引，其余透传后端 message
+export function classActionErrorMessage(err) {
+  if (err?.code === 'CLASS_IN_FUTURE') return '未来课程不可完课（上课时间未到）';
+  if (err?.code === 'FEEDBACK_REQUIRED') return '完课前须先填写课后反馈（教师在反馈表单里可同单完课）';
+  return err?.message || '操作失败';
 }
 
 // 后端契约：余额不足可排，响应带 warning 字段（字符串或 {message} 或数组）

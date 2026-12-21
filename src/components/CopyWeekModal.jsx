@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Copy, X, Check, AlertTriangle } from 'lucide-react';
 import { showToast } from './toast';
-import { findConflicts, validateScheduleWindow, normalizeDuration } from '../utils/schedule';
+import { findConflicts, validateScheduleWindow, normalizeDuration, endTimeOf } from '../utils/schedule';
+import { classOps } from '../store';
 
 /**
  * 一键复制上周排课到本周 Modal
@@ -32,6 +33,8 @@ export default function CopyWeekModal({
   const [includeTrial, setIncludeTrial] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
+  // 后端冲突预览状态：idle/checking/ok/error，byIndex 为 check-conflicts 逐项结果
+  const [serverCheck, setServerCheck] = useState({ status: 'idle', byIndex: {}, message: '' });
 
   // 打开 modal 时,默认全选老师
   useEffect(() => {
@@ -40,6 +43,7 @@ export default function CopyWeekModal({
       setIncludeCompleted(true);
       setIncludeTrial(false);
       setProgress({ done: 0, total: 0 });
+      setServerCheck({ status: 'idle', byIndex: {}, message: '' });
     }
   }, [isOpen, teachers]);
 
@@ -105,8 +109,55 @@ export default function CopyWeekModal({
     return { preview: previewList, total: previewList.length, conflicts: conflictList };
   }, [sourceSchedules, targetSchedules, selectedTeacherIds, includeCompleted, includeTrial]);
 
-  const toCreate = preview.filter(p => !p.has_conflict).length;
-  const toSkip = preview.filter(p => p.has_conflict).length;
+  // 后端冲突预览（契约）：本地预览变化后调 POST /classes/check-conflicts 标红
+  // （教师+学员双维、含批次内互撞，不落库）；本地检测只作即时参考，以后端为准
+  useEffect(() => {
+    if (!isOpen || preview.length === 0) {
+      setServerCheck({ status: 'idle', byIndex: {}, message: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    // 清旧结果防预览变化后按旧 index 错位标红；本地冲突先行展示
+    setServerCheck({ status: 'checking', byIndex: {}, message: '' });
+    const timer = setTimeout(async () => {
+      try {
+        const items = preview.map(p => ({
+          student_id: p.student_id,
+          teacher_id: p.teacher_id,
+          date: p.new_date,
+          start_time: p.start_time,
+          end_time: endTimeOf(p.start_time, p.duration),
+          duration_minutes: p.duration,
+        }));
+        const data = await classOps.checkConflicts(items);
+        if (cancelled) return;
+        const byIndex = {};
+        (data?.results || []).forEach(r => { byIndex[r.index] = r; });
+        setServerCheck({ status: 'ok', byIndex, message: '' });
+      } catch (err) {
+        if (!cancelled) setServerCheck({ status: 'error', byIndex: {}, message: err.message || '冲突检测失败' });
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [isOpen, preview]);
+
+  // 合并后端结果：后端判冲突/校验不过的标红跳过，原因带（后端）后缀区分来源
+  const mergedPreview = preview.map((p, idx) => {
+    const r = serverCheck.byIndex[idx];
+    if (!r || r.ok) return p;
+    const reasons = [...(p.conflict_reasons || [])];
+    if (r.error && !reasons.includes(r.error)) reasons.push(r.error);
+    (r.conflicts || []).forEach(c => {
+      const types = Array.isArray(c.conflict_types) ? c.conflict_types : [];
+      if (types.includes('teacher') && !reasons.includes('教师冲突(后端)')) reasons.push('教师冲突(后端)');
+      if (types.includes('student') && !reasons.includes('学生冲突(后端)')) reasons.push('学生冲突(后端)');
+      if (types.length === 0 && !reasons.includes('时间冲突(后端)')) reasons.push('时间冲突(后端)');
+    });
+    return { ...p, conflict_reasons: reasons, has_conflict: true };
+  });
+
+  const toCreate = mergedPreview.filter(p => !p.has_conflict).length;
+  const toSkip = mergedPreview.filter(p => p.has_conflict).length;
 
   // 切换老师
   const toggleTeacher = (id) => {
@@ -131,6 +182,15 @@ export default function CopyWeekModal({
   // 确认
   const handleConfirm = async () => {
     if (preview.length === 0) return;
+    // 后端冲突预览未完成/失败不创建（fail-closed，防绕过冲突引擎）
+    if (serverCheck.status === 'checking') {
+      showToast('正在做后端冲突检测，请稍候', 'info');
+      return;
+    }
+    if (serverCheck.status === 'error') {
+      showToast('后端冲突检测失败，未创建：' + serverCheck.message, 'error');
+      return;
+    }
     if (toCreate === 0) {
       showToast('没有可创建的课(全部冲突或被过滤)', 'error');
       return;
@@ -142,7 +202,7 @@ export default function CopyWeekModal({
 
     try {
       const result = await onConfirm(
-        preview.filter(p => !p.has_conflict),
+        mergedPreview.filter(p => !p.has_conflict),
         (done) => setProgress({ done, total: toCreate })
       );
       // 部分失败保留弹窗与预览上下文，不静默关闭
@@ -263,6 +323,15 @@ export default function CopyWeekModal({
                 共 {total} 条,创建 {toCreate},跳过 {toSkip}
               </span>
             </div>
+            {serverCheck.status === 'checking' && (
+              <div className="text-xs text-purple-600 mb-2">后端冲突检测中…</div>
+            )}
+            {serverCheck.status === 'error' && (
+              <div className="text-xs text-red-600 mb-2" role="alert">后端冲突检测失败：{serverCheck.message}（检测通过前不可复制）</div>
+            )}
+            {serverCheck.status === 'ok' && total > 0 && (
+              <div className="text-xs text-gray-400 mb-2">已通过后端冲突检测标红（教师+学员双维）</div>
+            )}
 
             {total === 0 ? (
               <div className="text-center py-6 text-gray-400 text-sm">
@@ -270,7 +339,7 @@ export default function CopyWeekModal({
               </div>
             ) : (
               <div className="max-h-[200px] overflow-y-auto border rounded divide-y">
-                {preview.map((p, idx) => (
+                {mergedPreview.map((p, idx) => (
                   <div
                     key={idx}
                     className={`flex items-center gap-2 px-3 py-2 text-sm ${
@@ -320,10 +389,10 @@ export default function CopyWeekModal({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting || toCreate === 0}
+            disabled={submitting || toCreate === 0 || serverCheck.status === 'checking' || serverCheck.status === 'error'}
             className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {submitting ? `复制中 ${progress.done}/${progress.total}` : `确认复制 ${toCreate} 条`}
+            {submitting ? `复制中 ${progress.done}/${progress.total}` : serverCheck.status === 'checking' ? '冲突检测中…' : `确认复制 ${toCreate} 条`}
           </button>
         </div>
       </div>
