@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Copy, X, Check, AlertTriangle } from 'lucide-react';
 import { showToast } from './toast';
+import { findConflicts, validateScheduleWindow, normalizeDuration } from '../utils/schedule';
 
 /**
  * 一键复制上周排课到本周 Modal
@@ -43,7 +44,7 @@ export default function CopyWeekModal({
   }, [isOpen, teachers]);
 
   // 过滤 + 计算预览
-  const { preview, total, conflicts } = useMemo(() => {
+  const { preview, total } = useMemo(() => {
     const filtered = sourceSchedules.filter(s => {
       if (!selectedTeacherIds.has(s.teacher_id)) return false;
       if (s.status === 'cancelled') return false;
@@ -52,26 +53,22 @@ export default function CopyWeekModal({
       return true;
     });
 
-    // 检测冲突(目标周已有同时间课)
+    // 冲突检测：与目标周已有课区间重叠（教师+学生双维）、复制批次内部重叠、时间窗外
     const conflictList = [];
     const previewList = filtered.map(s => {
-      // 计算新日期 (+7 天)
       const [y, m, d] = s.date.split('-').map(Number);
       const newDate = new Date(y, m - 1, d + 7);
       const newDateStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}-${String(newDate.getDate()).padStart(2, '0')}`;
-
-      // 冲突:同老师同时间、同学生同时间
-      const hasConflict = targetSchedules.some(t =>
-        t.date === newDateStr &&
-        t.status !== 'cancelled' &&
-        ((t.teacher_id === s.teacher_id) || (t.student_id === s.student_id)) &&
-        t.start_time === s.start_time
-      );
-
-      if (hasConflict) {
-        conflictList.push({ ...s, newDate: newDateStr });
-      }
-
+      const duration = normalizeDuration(s.duration);
+      const reasons = [];
+      const windowError = validateScheduleWindow({ date: newDateStr, time: s.start_time, duration });
+      if (windowError) reasons.push(windowError);
+      const vsTarget = findConflicts(targetSchedules, {
+        date: newDateStr, time: s.start_time, duration,
+        teacherId: s.teacher_id, studentId: s.student_id,
+      });
+      if (vsTarget.teacher.length) reasons.push('教师冲突');
+      if (vsTarget.student.length) reasons.push('学生冲突');
       return {
         source_id: s.id,
         student_id: s.student_id,
@@ -82,11 +79,28 @@ export default function CopyWeekModal({
         new_date_display: `${newDate.getMonth() + 1}-${newDate.getDate()}`,
         weekday: ['日', '一', '二', '三', '四', '五', '六'][newDate.getDay()],
         start_time: s.start_time,
-        duration: s.duration,
+        duration,
         is_trial: s.is_trial,
-        has_conflict: hasConflict
+        conflict_reasons: reasons,
+        has_conflict: reasons.length > 0
       };
     });
+    // 批次内部：两条待复制课同教师/同学生重叠，后一条标冲突跳过
+    previewList.forEach((item, idx) => {
+      if (item.has_conflict) return;
+      const earlier = previewList.slice(0, idx).filter(x => !x.has_conflict).map(x => ({
+        id: x.source_id, date: x.new_date, start_time: x.start_time,
+        duration: x.duration, teacher_id: x.teacher_id, student_id: x.student_id, status: 'scheduled',
+      }));
+      const vsBatch = findConflicts(earlier, {
+        date: item.new_date, time: item.start_time, duration: item.duration,
+        teacherId: item.teacher_id, studentId: item.student_id,
+      });
+      if (vsBatch.teacher.length) item.conflict_reasons.push('教师冲突(批次内)');
+      if (vsBatch.student.length) item.conflict_reasons.push('学生冲突(批次内)');
+      item.has_conflict = item.conflict_reasons.length > 0;
+    });
+    previewList.forEach(item => { if (item.has_conflict) conflictList.push(item); });
 
     return { preview: previewList, total: previewList.length, conflicts: conflictList };
   }, [sourceSchedules, targetSchedules, selectedTeacherIds, includeCompleted, includeTrial]);
@@ -127,11 +141,12 @@ export default function CopyWeekModal({
     setProgress({ done: 0, total: toCreate });
 
     try {
-      await onConfirm(
+      const result = await onConfirm(
         preview.filter(p => !p.has_conflict),
         (done) => setProgress({ done, total: toCreate })
       );
-      onClose();
+      // 部分失败保留弹窗与预览上下文，不静默关闭
+      if (!result || !result.errors || result.errors.length === 0) onClose();
     } catch (err) {
       showToast(`复制失败: ${err.message}`, 'error');
     } finally {
@@ -259,7 +274,7 @@ export default function CopyWeekModal({
                   <div
                     key={idx}
                     className={`flex items-center gap-2 px-3 py-2 text-sm ${
-                      p.has_conflict ? 'bg-amber-50 text-amber-700' : ''
+                      p.has_conflict ? 'bg-red-50 text-red-700' : ''
                     }`}
                   >
                     {p.has_conflict && <AlertTriangle size={14} />}
@@ -269,7 +284,7 @@ export default function CopyWeekModal({
                       {p.student_name} → {p.teacher_name}
                     </span>
                     {p.is_trial === 1 && <span className="text-xs">🎁</span>}
-                    {p.has_conflict && <span className="text-xs">冲突</span>}
+                    {p.has_conflict && <span className="text-xs font-medium">{p.conflict_reasons?.join('、') || '冲突'}</span>}
                   </div>
                 ))}
               </div>

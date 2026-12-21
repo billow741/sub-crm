@@ -176,6 +176,9 @@ export async function request(endpoint, options = {}) {
     err.blockers = rawDetails.flatMap(d => (Array.isArray(d?.blockers) ? d.blockers : []));
     err.existing_student_id = data?.error?.existing_student_id ?? data?.existing_student_id
       ?? rawDetails.find(d => d?.existing_student_id != null)?.existing_student_id ?? null;
+    // 409 排课冲突契约：冲突课列表原样透传（页面展示 + force 确认）
+    err.conflicts = data?.error?.conflicts ?? data?.conflicts
+      ?? rawDetails.flatMap(d => (Array.isArray(d?.conflicts) ? d.conflicts : []));
     if (response.status === 403 && err.code === 'SALARY_LOCKED') {
       clearSalaryToken();
       window.dispatchEvent(new CustomEvent('crm:salary-locked'));
@@ -337,19 +340,24 @@ export const classOps = {
     const result = await request(`/classes?${query}`);
     return result.data || { data: [], pagination: { total: 0, pages: 0 } };
   },
+  // 余额不足可排契约：响应 warning（顶层或 data 内）透传给页面提示，不丢弃
   add: async (studentId, cls) => {
     const result = await request(`/classes/student/${studentId}`, {
       method: 'POST',
       body: cls,
     });
-    return result.data;
+    const data = result.data;
+    if (result.warning && data && typeof data === 'object' && !data.warning) return { ...data, warning: result.warning };
+    return data;
   },
   update: async (id, updates) => {
     const result = await request(`/classes/${id}`, {
       method: 'PATCH',
       body: updates,
     });
-    return result.data;
+    const data = result.data;
+    if (result.warning && data && typeof data === 'object' && !data.warning) return { ...data, warning: result.warning };
+    return data;
   },
   delete: async (id) => {
     await request(`/classes/${id}`, { method: 'DELETE' });

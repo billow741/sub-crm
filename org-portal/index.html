@@ -775,7 +775,7 @@ function renderDetailTabContent() {
         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <div class="flex items-center justify-between mb-4">
             <h3 class="font-semibold text-gray-800">最近上课</h3>
-            <button onclick="showDetailClassModal()" class="text-orange-600 hover:text-orange-700 text-sm flex items-center gap-1"><i class="ri-add-line"></i> 添加</button>
+            <!-- 补录完课为高危动作，机构端隐藏 -->
           </div>
           ${classes.length > 0 ? `
             <div class="space-y-3">
@@ -800,7 +800,7 @@ function renderDetailTabContent() {
       <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
         <div class="flex items-center justify-between mb-6">
           <h3 class="font-semibold text-gray-800">上课记录</h3>
-          <button onclick="showDetailClassModal()" class="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600"><i class="ri-add-line"></i> 记录上课</button>
+          <!-- 补录完课为高危动作，机构端隐藏 -->
         </div>
         ${classes.length > 0 ? `
           <div class="space-y-3">
@@ -819,7 +819,7 @@ function renderDetailTabContent() {
                 </div>
                 <div class="flex items-center gap-2">
                   ${(c.content || c.homework) ? `<button onclick="showDetailFeedback(${c.id})" class="p-2 text-orange-600 hover:text-orange-700" title="查看反馈"><i class="ri-chat-3-line text-lg"></i></button>` : ''}
-                  <button onclick="deleteDetailClass(${c.id})" class="p-2 text-gray-400 hover:text-red-600" title="删除"><i class="ri-delete-bin-line text-lg"></i></button>
+                  <!-- 删除为高危动作，机构端隐藏 -->
                 </div>
               </div>
             `).join('')}
@@ -1047,7 +1047,7 @@ function buildScheduleHTML(date) {
           ${c.is_trial?'<span class="absolute -top-1 -right-1 text-[9px] bg-orange-500 text-white rounded-full px-1 leading-tight">🎁</span>':''}
           <div class="font-medium truncate">${s?.name||'未知'}${s?.english_name?` (${esc(s.english_name)})`:''}</div>
           <div class="truncate text-gray-500 text-xs">${esc(c.teacher_name||t?.name||c.teacher||'')}</div>
-          <button onclick="event.stopPropagation();deleteClass(${c.id})" class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-0.5 bg-red-500 text-white rounded text-[10px]"><i class="ri-close-line"></i></button></div>`;
+          </div>`;
       });
       h += `</div>`;
     }));
@@ -1110,11 +1110,21 @@ function bindScheduleEvents(date) {
       e.preventDefault(); const fd = new FormData(e.target); const data = Object.fromEntries(fd);
       data.student_id = parseInt(data.student_id); data.teacher_id = parseInt(data.teacher_id);
       const duration = parseInt(data.duration) || 50;
-      // 时长(分钟) → 课时数：25分钟=0.5课时, 50分钟=1课时, 60分钟=1课时
-      data.hours = duration === 25 ? 0.5 : duration === 50 ? 1.0 : duration / 60;
+      // Roger 口径：时长只许 25/50/60；08:00 ≤ 开始 ≤ 21:00（21:00 最晚开始）
+      if (![25,50,60].includes(duration)) { alert('时长只可选 25 / 50 / 60 分钟'); return; }
+      const startMin = (parseInt((data.start_time||'').split(':')[0])||0)*60 + (parseInt((data.start_time||'').split(':')[1])||0);
+      if (startMin < 480 || startMin > 1260) { alert('开始时间须在 08:00–21:00 之间（21:00 最晚开始）'); return; }
+      // 学生+教师冲突前端查（区间重叠，已取消/缺席不占位）；机构端不可 force
+      const endMin = startMin + duration;
+      const toMin = t => { const a=(t||'').split(':'); return a.length<2 ? null : parseInt(a[0])*60+parseInt(a[1]); };
+      const clash = scheduleData.classes.filter(c => c.date===dk && c.status!=='cancelled' && c.status!=='absent'
+        && (c.teacher_id===data.teacher_id || c.student_id===data.student_id)
+        && toMin(c.start_time)!==null && startMin < (toMin(c.end_time) ?? toMin(c.start_time)+50) && endMin > toMin(c.start_time));
+      if (clash.length) { alert('时间冲突：该' + (clash.some(c=>c.student_id===data.student_id)?'学生':'教师') + '此时段已有课，请改时间'); return; }
+      data.hours = duration === 25 ? 0.66 : 1.0;
       data.status = 'scheduled';
       data.is_trial = data.is_trial ? 1 : 0;
-      delete data.duration;
+      data.duration = duration;
       data.organization_id = parseInt(orgId);
       const teacher = scheduleData.teachers.find(t=>t.id===data.teacher_id);
       data.teacher = teacher?.name||'';
@@ -1125,33 +1135,41 @@ function bindScheduleEvents(date) {
       const endM = totalMinutes % 60;
       data.end_time = `${String(endH).padStart(2,'0')}:${String(endM).padStart(2,'0')}`;
       try {
-        await api(`/classes/student/${data.student_id}`, { method: 'POST', body: JSON.stringify(data) });
+        const created = await api(`/classes/student/${data.student_id}`, { method: 'POST', body: JSON.stringify(data) });
         modal.remove(); renderSchedule(document.getElementById('main-content'));
+        const warn = created?.warning || created?.data?.warning;
+        if (warn) alert('已排课。⚠️ ' + (typeof warn === 'string' ? warn : (warn.message || '余额不足提醒')));
       } catch(e) { alert('保存失败: '+e.message); }
     });
   };
 
   window.editClass = async id => {
     const c = scheduleData.classes.find(x=>x.id===id); if(!c) return;
+    const terminal = ['completed','cancelled','absent'].includes(c.status);
     const studentOpts = scheduleData.students.map(s => `<option value="${s.id}" ${s.id===c.student_id?'selected':''}>${esc(s.name)}</option>`).join('');
     const teacherOpts = scheduleData.teachers.map(t => `<option value="${t.id}" ${t.id===c.teacher_id?'selected':''}>${esc(t.name)}</option>`).join('');
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 bg-black/50 flex items-center justify-center z-50';
     modal.innerHTML = `
-      <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4"><h2 class="text-xl font-bold mb-4">编辑排课</h2>
+      <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4"><h2 class="text-xl font-bold mb-4">${terminal ? '查看排课（只读）' : '编辑排课'}</h2>
       <form id="edit-schedule-form" class="space-y-4">
+        <fieldset ${terminal ? 'disabled' : ''} class="space-y-4">
         <div><label class="block text-sm font-medium mb-1">学生</label><select name="student_id" class="w-full px-3 py-2 border rounded-lg">${studentOpts}</select></div>
         <div><label class="block text-sm font-medium mb-1">教师</label><select name="teacher_id" class="w-full px-3 py-2 border rounded-lg">${teacherOpts}</select></div>
         <div><label class="block text-sm font-medium mb-1">日期</label><input type="date" name="date" value="${c.date}" class="w-full px-3 py-2 border rounded-lg"></div>
         <div class="grid grid-cols-2 gap-3"><div><label class="block text-sm font-medium mb-1">开始时间</label><input type="time" name="start_time" value="${c.start_time||'10:00'}" class="w-full px-3 py-2 border rounded-lg"></div>
-        <div><label class="block text-sm font-medium mb-1">状态</label><select name="status" class="w-full px-3 py-2 border rounded-lg"><option value="scheduled" ${c.status==='scheduled'?'selected':''}>已排课</option><option value="completed" ${c.status==='completed'?'selected':''}>已完成</option><option value="cancelled" ${c.status==='cancelled'?'selected':''}>已取消</option></select></div></div>
+        <div><label class="block text-sm font-medium mb-1">状态</label><select name="status" class="w-full px-3 py-2 border rounded-lg"><option value="scheduled" ${c.status==='scheduled'?'selected':''}>已排课</option>${terminal ? `<option value="${c.status}" selected>${c.status==='completed'?'已完成':c.status==='absent'?'缺席':'已取消'}</option>` : '<option value="absent">缺席（不扣时）</option><option value="cancelled">已取消</option>'}</select></div></div>
         <div><label class="block text-sm font-medium mb-1">备注</label><textarea name="notes" rows="2" class="w-full px-3 py-2 border rounded-lg">${esc(c.notes||'')}</textarea></div>
-        <div class="flex gap-3 pt-4"><button type="button" onclick="this.closest('.fixed').remove()" class="flex-1 px-4 py-2 border rounded-lg">取消</button><button type="submit" class="flex-1 px-4 py-2 bg-orange-500 text-white rounded-lg">保存</button></div>
+        </fieldset>
+        <div class="flex gap-3 pt-4"><button type="button" onclick="this.closest('.fixed').remove()" class="flex-1 px-4 py-2 border rounded-lg">${terminal ? '关闭' : '取消'}</button>${terminal ? '' : '<button type="submit" class="flex-1 px-4 py-2 bg-orange-500 text-white rounded-lg">保存</button>'}</div>
       </form></div>`;
     document.body.appendChild(modal);
     modal.querySelector('form').addEventListener('submit', async e => {
-      e.preventDefault(); const fd = new FormData(e.target); const data = Object.fromEntries(fd);
+      e.preventDefault(); if (terminal) return;
+      const fd = new FormData(e.target); const data = Object.fromEntries(fd);
       data.student_id = parseInt(data.student_id); data.teacher_id = parseInt(data.teacher_id);
+      const startMin = (parseInt((data.start_time||'').split(':')[0])||0)*60 + (parseInt((data.start_time||'').split(':')[1])||0);
+      if (data.status === 'scheduled' && (startMin < 480 || startMin > 1260)) { alert('开始时间须在 08:00–21:00 之间（21:00 最晚开始）'); return; }
       try { await api(`/classes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }); modal.remove(); renderSchedule(document.getElementById('main-content')); }
       catch(e) { alert('保存失败: '+e.message); }
     });

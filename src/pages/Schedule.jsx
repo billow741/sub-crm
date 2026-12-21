@@ -1,26 +1,26 @@
-import { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Trash2, CheckCircle, Clock, XCircle, Building2, Copy, Plus, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Trash2, CheckCircle, Clock, XCircle, Copy, Plus, Calendar as CalendarIcon, UserX, AlertTriangle, Lock } from 'lucide-react';
 import { teacherOps, studentOps, classOps } from '../store';
 import OrgFilter from '../components/OrgFilter';
 import TeacherFilter from '../components/TeacherFilter';
 import CopyWeekModal from '../components/CopyWeekModal';
 import { setSelectedOrg, organizationOps } from '../store/api';
-import { Card, CardContent } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { newIdempotencyKey } from '../utils/escapeHtml';
-import { Badge } from '../components/ui/Badge';
 import ListState from '../components/ListState';
 import { Button } from '../components/ui/Button';
 import { showToast } from '../components/toast';
+import { ALLOWED_DURATIONS, isTerminalStatus, isActionableStatus, localDateKey, todayLocalKey, validateScheduleWindow, normalizeDuration, findConflicts, hasAnyConflict, conflictClassIds, isAnomalyClass, extractConflictError, extractWarning, endTimeOf } from '../utils/schedule';
+import { feedbackState } from '../utils/feedback';
+import { loadAlertIgnores } from '../utils/alertIgnores';
 
 // 时长(分钟) → 后端根据系数自动计算课时，前端只传 duration
 // 此函数仅用于前端显示和课时充足检查的预估
 const COEFFICIENT = 0.66; // 默认系数，API会根据机构配置实际计算
 function durationToHours(duration) {
-  if (duration === 25) return COEFFICIENT;
-  if (duration === 50 || duration === 60) return 1.0;
-  // 其他时长默认按1课时
-  return 1.0;
+  return Number(duration) === 25 ? COEFFICIENT : 1.0;
 }
+const STATUS_LABELS = { scheduled: '待上', pending: '待确认', completed: '已完', cancelled: '取消', absent: '缺课' };
 
 const DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const TIME_SLOTS = [
@@ -54,17 +54,26 @@ const getStatusStyle = (status) => {
         subtext: 'text-rose-700',
         icon: <XCircle className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
       };
-    default:
+    case 'absent':
       return {
         bg: 'bg-violet-100 border-violet-400 border-l-4 border-l-violet-500 hover:bg-violet-200/80',
         text: 'text-violet-900',
         subtext: 'text-violet-700',
-        icon: <Clock className="w-3.5 h-3.5 text-violet-600 flex-shrink-0" />
+        icon: <UserX className="w-3.5 h-3.5 text-violet-600 flex-shrink-0" />
+      };
+    default:
+      return {
+        bg: 'bg-gray-100 border-gray-300 border-l-4 border-l-gray-400 hover:bg-gray-200/80',
+        text: 'text-gray-800',
+        subtext: 'text-gray-500',
+        icon: <Clock className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
       };
   }
 };
 
-export default function Schedule() {
+export default function Schedule({ forceOrgId } = {}) {
+  // 机构端（OrgPortal 锁定机构）：机构不可改选，高危按钮（删除/复制周/完课/force）隐藏
+  const isOrg = !!forceOrgId;
   const [currentDate, setCurrentDate] = useState(new Date());
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
@@ -76,10 +85,18 @@ export default function Schedule() {
   const [scheduleKey, setScheduleKey] = useState('');
   const [copying, setCopying] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
-  const [selectedOrg, setSelectedOrgState] = useState('');
+  const [selectedOrg, setSelectedOrgState] = useState(forceOrgId ? String(forceOrgId) : '');
   const [selectedTeacherIds, setSelectedTeacherIds] = useState(new Set());
   const [orgs, setOrgs] = useState([]);
   const [showCopyModal, setShowCopyModal] = useState(false);
+  const [mobileDayKey, setMobileDayKey] = useState(todayLocalKey());
+  const [formError, setFormError] = useState('');
+  const [serverConflicts, setServerConflicts] = useState(null);
+  const [forceChecked, setForceChecked] = useState(false);
+  const [forceReason, setForceReason] = useState('');
+  const [actionBusyId, setActionBusyId] = useState(null);
+  const [ignoredFeedbackIds, setIgnoredFeedbackIds] = useState(new Set());
+  const teacherFilterInitRef = useRef('');
   const [copyData, setCopyData] = useState(null);
   const [formData, setFormData] = useState({
     student_id: '',
@@ -98,6 +115,11 @@ export default function Schedule() {
     organizationOps.getAll().then(data => setOrgs(data)).catch(() => {});
   }, []);
 
+  // 机构端锁定：forceOrgId 变化时同步筛选与请求头口径，不可改选他机构
+  useEffect(() => {
+    if (forceOrgId) { setSelectedOrgState(String(forceOrgId)); setSelectedOrg(String(forceOrgId)); }
+  }, [forceOrgId]);
+
   const loadData = async () => {
     setLoading(true);
     setLoadError('');
@@ -110,7 +132,8 @@ export default function Schedule() {
       setTeachers(Array.isArray(teachersData) ? teachersData.filter(t => t.status === 'active') : []);
       setStudents(Array.isArray(studentsData) ? studentsData.filter(s => s.status === 'active') : []);
 
-      const classesData = await classOps.getAll(params);
+      const [classesData, ignores] = await Promise.all([classOps.getAll(params), loadAlertIgnores()]);
+      setIgnoredFeedbackIds(ignores.overdueFeedback);
       // 加载所有状态的课程（包括已完成的）
       const allClasses = Array.isArray(classesData) ? classesData : [];
       setSchedules(allClasses);
@@ -125,12 +148,14 @@ export default function Schedule() {
     loadData();
   }, [currentDate, selectedOrg]);
 
-  // 当 teachers 加载完后,默认全选(让用户看到所有老师的课)
+  // 教师筛选默认全选只初始化一次（按机构）；用户清空后重拉数据不回填，空集=不显示
   useEffect(() => {
-    if (teachers.length > 0 && selectedTeacherIds.size === 0) {
+    const key = selectedOrg || '__all__';
+    if (teachers.length > 0 && teacherFilterInitRef.current !== key) {
+      teacherFilterInitRef.current = key;
       setSelectedTeacherIds(new Set(teachers.map(t => t.id)));
     }
-  }, [teachers]);
+  }, [teachers, selectedOrg]);
 
   const getTwoWeeks = () => {
     const weeks = [];
@@ -156,29 +181,32 @@ export default function Schedule() {
     return `${year}-${month}-${day}`;
   };
 
-  const formatDisplayDate = (date) => {
-    return `${date.getMonth() + 1}/${date.getDate()}`;
-  };
-
   const isToday = (date) => {
     const today = new Date();
     return date.toDateString() === today.toDateString();
   };
 
+  const shiftMobileDay = (days) => {
+    const [y, m, d] = mobileDayKey.split('-').map(Number);
+    setMobileDayKey(localDateKey(new Date(y, m - 1, d + days)));
+  };
   const handlePrevWeek = () => {
     const newDate = new Date(currentDate);
     newDate.setDate(currentDate.getDate() - 7);
     setCurrentDate(newDate);
+    shiftMobileDay(-7);
   };
 
   const handleNextWeek = () => {
     const newDate = new Date(currentDate);
     newDate.setDate(currentDate.getDate() + 7);
     setCurrentDate(newDate);
+    shiftMobileDay(7);
   };
 
   const handleToday = () => {
     setCurrentDate(new Date());
+    setMobileDayKey(todayLocalKey());
   };
 
   // 根据当前弹窗选择的机构获取学生/教师
@@ -215,7 +243,7 @@ export default function Schedule() {
     return filtered.filter(t => {
       const hasConflict = schedules.some(s => {
         if (editingSchedule && s.id === editingSchedule.id) return false;
-        if (s.teacher_id !== t.id || s.date !== formData.date || s.status === 'cancelled') return false;
+        if (s.teacher_id !== t.id || s.date !== formData.date || s.status === 'cancelled' || s.status === 'absent') return false;
         if (!s.start_time || !s.end_time) return false;
         return formData.time < s.end_time && endTime > s.start_time;
       });
@@ -233,9 +261,10 @@ export default function Schedule() {
       subject: '英语',
       notes: '',
       is_trial: false,
-      organization_id: ''
+      organization_id: isOrg ? String(forceOrgId) : (selectedOrg || '')
     });
     setEditingSchedule(null);
+    setFormError(''); setServerConflicts(null); setForceChecked(false); setForceReason('');
     { setScheduleKey(newIdempotencyKey('schedule')); setShowModal(true); };
   };
 
@@ -245,20 +274,21 @@ export default function Schedule() {
     const matchedStudent = students.find(s => s.id === schedule.student_id);
     const orgId = matchedStudent?.organization_id || matchedStudent?.organization_ids?.[0] || '';
     
-    // 优先用 duration，若无则智能从 hours 或起止时间推算
-    let duration = schedule.duration;
-    if (!duration) {
+    // 时长只许 25/50/60：存量课无 duration 时从 hours/起止推算后归一到档位
+    let rawDuration = schedule.duration;
+    if (!rawDuration) {
       if (schedule.hours && parseFloat(schedule.hours) <= 0.75) {
-        duration = 25;
+        rawDuration = 25;
       } else if (schedule.start_time && schedule.end_time) {
         const [sh, sm] = schedule.start_time.split(':').map(Number);
         const [eh, em] = schedule.end_time.split(':').map(Number);
         const diff = (eh * 60 + em) - (sh * 60 + sm);
-        duration = (diff > 0 && diff <= 35) ? 25 : (diff > 0 ? diff : 50);
+        rawDuration = diff > 0 ? diff : 50;
       } else {
-        duration = 50;
+        rawDuration = 50;
       }
     }
+    const duration = normalizeDuration(rawDuration);
 
     setFormData({
       student_id: schedule.student_id?.toString() || '',
@@ -269,18 +299,43 @@ export default function Schedule() {
       subject: schedule.subject || '英语',
       notes: schedule.notes || '',
       is_trial: schedule.is_trial ? true : false,
-      organization_id: orgId ? String(orgId) : ''
+      organization_id: isOrg ? String(forceOrgId) : (orgId ? String(orgId) : '')
     });
+    setFormError(''); setServerConflicts(null); setForceChecked(false); setForceReason('');
     { setScheduleKey(newIdempotencyKey('schedule')); setShowModal(true); };
   };
 
   const handleDeleteSchedule = async (scheduleId) => {
+    if (isOrg) return; // 机构端高危按钮隐藏，删除仅管理员
     if (!window.confirm('确定要删除这节课吗？')) return;
     try {
       await classOps.delete(scheduleId);
+      showToast('已删除排课', 'success');
       loadData();
     } catch (err) {
       showToast('删除失败：' + err.message, 'error');
+    }
+  };
+
+  // 状态快捷动作：取消 / 缺课（不扣时）/ 完课（扣时，仅管理员）。终态不可动作。
+  const handleQuickAction = async (schedule, action) => {
+    if (!isActionableStatus(schedule.status) || actionBusyId) return;
+    if (action === 'completed' && isOrg) return;
+    const label = { cancelled: '取消这节课', absent: '标记缺课（不扣课时）', completed: '标记完课（将扣课时）' }[action];
+    if (!window.confirm(`确定${label}吗？`)) return;
+    setActionBusyId(schedule.id);
+    try {
+      const result = await classOps.update(schedule.id, { status: action });
+      const warning = extractWarning(result);
+      showToast(warning ? `已${STATUS_LABELS[action]}。⚠️ ${warning}` : `已${STATUS_LABELS[action]}`, warning ? 'info' : 'success');
+      setShowModal(false);
+      setEditingSchedule(null);
+      loadData();
+    } catch (err) {
+      // 失败保留上下文：弹窗/筛选/周次不动，只报错
+      showToast('操作失败：' + (err.message || ''), 'error');
+    } finally {
+      setActionBusyId(null);
     }
   };
 
@@ -332,6 +387,7 @@ export default function Schedule() {
     try {
     let done = 0;
     const errors = [];
+    const warnings = [];
 
     for (const item of previewList) {
       // 找到源课,基于它创建新课
@@ -341,21 +397,22 @@ export default function Schedule() {
         continue;
       }
 
-      // 计算时长与结束时间
+      // 计算时长与结束时间（归一到 25/50/60 档位）
       const [sh, sm] = (source.start_time || '00:00').split(':').map(Number);
-      let duration = source.duration;
-      if (!duration) {
+      let rawDuration = source.duration;
+      if (!rawDuration) {
         if (source.hours && parseFloat(source.hours) <= 0.75) {
-          duration = 25;
+          rawDuration = 25;
         } else if (source.start_time && source.end_time) {
           const [esh, esm] = source.start_time.split(':').map(Number);
           const [eeh, eem] = source.end_time.split(':').map(Number);
           const diff = (eeh * 60 + eem) - (esh * 60 + esm);
-          duration = (diff > 0 && diff <= 35) ? 25 : (diff > 0 ? diff : 50);
+          rawDuration = diff > 0 ? diff : 50;
         } else {
-          duration = 50;
+          rawDuration = 50;
         }
       }
+      const duration = normalizeDuration(rawDuration);
       const totalMin = sh * 60 + sm + duration;
       const endH = Math.floor(totalMin / 60) % 24;
       const endM = totalMin % 60;
@@ -379,8 +436,10 @@ export default function Schedule() {
 
       try {
         // 确定性幂等键：同一源课复制到同一日期重跑不双建
-        await classOps.add(newClass.student_id,
+        const created = await classOps.add(newClass.student_id,
           { ...newClass, idempotency_key: `copy-${item.source_id}-${item.new_date}` });
+        const w = extractWarning(created);
+        if (w) warnings.push(`${source.student_name || source.student_id} ${item.new_date}: ${w}`);
         done++;
         if (onProgress) onProgress(done);
       } catch (err) {
@@ -390,91 +449,95 @@ export default function Schedule() {
 
     if (errors.length > 0) {
       showToast(`复制完成,${done} 条成功,${errors.length} 条失败:\n\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? `\n...还有 ${errors.length - 5} 条` : ''}`, 'error');
+    } else if (warnings.length > 0) {
+      showToast(`✅ 成功复制 ${done} 条排课\n⚠️ 余额提醒:\n${warnings.slice(0, 5).join('\n')}`, 'info');
     } else {
       showToast(`✅ 成功复制 ${done} 条排课`, 'success');
     }
     loadData();
+    return { done, errors, warnings };
     } finally {
       setCopying(false);
     }
   };
 
+  // 当前表单的本地冲突（教师+学生双维），弹窗内实时标红展示
+  const localConflicts = showModal && !isTerminalStatus(editingSchedule?.status)
+    ? findConflicts(schedules, {
+        date: formData.date, time: formData.time, duration: formData.duration,
+        teacherId: formData.teacher_id, studentId: formData.student_id,
+        excludeId: editingSchedule?.id,
+      })
+    : { teacher: [], student: [] };
+  const activeConflicts = serverConflicts
+    ? { teacher: serverConflicts.teacher, student: serverConflicts.student, all: serverConflicts.all }
+    : { ...localConflicts, all: [...localConflicts.teacher, ...localConflicts.student] };
+  const conflictBlocked = hasAnyConflict(activeConflicts) || (serverConflicts && serverConflicts.all.length > 0);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (submitting) return; // 包A防重复提交
+    if (submitting) return;
+    // 终态只读：已完/已取消/已缺席不可编辑保存（防状态被打回 scheduled）
+    if (editingSchedule && isTerminalStatus(editingSchedule.status)) {
+      setFormError('该课已是终态，只读不可编辑');
+      return;
+    }
+    setFormError('');
+    // 时间窗校验：日期真实、时长 25/50/60、08:00 ≤ 开始 ≤ 21:00（21:00 最晚开始）
+    const windowError = validateScheduleWindow({ date: formData.date, time: formData.time, duration: formData.duration });
+    if (windowError) { setFormError(windowError); showToast(windowError, 'error'); return; }
+    if (!formData.student_id) { setFormError('请选择学生'); return; }
+    if (!formData.teacher_id) { setFormError('请选择教师'); return; }
+    // 冲突：本地或后端 409 均须管理员勾选 force 并填原因才可保存；机构端不可 force
+    const useForce = conflictBlocked && !isOrg && forceChecked && forceReason.trim();
+    if (conflictBlocked && !useForce) {
+      setFormError(isOrg ? '与已有课程时间冲突，请改时间或教师/学生' : '时间冲突：如确需排课，请勾选强制排课并填写原因');
+      return;
+    }
     setSubmitting(true);
-    
     try {
-      // 计算结束时间
-      const [hours, minutes] = formData.time.split(':').map(Number);
-      if (hours < 8 || hours > 21) {
-        showToast('排课时间必须在 08:00 ~ 21:00 (8:00 AM - 9:00 PM) 之间', 'error');
-        setSubmitting(false);
-        return;
-      }
-      const totalMinutes = hours * 60 + minutes + formData.duration;
-      const endHours = Math.floor(totalMinutes / 60) % 24;
-      const endMinutes = totalMinutes % 60;
-      const endTime = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
-      
-      // ── 前端老师时间冲突检查（提前拦截，给更好体验）──
-      if (formData.teacher_id) {
-        const teacherId = parseInt(formData.teacher_id);
-        const conflicts = schedules.filter(s => {
-          // 编辑时排除自己
-          if (editingSchedule && s.id === editingSchedule.id) return false;
-          // 同一老师、同一日期、非取消状态
-          if (s.teacher_id !== teacherId || s.date !== formData.date || s.status === 'cancelled') return false;
-          // 时间区间重叠：start < otherEnd && end > otherStart
-          if (!s.start_time || !s.end_time) return false;
-          return formData.time < s.end_time && endTime > s.start_time;
-        });
-        if (conflicts.length > 0) {
-          const conflictNames = conflicts.map(c => getStudentName(c.student_id)).join('、');
-          showToast(`⚠️ 教师时间冲突！\n\n该教师 ${formData.date} ${formData.time}-${endTime} 已有课程：\n${conflictNames}\n\n请选择其他时间或教师。`, 'error');
-          return;
-        }
-      }
-      
+      const endTime = endTimeOf(formData.time, formData.duration);
       const scheduleData = {
-        student_id: formData.student_id ? parseInt(formData.student_id) : null,
-        teacher_id: formData.teacher_id ? parseInt(formData.teacher_id) : null,
+        student_id: parseInt(formData.student_id),
+        teacher_id: parseInt(formData.teacher_id),
         teacher: teachers.find(t => t.id === parseInt(formData.teacher_id))?.name || '',
         date: formData.date,
         start_time: formData.time,
         end_time: endTime,
         hours: durationToHours(formData.duration),
-        duration: formData.duration ? parseInt(formData.duration) : 50,
+        duration: parseInt(formData.duration),
         subject: formData.subject,
         notes: formData.notes,
         is_trial: formData.is_trial ? 1 : 0,
-        status: 'scheduled',
-        organization_id: formData.organization_id ? parseInt(formData.organization_id) : null
+        // 编辑保留原状态，绝不恒写 scheduled；新建才是 scheduled
+        status: editingSchedule ? editingSchedule.status : 'scheduled',
+        organization_id: isOrg ? parseInt(forceOrgId) : (formData.organization_id ? parseInt(formData.organization_id) : null),
+        ...(useForce ? { force: true, reason: forceReason.trim() } : {}),
       };
-      
-      if (editingSchedule) {
-        await classOps.update(editingSchedule.id, scheduleData);
-      } else {
-        if (!scheduleData.student_id) {
-          showToast('请选择学生', 'error');
-          setSubmitting(false);
-          return;
-        }
-        await classOps.add(scheduleData.student_id,
-          { ...scheduleData, idempotency_key: scheduleKey || newIdempotencyKey('schedule') });
-      }
-      
+      const result = editingSchedule
+        ? await classOps.update(editingSchedule.id, scheduleData)
+        : await classOps.add(scheduleData.student_id,
+            { ...scheduleData, idempotency_key: scheduleKey || newIdempotencyKey('schedule') });
+      const warning = extractWarning(result);
+      const who = getStudentName(scheduleData.student_id);
+      // 成功反馈 + 保留上下文（周次/筛选/机构不重置）；余额不足可排但警告
+      showToast(warning
+        ? `已保存 ${who} ${formData.date} ${formData.time}
+⚠️ ${warning}`
+        : `已保存 ${who} ${formData.date} ${formData.time}`, warning ? 'info' : 'success');
       setShowModal(false);
       setEditingSchedule(null);
+      setServerConflicts(null); setForceChecked(false); setForceReason('');
       loadData();
     } catch (err) {
-      setScheduleKey(newIdempotencyKey('schedule')); // 失败后换键，允许改后重提
-      // 后端冲突拦截（409）
-      const msg = err?.message || '';
-      if (msg.includes('TEACHER_CONFLICT') || msg.includes('教师时间冲突')) {
-        showToast(msg.replace('TEACHER_CONFLICT: ', '').replace('TEACHER_CONFLICT', ''), 'error');
+      // 失败保留弹窗与全部输入（含幂等键，防响应丢失后重提双建）
+      const conflict = extractConflictError(err);
+      if (conflict) {
+        setServerConflicts(conflict);
+        setFormError('后端检测到时间冲突，请查看下方冲突课程' + (isOrg ? '，改时间后重试' : '，确认强制排课并填原因后重试'));
       } else {
-        showToast('保存失败：' + msg, 'error');
+        setFormError('保存失败：' + (err.message || ''));
+        showToast('保存失败：' + (err.message || ''), 'error');
       }
     } finally {
       setSubmitting(false);
@@ -487,11 +550,8 @@ export default function Schedule() {
       if (s.date !== dateKey) return false;
       // 防御：start_time 必须存在
       if (!s.start_time || typeof s.start_time !== 'string') return false;
-      // 老师过滤(0 = 全部不显示,等于 teachers.length = 全部显示)
-      if (selectedTeacherIds.size > 0 && selectedTeacherIds.size < teachers.length
-          && !selectedTeacherIds.has(s.teacher_id)) {
-        return false;
-      }
+      // 老师过滤：空集 = 不显示任何老师的课（与筛选提示一致）
+      if (!selectedTeacherIds.has(s.teacher_id)) return false;
       // 精确匹配
       if (s.start_time === time) return true;
       // 如果课程时间不在标准时间槽，显示在最接近的时间槽
@@ -520,6 +580,78 @@ export default function Schedule() {
   };
 
   const weeks = getTwoWeeks();
+  const rangeStartKey = formatDateKey(weeks[0][0]);
+  const rangeEndKey = formatDateKey(weeks[1][6]);
+  // 冲突标红：展示范围内同教师/同学生区间重叠
+  const conflictIds = conflictClassIds(schedules.filter(sc => sc.date >= rangeStartKey && sc.date <= rangeEndKey));
+  // 窗口外异常区：无日期/无时间/08:00 前/21:00 后开始的课不再在周历里消失
+  const anomalySchedules = schedules.filter(sc =>
+    (sc.teacher_id == null || selectedTeacherIds.has(sc.teacher_id))
+    && isAnomalyClass(sc, rangeStartKey, rangeEndKey));
+  const mobileDaySchedules = schedules
+    .filter(sc => sc.date === mobileDayKey && selectedTeacherIds.has(sc.teacher_id))
+    .sort((a, b) => String(a.start_time || '99:99').localeCompare(String(b.start_time || '99:99')));
+
+  // 反馈圆点（统一口径 feedbackState）：绿=已反馈 红=欠反馈 灰=待填/已忽略
+  const feedbackDot = (schedule) => {
+    const st = feedbackState(schedule, { ignored: ignoredFeedbackIds.has(Number(schedule.id)) });
+    if (st === 'none') return null;
+    const cls = st === 'done' ? 'bg-emerald-500' : st === 'missing' ? 'bg-red-500 animate-pulse' : 'bg-gray-300';
+    const title = st === 'done' ? '已反馈' : st === 'missing' ? '欠反馈' : st === 'ignored' ? '已忽略欠反馈' : '反馈待填';
+    return <span title={title} aria-label={title} className={`w-2 h-2 rounded-full shrink-0 ${cls}`} />;
+  };
+
+  // 课程卡（桌面格子 / 手机单日 / 异常区共用）：冲突红框、反馈圆点、快捷动作条
+  const renderClassCard = (schedule, { showTime = false } = {}) => {
+    const statusStyle = getStatusStyle(schedule.status);
+    const isConflict = conflictIds.has(schedule.id);
+    const actionable = isActionableStatus(schedule.status);
+    return (
+      <div
+        key={schedule.id}
+        onClick={(e) => { e.stopPropagation(); handleEditSchedule(schedule); }}
+        className={`${statusStyle.bg} border text-xs p-1.5 rounded-md mb-0.5 shadow-xs hover:shadow-sm transition-all group relative cursor-pointer ${isConflict ? 'ring-2 ring-red-500 border-red-500' : schedule.is_trial ? 'ring-1 ring-amber-400' : ''}`}
+        title={isConflict ? '时间冲突' : undefined}
+      >
+        {schedule.is_trial === 1 && (
+          <span className="absolute -top-1.5 -right-1 text-[9px] bg-amber-500 text-white font-bold rounded-full px-1 shadow-xs leading-tight">试听</span>
+        )}
+        <div className="flex items-center gap-1 leading-tight">
+          {statusStyle.icon}
+          <div className={`font-semibold truncate text-[11px] flex-1 ${statusStyle.text}`}>
+            {getStudentName(schedule.student_id, schedule.student_name, schedule.student_english_name)}
+          </div>
+          {isConflict && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-label="时间冲突" />}
+          {feedbackDot(schedule)}
+        </div>
+        <div className={`truncate ml-4 text-[10px] font-medium leading-tight ${statusStyle.subtext}`}>
+          {showTime && schedule.start_time ? `${schedule.start_time}${schedule.end_time ? '-' + schedule.end_time : ''} · ` : ''}
+          {schedule.teacher_name || getTeacherName(schedule.teacher_id)}
+        </div>
+        {/* 快捷动作条：完课(管理员)/缺课/取消；终态与机构高危不显示 */}
+        {actionable && (
+          <div className="flex gap-1 mt-1 ml-4 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            {!isOrg && (
+              <button type="button" disabled={actionBusyId === schedule.id} title="完课（扣时）" aria-label="完课"
+                onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'completed'); }}
+                className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50"><CheckCircle className="w-3 h-3" /></button>
+            )}
+            <button type="button" disabled={actionBusyId === schedule.id} title="缺课（不扣时）" aria-label="缺课"
+              onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'absent'); }}
+              className="p-1 bg-violet-600 text-white rounded hover:bg-violet-700 disabled:opacity-50"><UserX className="w-3 h-3" /></button>
+            <button type="button" disabled={actionBusyId === schedule.id} title="取消" aria-label="取消课程"
+              onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'cancelled'); }}
+              className="p-1 bg-rose-500 text-white rounded hover:bg-rose-600 disabled:opacity-50"><XCircle className="w-3 h-3" /></button>
+            {!isOrg && (
+              <button type="button" title="删除此排课" aria-label="删除此排课"
+                onClick={(e) => { e.stopPropagation(); handleDeleteSchedule(schedule.id); }}
+                className="p-1 bg-gray-500 text-white rounded hover:bg-gray-700"><Trash2 className="w-3 h-3" /></button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (loadError && !loading) {
     return (
@@ -559,7 +691,7 @@ export default function Schedule() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-xl font-bold text-gray-900 tracking-tight">排课管理</h1>
-              <OrgFilter selectedOrg={selectedOrg} onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} />
+              {!isOrg && <OrgFilter selectedOrg={selectedOrg} onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} />}
               <TeacherFilter
                 teachers={teachers}
                 selectedIds={selectedTeacherIds}
@@ -596,11 +728,11 @@ export default function Schedule() {
               <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-semibold text-gray-700">
                 <CalendarIcon className="w-3.5 h-3.5 text-primary-500" />
                 <span>
-                  {weeks[0][0].toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ~ {weeks[1][6].toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}
+                  {weeks[0][0].getFullYear()}年{weeks[0][0].getMonth() + 1}月{weeks[0][0].getDate()}日 ~ {weeks[1][6].getMonth() + 1}月{weeks[1][6].getDate()}日
                 </span>
               </div>
 
-              <Button
+              {!isOrg && <Button
                 size="sm"
                 variant="outline"
                 onClick={handleOpenCopyModal}
@@ -609,14 +741,76 @@ export default function Schedule() {
               >
                 <Copy className="w-3.5 h-3.5" />
                 复制上周
-              </Button>
+              </Button>}
             </div>
           </div>
         </Card>
       </div>
 
-      {/* 日历主网格 */}
-      <Card className="overflow-hidden border-gray-200 shadow-sm flex flex-col" style={{ maxHeight: 'calc(100vh - 170px)' }}>
+      {/* 图例：图形化、最少文字 */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-gray-500" aria-label="图例">
+        <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-amber-600" />待上</span>
+        <span className="inline-flex items-center gap-1"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" />已完</span>
+        <span className="inline-flex items-center gap-1"><UserX className="w-3.5 h-3.5 text-violet-600" />缺课</span>
+        <span className="inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 text-rose-600" />取消</span>
+        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />已反馈</span>
+        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" />欠反馈</span>
+        <span className="inline-flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5 text-red-600" />冲突</span>
+        <span className="inline-flex items-center gap-1"><span className="text-[9px] bg-amber-500 text-white font-bold rounded-full px-1 leading-tight">试听</span></span>
+      </div>
+
+      {/* 窗口外异常区 */}
+      {anomalySchedules.length > 0 && (
+        <div className="border border-red-300 bg-red-50 rounded-xl p-3">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-red-700 mb-2">
+            <AlertTriangle className="w-4 h-4" /> 窗口外 {anomalySchedules.length} 节
+            <span className="text-xs font-normal text-red-500">无日期/无时间，或 08:00 前、21:00 后开始</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {anomalySchedules.map(sc => (
+              <div key={sc.id}>
+                <div className="text-[11px] text-red-600 font-medium mb-0.5">{sc.date || '无日期'} {sc.start_time || '无时间'} · {STATUS_LABELS[sc.status] || sc.status || ''}</div>
+                {renderClassCard(sc, { showTime: true })}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 手机单日视图 */}
+      <div className="md:hidden">
+        <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">
+          {weeks.flat().map(date => {
+            const key = formatDateKey(date);
+            const active = key === mobileDayKey;
+            return (
+              <button key={key} type="button" onClick={() => setMobileDayKey(key)}
+                className={`shrink-0 w-12 py-1.5 rounded-lg border text-center ${active ? 'bg-primary-600 text-white border-primary-600' : isToday(date) ? 'bg-primary-50 border-primary-300 text-primary-700' : 'bg-white border-gray-200 text-gray-600'}`}
+                aria-pressed={active}>
+                <div className="text-[10px] leading-tight">{DAYS[date.getDay()].replace('周', '')}</div>
+                <div className="text-sm font-bold leading-tight">{date.getDate()}</div>
+              </button>
+            );
+          })}
+        </div>
+        <Card className="p-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-semibold text-gray-700">{mobileDayKey} · {mobileDaySchedules.length} 节</span>
+            <Button size="sm" className="h-8 gap-1 text-xs" onClick={() => {
+              const [y, m, d] = mobileDayKey.split('-').map(Number);
+              handleSlotClick(new Date(y, m - 1, d), '10:00');
+            }}><Plus className="w-3.5 h-3.5" />排课</Button>
+          </div>
+          {selectedTeacherIds.size === 0
+            ? <p className="text-sm text-red-500 py-4 text-center">未选教师，不显示课程</p>
+            : mobileDaySchedules.length === 0
+              ? <p className="text-sm text-gray-400 py-4 text-center">当天无课</p>
+              : mobileDaySchedules.map(sc => renderClassCard(sc, { showTime: true }))}
+        </Card>
+      </div>
+
+      {/* 日历主网格（桌面） */}
+      <Card className="overflow-hidden border-gray-200 shadow-sm hidden md:flex flex-col" style={{ maxHeight: 'calc(100vh - 170px)' }}>
         <div className="overflow-auto flex-1">
           <div className="min-w-[1400px]">
             {/* 表头 — sticky 在日历顶部 */}
@@ -665,46 +859,7 @@ export default function Schedule() {
                           today ? 'bg-primary-50/15 hover:bg-primary-50/30' : 'hover:bg-gray-50'
                         }`}
                       >
-                        {slotSchedules.map(schedule => {
-                          const statusStyle = getStatusStyle(schedule.status);
-                          return (
-                            <div
-                              key={schedule.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleEditSchedule(schedule);
-                              }}
-                              className={`${statusStyle.bg} border text-xs p-1 rounded-md mb-0.5 shadow-xs hover:shadow-sm transition-all group relative ${
-                                schedule.is_trial ? 'ring-1.5 ring-amber-400' : ''
-                              }`}
-                            >
-                              {schedule.is_trial === 1 && (
-                                <span className="absolute -top-1.5 -right-1 text-[9px] bg-amber-500 text-white font-bold rounded-full px-1 shadow-xs leading-tight">
-                                  试听
-                                </span>
-                              )}
-                              <div className="flex items-center gap-1 leading-tight">
-                                {statusStyle.icon}
-                                <div className={`font-semibold truncate text-[11px] ${statusStyle.text}`}>
-                                  {getStudentName(schedule.student_id, schedule.student_name, schedule.student_english_name)}
-                                </div>
-                              </div>
-                              <div className={`truncate ml-4 text-[10px] font-medium leading-tight ${statusStyle.subtext}`}>
-                                {schedule.teacher_name || getTeacherName(schedule.teacher_id)}
-                              </div>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteSchedule(schedule.id);
-                                }}
-                                className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 p-1 bg-rose-500 text-white rounded hover:bg-rose-600 transition-opacity shadow-xs"
-                                title="删除此排课" aria-label="删除此排课"
-                              >
-                                <Trash2 className="w-2.5 h-2.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
+                        {slotSchedules.map(schedule => renderClassCard(schedule))}
                       </div>
                     );
                   })
@@ -720,8 +875,14 @@ export default function Schedule() {
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-              <h2 className="text-xl font-bold text-gray-800">
-                {editingSchedule ? '编辑排课' : '添加排课'}
+              <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                {editingSchedule ? (isTerminalStatus(editingSchedule.status) ? '查看排课' : '编辑排课') : '添加排课'}
+                {editingSchedule && (
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 inline-flex items-center gap-1">
+                    {isTerminalStatus(editingSchedule.status) && <Lock className="w-3 h-3" />}
+                    {STATUS_LABELS[editingSchedule.status] || editingSchedule.status}
+                  </span>
+                )}
               </h2>
               <button 
                 onClick={() => setShowModal(false)}
@@ -732,14 +893,27 @@ export default function Schedule() {
             </div>
 
             <form id="schedule-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+              {editingSchedule && isTerminalStatus(editingSchedule.status) && (
+                <div className="flex items-center gap-2 bg-gray-100 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600">
+                  <Lock className="w-4 h-4 shrink-0" /> 已{STATUS_LABELS[editingSchedule.status]}，只读不可编辑
+                </div>
+              )}
+              {formError && (
+                <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-sm text-red-700" role="alert">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {formError}
+                </div>
+              )}
+              <fieldset disabled={!!(editingSchedule && isTerminalStatus(editingSchedule.status))} className="space-y-4">
               {/* 所属机构 */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">所属机构 *</label>
                 <select
                   value={formData.organization_id}
                   onChange={(e) => setFormData({ ...formData, organization_id: e.target.value, student_id: '', teacher_id: '' })}
-                  className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                  className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white disabled:bg-gray-100 disabled:text-gray-500"
                   required
+                  disabled={isOrg}
+                  title={isOrg ? '机构端不可改选机构' : undefined}
                 >
                   <option value="">选择机构</option>
                   {orgs.map(o => (
@@ -758,12 +932,26 @@ export default function Schedule() {
                   disabled={!formData.organization_id}
                 >
                   <option value="">选择学生</option>
-                  {getFilteredStudents().map(s => (
-                    <option key={s.id} value={s.id}>{s.english_name ? `${s.name} (${s.english_name})` : s.name}</option>
-                  ))}
+                  {formData.student_id && !getFilteredStudents().some(s => String(s.id) === String(formData.student_id)) && (
+                    <option value={formData.student_id}>{editingSchedule?.student_name || '当前学生'}</option>
+                  )}
+                  {getFilteredStudents().map(s => {
+                    const stuConflict = formData.date && formData.time && findConflicts(schedules, {
+                      date: formData.date, time: formData.time, duration: formData.duration,
+                      studentId: s.id, excludeId: editingSchedule?.id,
+                    }).student.length > 0;
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {s.english_name ? `${s.name} (${s.english_name})` : s.name}{stuConflict ? ' ✗冲突' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
                 {!formData.organization_id && (
                   <p className="text-xs text-gray-400 mt-1">请先选择所属机构</p>
+                )}
+                {localConflicts.student.length > 0 && (
+                  <p className="text-xs text-red-600 mt-1 font-medium">⚠️ 该学生此时段已有课（见下方冲突）</p>
                 )}
               </div>
 
@@ -777,6 +965,9 @@ export default function Schedule() {
                   disabled={!formData.organization_id}
                 >
                   <option value="">选择教师</option>
+                  {formData.teacher_id && !getFilteredTeachers().some(t => String(t.id) === String(formData.teacher_id)) && (
+                    <option value={formData.teacher_id}>{editingSchedule?.teacher_name || '当前教师'}</option>
+                  )}
                   {getAvailableTeachers().map(t => (
                     <option key={t.id} value={t.id}>{t.name} ✓</option>
                   ))}
@@ -853,7 +1044,7 @@ export default function Schedule() {
                       required
                     >
                       {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(min => (
-                        <option key={min} value={min}>{min} 分</option>
+                        <option key={min} value={min} disabled={formData.time?.startsWith('21:') && min !== '00'}>{min} 分</option>
                       ))}
                     </select>
                   </div>
@@ -868,9 +1059,9 @@ export default function Schedule() {
                     onChange={(e) => setFormData({ ...formData, duration: parseInt(e.target.value), is_trial: parseInt(e.target.value) === 25 ? formData.is_trial : false })}
                     className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                   >
-                    <option value={25}>25分钟 (0.66课时)</option>
-                    <option value={50}>50分钟 (1课时)</option>
-                    <option value={60}>60分钟</option>
+                    {ALLOWED_DURATIONS.map(d => (
+                      <option key={d} value={d}>{d}分钟{d === 25 ? ' (0.66课时)' : ' (1课时)'}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -910,6 +1101,66 @@ export default function Schedule() {
                   placeholder="添加排课备注信息..."
                 />
               </div>
+              </fieldset>
+
+              {/* 冲突展示（本地双维 / 后端 409）+ force 确认填原因（仅管理员） */}
+              {conflictBlocked && (
+                <div className="border-2 border-red-400 bg-red-50 rounded-lg p-3 space-y-2" role="alert">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-red-700">
+                    <AlertTriangle className="w-4 h-4" /> 时间冲突
+                  </div>
+                  <ul className="text-sm text-red-700 space-y-1">
+                    {activeConflicts.teacher.map(c => (
+                      <li key={`t-${c.id}`}>教师冲突：{c.date || formData.date} {c.start_time}-{c.end_time} {getStudentName(c.student_id, c.student_name, c.student_english_name)}（{c.teacher_name || getTeacherName(c.teacher_id)}）</li>
+                    ))}
+                    {activeConflicts.student.map(c => (
+                      <li key={`s-${c.id}`}>学生冲突：{c.date || formData.date} {c.start_time}-{c.end_time} {getStudentName(c.student_id, c.student_name, c.student_english_name)}（{c.teacher_name || getTeacherName(c.teacher_id)}）</li>
+                    ))}
+                    {activeConflicts.all.filter(c => !activeConflicts.teacher.includes(c) && !activeConflicts.student.includes(c)).map(c => (
+                      <li key={`a-${c.id}`}>冲突课：{c.date || formData.date} {c.start_time}-{c.end_time} {c.student_name || getStudentName(c.student_id)}（{c.teacher_name || getTeacherName(c.teacher_id)}）</li>
+                    ))}
+                  </ul>
+                  {!isOrg ? (
+                    <div className="space-y-2 pt-1">
+                      <label className="flex items-center gap-2 text-sm font-medium text-red-800 cursor-pointer">
+                        <input type="checkbox" checked={forceChecked} onChange={(e) => setForceChecked(e.target.checked)}
+                          className="w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500" />
+                        强制排课（force）
+                      </label>
+                      {forceChecked && (
+                        <input type="text" value={forceReason} onChange={(e) => setForceReason(e.target.value)}
+                          placeholder="必填：强制排课原因（记入审计）"
+                          className="w-full px-3 py-2 border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white text-sm" />
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-red-600">机构端不可强制排课，请改时间。</p>
+                  )}
+                </div>
+              )}
+
+              {/* 状态快捷动作（编辑待上课时） */}
+              {editingSchedule && isActionableStatus(editingSchedule.status) && (
+                <div className="flex gap-2">
+                  {!isOrg && (
+                    <Button type="button" variant="outline" disabled={actionBusyId === editingSchedule.id}
+                      onClick={() => handleQuickAction(editingSchedule, 'completed')}
+                      className="flex-1 gap-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                      <CheckCircle className="w-4 h-4" />完课
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" disabled={actionBusyId === editingSchedule.id}
+                    onClick={() => handleQuickAction(editingSchedule, 'absent')}
+                    className="flex-1 gap-1 text-violet-700 border-violet-300 hover:bg-violet-50">
+                    <UserX className="w-4 h-4" />缺课
+                  </Button>
+                  <Button type="button" variant="outline" disabled={actionBusyId === editingSchedule.id}
+                    onClick={() => handleQuickAction(editingSchedule, 'cancelled')}
+                    className="flex-1 gap-1 text-rose-700 border-rose-300 hover:bg-rose-50">
+                    <XCircle className="w-4 h-4" />取消课
+                  </Button>
+                </div>
+              )}
             </form>
             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3 shrink-0">
               <Button
@@ -918,23 +1169,25 @@ export default function Schedule() {
                 onClick={() => setShowModal(false)}
                 className="flex-1 bg-white"
               >
-                取消
+                {editingSchedule && isTerminalStatus(editingSchedule.status) ? '关闭' : '取消'}
               </Button>
-              <Button
-                type="submit"
-                form="schedule-form"
-                disabled={submitting}
-                className="flex-1"
-              >
-                {submitting ? '提交中…' : '保存'}
-              </Button>
+              {!(editingSchedule && isTerminalStatus(editingSchedule.status)) && (
+                <Button
+                  type="submit"
+                  form="schedule-form"
+                  disabled={submitting || (conflictBlocked && (isOrg || !forceChecked || !forceReason.trim()))}
+                  className="flex-1"
+                >
+                  {submitting ? '提交中…' : conflictBlocked ? '强制保存' : '保存'}
+                </Button>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {/* 复制上周到本周 modal */}
-      {showCopyModal && copyData && (
+      {!isOrg && showCopyModal && copyData && (
         <CopyWeekModal
           isOpen={showCopyModal}
           onClose={() => setShowCopyModal(false)}

@@ -1,3 +1,5 @@
+import { todayLocalKey } from './schedule';
+
 // 已反馈统一口径（与后端 domain/feedback.ts 一致，2026-12-16 欠反馈 203 误算修复）：
 // 历史反馈有多代字段写法（旧版 content/homework、教师表单 fb_*、五维评分），
 // 体验课另有 assessments 评估报告；任一有实质内容即已反馈/已报告。
@@ -32,4 +34,17 @@ export function hasFeedback(cls, hasAssessment = false) {
 export function hasFeedbackBody(cls) {
   if (!cls) return false;
   return TEXT_FIELDS.some((f) => meaningfulText(cls[f]));
+}
+
+// ── 欠反馈统一口径（Schedule 圆点 / Classes 筛选计数共用同一函数）──
+// 已完成 + 日期 < 今天（本地时区）+ 无反馈/评估 = 欠反馈；已忽略单独一态不计数。
+export function feedbackState(cls, { today = todayLocalKey(), hasAssessment = false, ignored = false } = {}) {
+  if (!cls || cls.status !== 'completed') return 'none';
+  if (hasFeedback(cls, hasAssessment)) return 'done';
+  if (String(cls.date) >= today) return 'pending'; // 今天及未来的已完课不算欠
+  return ignored ? 'ignored' : 'missing';
+}
+
+export function isMissingFeedback(cls, opts = {}) {
+  return feedbackState(cls, opts) === 'missing';
 }

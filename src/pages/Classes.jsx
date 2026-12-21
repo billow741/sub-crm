@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Calendar, Plus, Trash2, User, Clock, Search, CheckCircle, XCircle, AlertCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, Loader2, X } from 'lucide-react';
+import { Calendar, Plus, Trash2, Clock, Search, CheckCircle, XCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, UserX, AlertTriangle } from 'lucide-react';
 import { classOps, studentOps, packageOps, teacherOps } from '../store';
 import { useSearchParams } from 'react-router-dom';
 import { organizationOps, API_BASE_URL } from '../store/api';
@@ -12,15 +12,18 @@ import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { fetchAllPages } from '../store/api';
 import { showToast } from '../components/toast';
-import { hasFeedback, hasFeedbackBody } from '../utils/feedback';
+import { hasFeedbackBody, feedbackState } from '../utils/feedback';
+import { ALLOWED_DURATIONS, isActionableStatus, localDateKey, validateScheduleWindow, endTimeOf, extractConflictError, extractWarning } from '../utils/schedule';
 import { loadAlertIgnores } from '../utils/alertIgnores';
 
-function Classes() {
+function Classes({ forceOrgId } = {}) {
+  // 机构端：机构不可改选，高危按钮（补录完课/完课/删除/force）隐藏
+  const isOrg = !!forceOrgId;
   const [classes, setClasses] = useState([]);
   const [students, setStudents] = useState([]);
   const [packages, setPackages] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedOrg, setSelectedOrgState] = useState('');
+  const [selectedOrg, setSelectedOrgState] = useState(forceOrgId ? String(forceOrgId) : '');
   const [searchParams] = useSearchParams();
   const [quickFilter, setQuickFilter] = useState({ teacher: '', status: '', dateRange: '',
     feedback: searchParams.get('feedback') === 'missing' ? 'missing' : '' });
@@ -34,17 +37,25 @@ function Classes() {
   const [newClass, setNewClass] = useState({
     studentId: '',
     packageId: '',
-    date: new Date().toISOString().slice(0, 10),
+    date: localDateKey(),
     startTime: '10:00',
-    hours: 1,
+    duration: 50,
     teacherId: '',
     teacher: '',
     notes: ''
   });
   const [teachers, setTeachers] = useState([]);
   const [addingClass, setAddingClass] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [addConflicts, setAddConflicts] = useState(null);
+  const [addForce, setAddForce] = useState(false);
+  const [addForceReason, setAddForceReason] = useState('');
+  const [actionBusyId, setActionBusyId] = useState(null);
   const [addClassKey, setAddClassKey] = useState('');
   useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
+  useEffect(() => {
+    if (forceOrgId) { setSelectedOrgState(String(forceOrgId)); setSelectedOrg(String(forceOrgId)); }
+  }, [forceOrgId]);
   const [orgs, setOrgs] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [ignoredFeedbackIds, setIgnoredFeedbackIds] = useState(new Set());
@@ -130,9 +141,8 @@ function Classes() {
     classes.forEach(c => {
       const t = (c.teacherName || c.teacher || '').trim();
       if (t && !seen.has(t.toLowerCase())) {
-        // 全大写保持原样，其他转首字母大写
-        const normalized = /[a-z]/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t;
-        seen.set(t.toLowerCase(), normalized);
+        // 保留原名用于匹配/显示（改大小写会让筛选对不上 teacherName，假阴性）
+        seen.set(t.toLowerCase(), t);
       }
     });
     return [...seen.values()].sort();
@@ -141,7 +151,7 @@ function Classes() {
   // 快捷日期范围
   const getDateRange = (range) => {
     const now = new Date();
-    const today = now.toISOString().split('T')[0];
+    const today = localDateKey(now); // 本地时区，禁用 UTC 凌晨偏一天
     switch (range) {
       case 'today': return { start: today, end: today };
       case 'thisWeek': {
@@ -150,7 +160,7 @@ function Classes() {
         monday.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
         const sunday = new Date(monday);
         sunday.setDate(monday.getDate() + 6);
-        return { start: monday.toISOString().split('T')[0], end: sunday.toISOString().split('T')[0] };
+        return { start: localDateKey(monday), end: localDateKey(sunday) };
       }
       case 'lastWeek': {
         const day = now.getDay();
@@ -158,12 +168,12 @@ function Classes() {
         lastMonday.setDate(now.getDate() - (day === 0 ? 6 : day - 1) - 7);
         const lastSunday = new Date(lastMonday);
         lastSunday.setDate(lastMonday.getDate() + 6);
-        return { start: lastMonday.toISOString().split('T')[0], end: lastSunday.toISOString().split('T')[0] };
+        return { start: localDateKey(lastMonday), end: localDateKey(lastSunday) };
       }
       case 'thisMonth': {
         const first = new Date(now.getFullYear(), now.getMonth(), 1);
         const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        return { start: first.toISOString().split('T')[0], end: last.toISOString().split('T')[0] };
+        return { start: localDateKey(first), end: localDateKey(last) };
       }
       default: return null;
     }
@@ -187,25 +197,28 @@ function Classes() {
 
   const assessmentClassIds = useMemo(
     () => new Set(assessments.map(a => String(a.class_id))), [assessments]);
-  // 欠反馈口径同后端待办：已完成 + 日期 < 今天（上海）+ 无任一历史反馈字段/评估报告
-  const todaySh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-  const isMissingFeedbackRaw = (cls) => cls.status === 'completed'
-    && String(cls.date) < todaySh
-    && !hasFeedback(cls, assessmentClassIds.has(String(cls.id)));
-  // 已忽略欠反馈不计筛选/计数（口径同教师卡/统一报错列表），行内灰显已忽略
-  const isMissingFeedback = (cls) => isMissingFeedbackRaw(cls) && !ignoredFeedbackIds.has(Number(cls.id));
+  // 欠反馈统一口径（与 Schedule 圆点共用 feedbackState）：已完成+日期<今天(本地)+无反馈/评估
+  const fbStateOf = (cls) => feedbackState(cls, {
+    hasAssessment: assessmentClassIds.has(String(cls.id)),
+    ignored: ignoredFeedbackIds.has(Number(cls.id)),
+  });
+  const isMissingFeedbackRaw = (cls) => ['missing', 'ignored'].includes(fbStateOf(cls));
+  const isMissingFeedback = (cls) => fbStateOf(cls) === 'missing';
 
   const filteredClasses = classes.filter(cls => {
     const student = students.find(s => s.id === cls.studentId);
     // 文本搜索
     const matchesSearch = !searchTerm ||
       student?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      cls.studentName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      cls.studentEnglishName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      cls.teacherName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       cls.teacher?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       cls.date?.includes(searchTerm);
     // 教师筛选
     const matchesTeacher = !quickFilter.teacher ||
-      cls.teacherName === quickFilter.teacher ||
-      cls.teacher === quickFilter.teacher;
+      (cls.teacherName || '').toLowerCase() === quickFilter.teacher.toLowerCase() ||
+      (cls.teacher || '').toLowerCase() === quickFilter.teacher.toLowerCase();
     // 状态筛选
     const matchesStatus = !quickFilter.status || cls.status === quickFilter.status;
     // 日期范围
@@ -225,35 +238,80 @@ function Classes() {
   // 必选真教师+开始时间，complete_now 建课即完课原子扣时；in-flight+幂等键防重复提交。
   const handleAddClass = async () => {
     if (!newClass.studentId || !newClass.teacherId || !newClass.startTime || addingClass) return;
+    if (isOrg) return; // 补录完课为高危动作，机构端隐藏且不执行
+    setAddError('');
+    const windowError = validateScheduleWindow({ date: newClass.date, time: newClass.startTime, duration: newClass.duration });
+    if (windowError) { setAddError(windowError); return; }
+    const useForce = addConflicts && addForce && addForceReason.trim();
+    if (addConflicts && !useForce) { setAddError('时间冲突：勾选强制补录并填写原因后重试'); return; }
     setAddingClass(true);
     try {
-      await classOps.add(newClass.studentId, {
+      const result = await classOps.add(newClass.studentId, {
         date: newClass.date,
         start_time: newClass.startTime,
-        hours: parseFloat(newClass.hours) || 1,
+        end_time: endTimeOf(newClass.startTime, newClass.duration),
+        duration: Number(newClass.duration),
+        hours: Number(newClass.duration) === 25 ? 0.66 : 1,
         teacher_id: Number(newClass.teacherId),
         teacher: teachers.find((t) => String(t.id) === String(newClass.teacherId))?.name || newClass.teacher,
         notes: newClass.notes,
         complete_now: true,
         idempotency_key: addClassKey || newIdempotencyKey('class-record'),
+        ...(useForce ? { force: true, reason: addForceReason.trim() } : {}),
       });
-      loadData();
+      const warning = extractWarning(result);
+      showToast(warning ? `已补录 ${newClass.date} ${newClass.startTime}\n⚠️ ${warning}` : `已补录 ${newClass.date} ${newClass.startTime}`, warning ? 'info' : 'success');
+      loadData(); // 保留筛选/搜索/页码上下文
       setShowAddModal(false);
+      setAddConflicts(null); setAddForce(false); setAddForceReason('');
       setNewClass({
-        studentId: '', packageId: '', date: new Date().toISOString().slice(0, 10),
-        startTime: '10:00', hours: 1, teacherId: '', teacher: '', notes: ''
+        studentId: '', packageId: '', date: localDateKey(),
+        startTime: '10:00', duration: 50, teacherId: '', teacher: '', notes: ''
       });
     } catch (e) {
-      showToast('补录失败：' + e.message, 'error');
+      // 失败保留弹窗与输入；409 展示冲突课 + force 填原因
+      const conflict = extractConflictError(e);
+      if (conflict) {
+        setAddConflicts(conflict);
+        setAddError('后端检测到时间冲突，请查看下方冲突课程，确认强制补录并填原因后重试');
+      } else {
+        setAddError('补录失败：' + e.message);
+        showToast('补录失败：' + e.message, 'error');
+      }
     } finally {
       setAddingClass(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (confirm('确定要删除这条上课记录吗？')) {
+    if (isOrg) return;
+    if (!confirm('确定要删除这条上课记录吗？')) return;
+    try {
       await classOps.delete(id);
+      showToast('已删除上课记录', 'success');
       loadData();
+    } catch (e) {
+      showToast('删除失败：' + e.message, 'error');
+    }
+  };
+
+  // 状态快捷动作：取消 / 缺课（不扣时）/ 完课（扣时，仅管理员）；终态无动作
+  const handleQuickAction = async (cls, action) => {
+    if (!isActionableStatus(cls.status) || actionBusyId) return;
+    if (action === 'completed' && isOrg) return;
+    const label = { cancelled: '取消这节课', absent: '标记缺课（不扣课时）', completed: '标记完课（将扣课时）' }[action];
+    if (!confirm(`确定${label}吗？`)) return;
+    setActionBusyId(cls.id);
+    try {
+      const result = await classOps.update(cls.id, { status: action });
+      const warning = extractWarning(result);
+      const doneLabel = { cancelled: '已取消', absent: '已缺课', completed: '已完课' }[action];
+      showToast(warning ? `${doneLabel}。⚠️ ${warning}` : doneLabel, warning ? 'info' : 'success');
+      loadData(); // 保留筛选/搜索上下文
+    } catch (e) {
+      showToast('操作失败：' + e.message, 'error');
+    } finally {
+      setActionBusyId(null);
     }
   };
 
@@ -296,10 +354,12 @@ function Classes() {
           <h1 className="text-2xl font-bold text-gray-800">上课记录</h1>
           <p className="text-gray-500 mt-1">共 {classes.length} 条记录</p>
         </div>
-        <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowAddModal(true); }} className="w-full sm:w-auto">
-          <Plus size={20} className="mr-2" aria-hidden="true" /> 
-          添加记录
-        </Button>
+        {!isOrg && (
+          <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setAddError(''); setAddConflicts(null); setAddForce(false); setAddForceReason(''); setShowAddModal(true); }} className="w-full sm:w-auto">
+            <Plus size={20} className="mr-2" aria-hidden="true" />
+            添加记录
+          </Button>
+        )}
       </div>
 
       {/* 搜索 */}
@@ -316,13 +376,13 @@ function Classes() {
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow"
               />
             </div>
-            <div className="w-full sm:w-auto">
+            {!isOrg && <div className="w-full sm:w-auto">
               <OrgFilter 
                 selectedOrg={selectedOrg} 
                 onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} 
                 className="w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
               />
-            </div>
+            </div>}
           </div>
 
           {/* 快捷筛选 */}
@@ -457,6 +517,7 @@ function Classes() {
                             <Calendar size={16} className="text-gray-400" aria-hidden="true" />
                             <span className="text-gray-800">{cls.date}</span>
                           </div>
+                          <div className="text-xs text-gray-500 ml-6">{cls.startTime ? `${cls.startTime}${cls.endTime ? '-' + cls.endTime : ''}` : '无时间'}</div>
                         </td>
                         <td className="px-4 md:px-6 py-4">
                           <div className="flex items-center gap-3">
@@ -488,6 +549,14 @@ function Classes() {
                           </Badge>
                         </td>
                         <td className="px-4 md:px-6 py-4">
+                          <span className="inline-flex items-center gap-1.5">
+                          {(() => {
+                            const st = fbStateOf(cls);
+                            if (st === 'none') return null;
+                            const dot = st === 'done' ? 'bg-emerald-500' : st === 'missing' ? 'bg-red-500 animate-pulse' : 'bg-gray-300';
+                            const title = st === 'done' ? '已反馈' : st === 'missing' ? '欠反馈' : st === 'ignored' ? '已忽略欠反馈' : '反馈待填';
+                            return <span title={title} aria-label={title} className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />;
+                          })()}
                           {hasFeedbackBody(cls) ? (
                             <button
                               onClick={() => setShowFeedbackModal(cls)}
@@ -511,15 +580,38 @@ function Classes() {
                           ) : (
                             <span className="text-gray-500 text-sm">-</span>
                           )}
+                          </span>
                         </td>
                         <td className="px-4 md:px-6 py-4 text-right sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">
-                          <button
-                            onClick={() => handleDelete(cls.id)}
-                            className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
-                            aria-label="删除记录"
-                          >
-                            <Trash2 size={18} aria-hidden="true" />
-                          </button>
+                          <div className="inline-flex items-center gap-0.5">
+                            {isActionableStatus(cls.status) && (
+                              <>
+                                {!isOrg && (
+                                  <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'completed')}
+                                    className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50" title="完课（扣时）" aria-label="完课">
+                                    <CheckCircle size={18} aria-hidden="true" />
+                                  </button>
+                                )}
+                                <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'absent')}
+                                  className="p-2 text-violet-600 hover:bg-violet-50 rounded-lg disabled:opacity-50" title="缺课（不扣时）" aria-label="缺课">
+                                  <UserX size={18} aria-hidden="true" />
+                                </button>
+                                <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'cancelled')}
+                                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50" title="取消课程" aria-label="取消课程">
+                                  <XCircle size={18} aria-hidden="true" />
+                                </button>
+                              </>
+                            )}
+                            {!isOrg && (
+                              <button
+                                onClick={() => handleDelete(cls.id)}
+                                className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
+                                aria-label="删除记录" title="删除记录"
+                              >
+                                <Trash2 size={18} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -629,14 +721,16 @@ function Classes() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">课时数</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newClass.hours}
-                    onChange={(e) => setNewClass({ ...newClass, hours: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  />
+                  <label className="block text-sm font-medium text-gray-700 mb-1">时长（分钟）</label>
+                  <select
+                    value={newClass.duration}
+                    onChange={(e) => setNewClass({ ...newClass, duration: Number(e.target.value) })}
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                  >
+                    {ALLOWED_DURATIONS.map(d => (
+                      <option key={d} value={d}>{d}分钟{d === 25 ? ' (0.66课时)' : ' (1课时)'}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -653,6 +747,33 @@ function Classes() {
                   ))}
                 </select>
               </div>
+
+              {addError && (
+                <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-sm text-red-700" role="alert">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {addError}
+                </div>
+              )}
+              {addConflicts && (
+                <div className="border-2 border-red-400 bg-red-50 rounded-lg p-3 space-y-2" role="alert">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-red-700"><AlertTriangle className="w-4 h-4" /> 时间冲突</div>
+                  <ul className="text-sm text-red-700 space-y-1">
+                    {(addConflicts.all.length ? addConflicts.all : []).map(c => (
+                      <li key={c.id}>冲突课：{c.date} {c.start_time}-{c.end_time} {c.student_name || ''}（{c.teacher_name || c.teacher || ''}）</li>
+                    ))}
+                    {addConflicts.all.length === 0 && <li>{addConflicts.message}</li>}
+                  </ul>
+                  <label className="flex items-center gap-2 text-sm font-medium text-red-800 cursor-pointer">
+                    <input type="checkbox" checked={addForce} onChange={(e) => setAddForce(e.target.checked)}
+                      className="w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500" />
+                    强制补录（force）
+                  </label>
+                  {addForce && (
+                    <input type="text" value={addForceReason} onChange={(e) => setAddForceReason(e.target.value)}
+                      placeholder="必填：强制补录原因（记入审计）"
+                      className="w-full px-3 py-2 border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white text-sm" />
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">备注</label>
@@ -676,7 +797,7 @@ function Classes() {
               </Button>
               <Button
                 onClick={handleAddClass}
-                disabled={!newClass.studentId || !newClass.teacherId || !newClass.startTime || addingClass}
+                disabled={!newClass.studentId || !newClass.teacherId || !newClass.startTime || addingClass || (addConflicts && (!addForce || !addForceReason.trim()))}
                 className="flex-1"
               >
                 {addingClass ? '提交中…' : '补录并扣时'}
@@ -815,7 +936,7 @@ function Classes() {
               {/* 🗣️ 发音纠正 */}
               {(() => {
                 let errors = [];
-                try { errors = JSON.parse(showFeedbackModal.fb_pronunciation_errors || '[]'); } catch {}
+                try { errors = JSON.parse(showFeedbackModal.fb_pronunciation_errors || '[]'); } catch { /* 非 JSON 错误列表按空处理 */ }
                 if (!errors.length) return null;
                 return (
                   <div className="border rounded-lg p-3">
@@ -833,7 +954,7 @@ function Classes() {
               {/* 📝 语法纠正 */}
               {(() => {
                 let errors = [];
-                try { errors = JSON.parse(showFeedbackModal.fb_grammar_errors || '[]'); } catch {}
+                try { errors = JSON.parse(showFeedbackModal.fb_grammar_errors || '[]'); } catch { /* 非 JSON 错误列表按空处理 */ }
                 if (!errors.length) return null;
                 return (
                   <div className="border rounded-lg p-3">
