@@ -15,6 +15,7 @@ import {
   GENDER_OPTIONS, STUDENT_STATUS_OPTIONS, normalizeGender, genderLabel,
   studentStatusLabel, isKnownStudentStatus, validateStudentForm,
   personalRemaining, orgRemaining, totalRemainingHours, isLowHours, LOW_HOURS_THRESHOLD,
+  errorBlockers, formatBlocker, duplicateExistingStudentId, isDuplicateStudentError,
 } from '../utils/studentForm';
 
 const EMPTY_FORM = { name: '', english_name: '', gender: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '' };
@@ -54,7 +55,10 @@ export default function Students() {
   const [submitting, setSubmitting] = useState(false);
   const [orgs, setOrgs] = useState([]);
   const [orgsError, setOrgsError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState(null); // {student, classes, payments, error, loading}
+  const [deleteTarget, setDeleteTarget] = useState(null); // {student, classes, payments, error, loading, blockers, deleteError, deleting}
+  const [submitError, setSubmitError] = useState(''); // 保存失败在弹窗内显式展示，不只靠 toast
+  const [duplicateConfirm, setDuplicateConfirm] = useState(null); // {apiData, existingId, message} 软查重确认后 confirm_duplicate 重发
+  const [statusForce, setStatusForce] = useState(null); // {apiData, fromStatus, toStatus, message, reason} 状态流转 409 后 admin force 确认
   const [formData, setFormData] = useState({
     name: searchParams.get('name') || '',
     english_name: searchParams.get('english_name') || '',
@@ -129,33 +133,11 @@ export default function Students() {
     loadStudents();
   }, [loadStudents]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!canWrite) { showToast('当前角色无学生写权限', 'error'); return; }
-    const formError = validateStudentForm(formData);
-    if (formError) { showToast(formError, 'error'); return; }
-    // 机构必填：org 角色锁定本机构；admin 必须显式选择，不再兜底 1 号机构
-    const orgId = role === 'org'
-      ? (editingStudent?.organization_id || selectedOrg || '')
-      : formData.organization_id;
-    if (!orgId) { showToast('所属机构必填，请选择机构', 'error'); return; }
-    if (role !== 'org' && orgsError) { showToast('机构列表加载失败，请重试加载后再保存', 'error'); return; }
+  // 实际提交（查重确认/状态强制确认重发共用）；新错误码在此分流，不静默
+  const doSubmitStudent = async (apiData) => {
     try {
       setSubmitting(true);
-      const apiData = {
-        name: formData.name.trim(),
-        english_name: formData.english_name?.trim() || null,
-        gender: normalizeGender(formData.gender) || null,
-        phone: formData.phone || null,
-        email: formData.email || null,
-        age: formData.age ? parseInt(formData.age) : null,
-        grade: formData.grade || null,
-        parent_name: formData.parentName || null,
-        notes: formData.notes || null,
-        status: formData.status || 'active',
-        organization_id: parseInt(orgId),
-      };
-      
+      setSubmitError('');
       if (editingStudent) {
         await studentOps.update(editingStudent.id, apiData);
       } else {
@@ -171,19 +153,70 @@ export default function Students() {
           setSearchParams({}, { replace: true });
         }
       }
+      setDuplicateConfirm(null);
+      setStatusForce(null);
       setShowModal(false);
       setEditingStudent(null);
       setFormData(EMPTY_FORM);
       loadStudents();
     } catch (error) {
       console.error('保存学生失败:', error);
-      showToast('保存失败: ' + error.message, 'error');
+      // 软查重 409：弹窗确认后带 confirm_duplicate:true 重发同一份数据
+      if (!editingStudent && !apiData.confirm_duplicate && isDuplicateStudentError(error)) {
+        setDuplicateConfirm({ apiData, existingId: duplicateExistingStudentId(error), message: error.message || '疑似与已有学员重复' });
+        return;
+      }
+      // 状态流转 409：仅状态确有变更时进入强制确认；org 无强制权限，显式报错不给假入口
+      if (editingStudent && error.status === 409 && !apiData.force_status
+        && apiData.status !== (editingStudent.status || 'active')) {
+        if (role === 'admin') {
+          setStatusForce({
+            apiData, fromStatus: editingStudent.status || 'active', toStatus: apiData.status,
+            message: error.message || '该状态流转被后端拦截', reason: '',
+          });
+        } else {
+          const msg = `状态变更被后端拒绝（409）：${error.message || '不允许的状态流转'}。机构账号无强制变更权限，请联系管理员处理。`;
+          setSubmitError(msg);
+          showToast(msg, 'error');
+        }
+        return;
+      }
+      const msg = (error.status === 403 ? '无权限（403）：' : '保存失败：') + (error.message || '未知错误');
+      setSubmitError(msg);
+      showToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!canWrite) { showToast('当前角色无学生写权限', 'error'); return; }
+    const formError = validateStudentForm(formData);
+    if (formError) { setSubmitError(formError); showToast(formError, 'error'); return; }
+    // 机构必填：org 角色锁定本机构；admin 必须显式选择，不再兜底 1 号机构
+    const orgId = role === 'org'
+      ? (editingStudent?.organization_id || selectedOrg || '')
+      : formData.organization_id;
+    if (!orgId) { setSubmitError('所属机构必填，请选择机构'); showToast('所属机构必填，请选择机构', 'error'); return; }
+    if (role !== 'org' && orgsError) { setSubmitError('机构列表加载失败，请重试加载后再保存'); showToast('机构列表加载失败，请重试加载后再保存', 'error'); return; }
+    await doSubmitStudent({
+      name: formData.name.trim(),
+      english_name: formData.english_name?.trim() || null,
+      gender: normalizeGender(formData.gender) || null,
+      phone: formData.phone || null,
+      email: formData.email || null,
+      age: formData.age ? parseInt(formData.age) : null,
+      grade: formData.grade || null,
+      parent_name: formData.parentName || null,
+      notes: formData.notes || null,
+      status: formData.status || 'active',
+      organization_id: parseInt(orgId),
+    });
+  };
+
   const openAdd = () => {
+    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null);
     setEditingStudent(null);
     // 新增默认机构只预填当前筛选机构（仍须确认），不兜底 1
     setFormData({ ...EMPTY_FORM, organization_id: role === 'org' ? (selectedOrg || '') : (selectedOrg || '') });
@@ -191,6 +224,7 @@ export default function Students() {
   };
 
   const handleEdit = (student) => {
+    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null);
     setEditingStudent(student);
     setFormData({
       name: student.name || '',
@@ -211,7 +245,7 @@ export default function Students() {
   // 删除确认先拉关联数据（课程/付款计数 + 双池余额），看清影响再删；拉取失败不许盲删
   const handleDelete = async (student) => {
     if (!canDelete) { showToast('仅管理员可删除学生', 'error'); return; }
-    setDeleteTarget({ student, classes: null, payments: null, error: '', loading: true, confirmText: '' });
+    setDeleteTarget({ student, classes: null, payments: null, error: '', loading: true, confirmText: '', blockers: [], deleteError: '', deleting: false });
     try {
       const [classesData, paymentsData] = await Promise.all([
         classOps.getByStudent(student.id),
@@ -228,14 +262,21 @@ export default function Students() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || deleteTarget.confirmText !== 'DELETE' || deleteTarget.error || deleteTarget.loading) return;
+    if (!deleteTarget || deleteTarget.confirmText !== 'DELETE' || deleteTarget.error || deleteTarget.loading || deleteTarget.deleting) return;
+    setDeleteTarget((prev) => (prev ? { ...prev, deleting: true, deleteError: '', blockers: [] } : prev));
     try {
       await studentOps.delete(deleteTarget.student.id);
       showToast('学生已删除', 'success');
       setDeleteTarget(null);
       loadStudents();
     } catch (error) {
-      showToast('删除失败: ' + error.message, 'error');
+      // 删除预检 409：blockers 明细留在弹窗内逐条展示，禁止再盲点删除
+      const blockers = errorBlockers(error);
+      const msg = error.status === 409
+        ? `删除被后端预检拦截（409）：${error.message || '仍有关联数据'}`
+        : (error.status === 403 ? '无权限删除（403）：' : '删除失败：') + (error.message || '未知错误');
+      setDeleteTarget((prev) => (prev ? { ...prev, deleting: false, blockers, deleteError: msg, confirmText: '' } : prev));
+      showToast(msg, 'error');
     }
   };
 
@@ -466,6 +507,9 @@ export default function Students() {
             </div>
             
             <div className="p-6 overflow-y-auto">
+              {submitError && (
+                <p role="alert" className="mb-4 rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">{submitError}</p>
+              )}
               <form id="student-form" onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
@@ -665,6 +709,19 @@ export default function Students() {
                 </>
               )}
             </div>
+            {deleteTarget.deleteError && (
+              <div role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 space-y-2">
+                <p className="font-medium">{deleteTarget.deleteError}</p>
+                {deleteTarget.blockers?.length > 0 && (
+                  <>
+                    <p>拦截明细（须先处理以下关联数据才能删除）：</p>
+                    <ul className="list-disc pl-5 space-y-1">
+                      {deleteTarget.blockers.map((b, i) => <li key={i}>{formatBlocker(b)}</li>)}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
             <div>
               <label htmlFor="delete-confirm-input" className="block text-sm font-medium text-gray-700 mb-1">输入 DELETE 确认</label>
               <input id="delete-confirm-input" type="text" autoComplete="off"
@@ -675,9 +732,60 @@ export default function Students() {
             <div className="flex gap-3">
               <Button variant="outline" className="flex-1 bg-white" onClick={() => setDeleteTarget(null)}>取消</Button>
               <Button className="flex-1 bg-danger-600 hover:bg-danger-700 text-white"
-                disabled={deleteTarget.loading || !!deleteTarget.error || deleteTarget.confirmText !== 'DELETE'}
+                disabled={deleteTarget.loading || deleteTarget.deleting || !!deleteTarget.error || deleteTarget.blockers?.length > 0 || deleteTarget.confirmText !== 'DELETE'}
                 onClick={confirmDelete}>
-                确认删除
+                {deleteTarget.deleting ? '删除中…' : deleteTarget.blockers?.length > 0 ? '已被预检拦截' : '确认删除'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {duplicateConfirm && (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div role="alertdialog" aria-modal="true" aria-label="疑似重复学员确认" className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-amber-700">疑似与已有学员重复</h2>
+            <div role="alert" className="text-sm text-gray-700 space-y-2">
+              <p>{duplicateConfirm.message}</p>
+              {duplicateConfirm.existingId != null && (
+                <p>已有学员编号：#{duplicateConfirm.existingId}
+                  <Link to={`/students/${duplicateConfirm.existingId}`} className="ml-2 font-medium text-primary-600 underline">查看已有学员</Link>
+                </p>
+              )}
+              <p>若确为另一名学员（同名/同电话等），可确认后继续建档；若是同一人，请取消并使用已有档案，避免重复建档。</p>
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 bg-white" disabled={submitting}
+                onClick={() => setDuplicateConfirm(null)}>取消，不建档</Button>
+              <Button className="flex-1" disabled={submitting}
+                onClick={() => doSubmitStudent({ ...duplicateConfirm.apiData, confirm_duplicate: true })}>
+                {submitting ? '建档中…' : '确认是新学员，继续建档'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {statusForce && (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div role="alertdialog" aria-modal="true" aria-label="状态流转强制确认" className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-amber-700">状态变更被拦截，确认强制变更？</h2>
+            <div role="alert" className="text-sm text-gray-700 space-y-2">
+              <p>{statusForce.message}</p>
+              <p>拟变更：{studentStatusLabel(statusForce.fromStatus)} → {studentStatusLabel(statusForce.toStatus)}。强制变更将连同本次编辑一并保存，并记录变更原因。</p>
+            </div>
+            <div>
+              <label htmlFor="status-force-reason" className="block text-sm font-medium text-gray-700 mb-1">强制变更原因 *</label>
+              <input id="status-force-reason" type="text" autoFocus
+                value={statusForce.reason}
+                onChange={(e) => setStatusForce({ ...statusForce, reason: e.target.value })}
+                placeholder="如：学员已结课但仍有未处理排课，经确认直接结课"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 bg-white" disabled={submitting}
+                onClick={() => setStatusForce(null)}>取消</Button>
+              <Button className="flex-1" disabled={submitting || !statusForce.reason.trim()}
+                onClick={() => doSubmitStudent({ ...statusForce.apiData, force_status: true, status_reason: statusForce.reason.trim() })}>
+                {submitting ? '保存中…' : '确认强制变更'}
               </Button>
             </div>
           </div>

@@ -160,10 +160,22 @@ export async function request(endpoint, options = {}) {
     notifyUnauthorized();
   }
   if (!response.ok) {
-    const details = data?.error?.details ? `: ${data.error.details.map(d => `${d.field}: ${d.message}`).join(', ')}` : '';
-    const err = new Error(((data?.error?.message || data?.message) || `HTTP ${response.status}`) + details);
+    const rawDetails = Array.isArray(data?.error?.details) ? data.error.details : [];
+    // details 可能带 blockers/existing_student_id 等结构化字段，只拼有 field/message 的，避免 undefined: undefined
+    const detailText = rawDetails
+      .filter(d => d && (d.field || d.message))
+      .map(d => (d.field && d.message ? `${d.field}: ${d.message}` : (d.message || d.field)))
+      .join(', ');
+    const err = new Error(((data?.error?.message || data?.message) || `HTTP ${response.status}`) + (detailText ? `: ${detailText}` : ''));
     err.status = response.status;
     err.code = data?.error?.code || data?.code || '';
+    // 结构化错误原样透传给页面接线（删除 blockers / 查重 existing_student_id / 状态流转 409），不静默丢弃
+    err.details = rawDetails;
+    err.data = data;
+    err.error = data?.error || null;
+    err.blockers = rawDetails.flatMap(d => (Array.isArray(d?.blockers) ? d.blockers : []));
+    err.existing_student_id = data?.error?.existing_student_id ?? data?.existing_student_id
+      ?? rawDetails.find(d => d?.existing_student_id != null)?.existing_student_id ?? null;
     if (response.status === 403 && err.code === 'SALARY_LOCKED') {
       clearSalaryToken();
       window.dispatchEvent(new CustomEvent('crm:salary-locked'));

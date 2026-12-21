@@ -81,3 +81,54 @@ export function totalRemainingHours(student) {
 export function isLowHours(student) {
   return totalRemainingHours(student) <= LOW_HOURS_THRESHOLD;
 }
+
+// ===== 后端 A+B 新错误码接线（2026-12-21）：删除预检 blockers / 软查重 / 状态流转 409 =====
+// 删除预检 409：error.details[0].blockers 明细（api.js 已透传 err.blockers/err.details）
+export function errorBlockers(err) {
+  if (Array.isArray(err?.blockers) && err.blockers.length) return err.blockers;
+  const details = Array.isArray(err?.details) ? err.details : [];
+  return details.flatMap((d) => (Array.isArray(d?.blockers) ? d.blockers : []));
+}
+
+const BLOCKER_LABELS = {
+  classes: '上课记录', class_records: '上课记录', future_classes: '未来已排课程',
+  scheduled_classes: '未来已排课程', completed_classes: '已完成课程',
+  payments: '付款记录', packages: '课时包', hours: '剩余课时', balance: '剩余余额',
+  personal_hours: '个人池剩余课时', org_hours: '机构池剩余课时',
+  bindings: '账号绑定', parent_bindings: '家长账号绑定', accounts: '关联账号',
+  assessments: '评估报告', progress_reports: '成长报告', leads: '关联线索',
+};
+
+// blocker 形状以文案字段优先，计数/标量明细一并展示，未知字段不静默吞掉
+export function formatBlocker(blocker) {
+  if (blocker == null) return '未知拦截项';
+  if (typeof blocker === 'string') return blocker;
+  if (typeof blocker !== 'object') return String(blocker);
+  const type = blocker.type || blocker.kind || blocker.code || blocker.field || '';
+  const label = blocker.label || blocker.message || blocker.reason || blocker.title || blocker.name
+    || (type ? (BLOCKER_LABELS[type] || type) : '拦截项');
+  const parts = [String(label)];
+  const count = blocker.count ?? blocker.total ?? blocker.n;
+  if (count != null && !String(label).includes(String(count))) parts.push(`${count} ${/hours|balance/.test(type) ? '节' : '条'}`);
+  const skip = new Set(['type', 'kind', 'code', 'field', 'label', 'message', 'reason', 'title', 'name', 'count', 'total', 'n']);
+  Object.entries(blocker).forEach(([k, v]) => {
+    if (skip.has(k) || v == null || v === '') return;
+    if (Array.isArray(v)) { if (v.length) parts.push(`${k}: ${v.slice(0, 10).join(', ')}${v.length > 10 ? '…' : ''}`); }
+    else if (typeof v !== 'object') parts.push(`${k}: ${v}`);
+  });
+  return parts.join(' · ');
+}
+
+// 软查重 409：code=DUPLICATE_STUDENT + existing_student_id（位置兼容 error/details/顶层）
+export function duplicateExistingStudentId(err) {
+  if (err?.existing_student_id != null) return err.existing_student_id;
+  if (err?.error?.existing_student_id != null) return err.error.existing_student_id;
+  if (err?.data?.existing_student_id != null) return err.data.existing_student_id;
+  const details = Array.isArray(err?.details) ? err.details : [];
+  const hit = details.find((d) => d?.existing_student_id != null);
+  return hit ? hit.existing_student_id : null;
+}
+
+export function isDuplicateStudentError(err) {
+  return err?.status === 409 && (err?.code === 'DUPLICATE_STUDENT' || duplicateExistingStudentId(err) != null);
+}

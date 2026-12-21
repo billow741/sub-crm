@@ -12,6 +12,7 @@ import {
   studentStatusLabel, isKnownStudentStatus, validateStudentForm,
   personalRemaining, orgRemaining, totalRemainingHours, LOW_HOURS_THRESHOLD,
 } from '../utils/studentForm';
+// 状态流转 409 强制确认与列表页共用口径：admin force_status+status_reason，org 显式报错
 import AdjustHoursModal from '../components/AdjustHoursModal';
 import CompanionPracticeCard from '../components/CompanionPracticeCard';
 import CompanionAssignmentsCard from '../components/CompanionAssignmentsCard';
@@ -39,6 +40,8 @@ export default function StudentDetail() {
     age: '', grade: '', parentName: '', notes: '', status: 'active',
   });
   const [submittingEdit, setSubmittingEdit] = useState(false);
+  const [editError, setEditError] = useState(''); // 编辑保存失败在弹窗内显式展示
+  const [statusForce, setStatusForce] = useState(null); // {apiData, fromStatus, toStatus, message, reason}
   const [loading, setLoading] = useState(true);
   const [hourChanges, setHourChanges] = useState([]);
   const [assessments, setAssessments] = useState([]);
@@ -136,6 +139,11 @@ export default function StudentDetail() {
     // 包B按轨验余额：机构轨看机构分配池，个人轨看预付池，未选按后端默认（有机构余额走机构）
     const orgRemaining = student?.org_remaining_hours ?? 0;
     const useOrg = classForm.hourSource === 'org' || (!classForm.hourSource && orgRemaining > 0);
+    // org 动个人池后端 403：前端先显式拦截说明，不让用户填完才撞墙；403 真发生时下方 catch 也不静默
+    if (role === 'org' && !useOrg) {
+      showToast('机构账号不能扣个人预付池（后端将返回 403）。请选择「机构分配」课时来源；机构池无余额时请先联系管理员分配。', 'error');
+      return;
+    }
     const totalRemaining = useOrg ? orgRemaining : (student ? (student.remaining_hours !== undefined && student.remaining_hours !== null
       ? student.remaining_hours
       : Math.round(((student.total_hours ?? student.package_summary?.total_hours ?? 0) - (student.used_hours ?? student.package_summary?.used_hours ?? 0)) * 100) / 100) : 0);
@@ -169,7 +177,7 @@ export default function StudentDetail() {
       const s = await studentOps.getById(id);
       if (s) setStudent(s);
     } catch (err) {
-      showToast('添加失败：' + err.message, 'error');
+      showToast((err.status === 403 ? '无权限（403，机构账号不能动个人池）：' : '添加失败：') + err.message, 'error');
     } finally {
       setAddingClass(false);
     }
@@ -223,7 +231,7 @@ export default function StudentDetail() {
       const s = await studentOps.getById(id);
       if (s) setStudent(s);
     } catch (err) {
-      showToast('分配失败：' + err.message, 'error');
+      showToast((err.status === 403 ? '无权限（403）：' : '分配失败：') + err.message, 'error');
     } finally { setAllocatingOrg(false); }
   };
 
@@ -277,6 +285,7 @@ export default function StudentDetail() {
 
   const handleOpenEdit = () => {
     if (!student) return;
+    setEditError(''); setStatusForce(null);
     setEditForm({
       name: student.name || '',
       english_name: student.english_name || '',
@@ -292,34 +301,57 @@ export default function StudentDetail() {
     setShowEditModal(true);
   };
 
+  // 实际保存（状态强制确认重发共用）；409/403 分流显式展示，不静默
+  const doSaveStudent = async (apiData) => {
+    try {
+      setSubmittingEdit(true);
+      setEditError('');
+      await studentOps.update(id, apiData);
+      const updated = await studentOps.getById(id);
+      if (updated) setStudent(updated);
+      setStatusForce(null);
+      setShowEditModal(false);
+      showToast('学员资料已保存', 'success');
+    } catch (err) {
+      // 状态流转 409：仅状态确有变更时进入强制确认；org 无强制权限
+      if (err.status === 409 && !apiData.force_status && apiData.status !== (student?.status || 'active')) {
+        if (isAdmin) {
+          setStatusForce({
+            apiData, fromStatus: student?.status || 'active', toStatus: apiData.status,
+            message: err.message || '该状态流转被后端拦截', reason: '',
+          });
+        } else {
+          const msg = `状态变更被后端拒绝（409）：${err.message || '不允许的状态流转'}。机构账号无强制变更权限，请联系管理员处理。`;
+          setEditError(msg);
+          showToast(msg, 'error');
+        }
+        return;
+      }
+      const msg = (err.status === 403 ? '无权限（403）：' : '保存失败：') + (err.message || '未知错误');
+      setEditError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setSubmittingEdit(false);
+    }
+  };
+
   const handleSaveStudent = async (e) => {
     e.preventDefault();
     if (!canWrite) { showToast('当前角色无学生写权限', 'error'); return; }
     const formError = validateStudentForm(editForm);
-    if (formError) { showToast(formError, 'error'); return; }
-    try {
-      setSubmittingEdit(true);
-      const apiData = {
-        name: editForm.name.trim(),
-        english_name: editForm.english_name?.trim() || null,
-        gender: normalizeGender(editForm.gender) || null,
-        phone: editForm.phone || null,
-        email: editForm.email || null,
-        age: editForm.age ? parseInt(editForm.age) : null,
-        grade: editForm.grade || null,
-        parent_name: editForm.parentName || null,
-        notes: editForm.notes || null,
-        status: editForm.status || 'active',
-      };
-      await studentOps.update(id, apiData);
-      const updated = await studentOps.getById(id);
-      if (updated) setStudent(updated);
-      setShowEditModal(false);
-    } catch (err) {
-      showToast('保存失败: ' + err.message, 'error');
-    } finally {
-      setSubmittingEdit(false);
-    }
+    if (formError) { setEditError(formError); showToast(formError, 'error'); return; }
+    await doSaveStudent({
+      name: editForm.name.trim(),
+      english_name: editForm.english_name?.trim() || null,
+      gender: normalizeGender(editForm.gender) || null,
+      phone: editForm.phone || null,
+      email: editForm.email || null,
+      age: editForm.age ? parseInt(editForm.age) : null,
+      grade: editForm.grade || null,
+      parent_name: editForm.parentName || null,
+      notes: editForm.notes || null,
+      status: editForm.status || 'active',
+    });
   };
 
   const handleGenerateParentBindCode = async () => {
@@ -1241,9 +1273,10 @@ export default function StudentDetail() {
                     onChange={(e) => setClassForm({ ...classForm, hourSource: e.target.value })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
                     <option value="">自动（有机构分配余额走机构后付，否则个人预付）</option>
-                    <option value="personal">个人预付（扣个人池，不进机构结算）</option>
+                    <option value="personal" disabled={role === 'org'}>个人预付（扣个人池，不进机构结算）{role === 'org' ? '— 机构账号不可用' : ''}</option>
                     <option value="org">机构分配（扣机构池，进机构结算）</option>
                   </select>
+                  {role === 'org' && <p className="mt-1 text-xs text-gray-500">机构账号只能扣机构池，动个人池将被后端拒绝（403）。</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">备注</label>
@@ -1846,6 +1879,9 @@ export default function StudentDetail() {
             </CardHeader>
             <form onSubmit={handleSaveStudent} className="flex flex-col overflow-hidden">
               <div className="p-5 overflow-y-auto space-y-4">
+                {editError && (
+                  <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">{editError}</p>
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2 md:col-span-1">
                     <label className="block text-sm font-medium text-gray-700 mb-1">姓名 *</label>
@@ -1911,6 +1947,34 @@ export default function StudentDetail() {
               </div>
             </form>
           </Card>
+        </div>
+      )}
+
+      {statusForce && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div role="alertdialog" aria-modal="true" aria-label="状态流转强制确认" className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-amber-700">状态变更被拦截，确认强制变更？</h2>
+            <div role="alert" className="text-sm text-gray-700 space-y-2">
+              <p>{statusForce.message}</p>
+              <p>拟变更：{studentStatusLabel(statusForce.fromStatus)} → {studentStatusLabel(statusForce.toStatus)}。强制变更将连同本次编辑一并保存，并记录变更原因。</p>
+            </div>
+            <div>
+              <label htmlFor="detail-status-force-reason" className="block text-sm font-medium text-gray-700 mb-1">强制变更原因 *</label>
+              <input id="detail-status-force-reason" type="text" autoFocus
+                value={statusForce.reason}
+                onChange={(e) => setStatusForce({ ...statusForce, reason: e.target.value })}
+                placeholder="如：学员已结课但仍有未处理排课，经确认直接结课"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 bg-white" disabled={submittingEdit}
+                onClick={() => setStatusForce(null)}>取消</Button>
+              <Button className="flex-1" disabled={submittingEdit || !statusForce.reason.trim()}
+                onClick={() => doSaveStudent({ ...statusForce.apiData, force_status: true, status_reason: statusForce.reason.trim() })}>
+                {submittingEdit ? '保存中…' : '确认强制变更'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 
