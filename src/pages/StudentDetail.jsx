@@ -6,7 +6,12 @@ import {
   X, Calculator, FileCheck, FileSignature, BookOpen, Copy, ExternalLink, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, teacherOps, API_BASE_URL } from '../store';
-import { request, textbookOps, fetchAllPages } from '../store/api';
+import { request, textbookOps, fetchAllPages, getUserRole } from '../store/api';
+import {
+  GENDER_OPTIONS, STUDENT_STATUS_OPTIONS, normalizeGender, genderLabel,
+  studentStatusLabel, isKnownStudentStatus, validateStudentForm,
+  personalRemaining, orgRemaining, totalRemainingHours, LOW_HOURS_THRESHOLD,
+} from '../utils/studentForm';
 import AdjustHoursModal from '../components/AdjustHoursModal';
 import CompanionPracticeCard from '../components/CompanionPracticeCard';
 import CompanionAssignmentsCard from '../components/CompanionAssignmentsCard';
@@ -46,9 +51,19 @@ export default function StudentDetail() {
   const [orgAllocForm, setOrgAllocForm] = useState({ hours: '', note: '' });
   const [allocatingOrg, setAllocatingOrg] = useState(false);
   const [teachers, setTeachers] = useState([]);
+  const [loadError, setLoadError] = useState(null); // {status, message} 区分不存在/无权限/加载失败
+  const [sectionErrors, setSectionErrors] = useState({}); // 子资源失败显式报错，不伪装「暂无」
+  const [reloadKey, setReloadKey] = useState(0);
+  const role = getUserRole() || '';
+  const canWrite = role === 'admin' || role === 'org';
+  const isAdmin = role === 'admin'; // 绑/解绑、调个人池、机构分配、删课仅 admin（org 不动个人池、不自授信）
   const [addingClass, setAddingClass] = useState(false);
   const [addClassKey, setAddClassKey] = useState('');
-  useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
+  useEffect(() => {
+    teacherOps.getAll()
+      .then((l) => setTeachers(Array.isArray(l) ? l : []))
+      .catch((e) => setSectionErrors((prev) => ({ ...prev, teachers: e.message || '教师列表加载失败' })));
+  }, [reloadKey]);
   const [classPage, setClassPage] = useState(1);
   const [parentBindCode, setParentBindCode] = useState(null); // { code } 绑定码弹窗（12 位统一码：家长端/RN App/网站学伴通用）
   const [generatingBindCode, setGeneratingBindCode] = useState(false);
@@ -57,103 +72,62 @@ export default function StudentDetail() {
 
   useEffect(() => {
     async function loadStudentData() {
-      if (id) {
-        setLoading(true);
-        setClassPage(1);
-        try {
-          const s = await studentOps.getById(id);
-          if (s) {
-            setStudent(s);
-            const [packagesData, classesData, paymentsData] = await Promise.all([
-              packageOps.getByStudent(id),
-              classOps.getByStudent(id),
-              paymentOps.getByStudent(id)
-            ]);
-            setPackages(Array.isArray(packagesData) ? packagesData : []);
-            setClasses(Array.isArray(classesData) ? classesData : []);
-            setPayments(Array.isArray(paymentsData) ? paymentsData : []);
-            
-            // 加载课时变动记录
-            let hcFromApi = [];
-            try {
-              const hcResult = await hourChangeOps.getByStudent(id);
-              hcFromApi = Array.isArray(hcResult) ? hcResult : [];
-            } catch (err) { console.error('Load hour changes error:', err); }
-
-            // 补全课时变动
-            const seenKeys = new Set(hcFromApi.map(hc => `${hc.type}-${hc.related_id}`));
-            const synthesized = [];
-            (Array.isArray(classesData) ? classesData : []).forEach(cls => {
-              if (cls.status === 'completed' || cls.status === 'absent') {
-                const key = `class-${cls.id}`;
-                if (!seenKeys.has(key)) {
-                  const sign = cls.status === 'absent' ? 0 : -1;
-                  const amount = cls.status === 'absent' ? 0 : -(cls.hours || 1);
-                  synthesized.push({
-                    id: `cls-${cls.id}`, type: 'class', amount, related_id: cls.id,
-                    description: cls.status === 'absent' ? `缺席 ${cls.date || ''} ${cls.subject || ''}` : `上课消耗 ${cls.date || ''} ${cls.subject || ''}`,
-                    detail_text: `${cls.date || ''} ${cls.subject || cls.teacher || ''}`,
-                    created_at: cls.created_at || (cls.date ? cls.date + ' 00:00:00' : null),
-                  });
-                }
-              }
-            });
-            (Array.isArray(paymentsData) ? paymentsData : []).forEach(p => {
-              const key = `payment-${p.id}`;
-              if (!seenKeys.has(key)) {
-                const hours = p.hours || p.class_count || (p.amount ? Math.round(p.amount / 118) : 0);
-                synthesized.push({
-                  id: `pay-${p.id}`, type: 'payment', amount: hours, related_id: p.id,
-                  description: `购买课时 ${p.description || ''}`,
-                  detail_text: p.description || `付款 ¥${(p.amount || 0).toLocaleString()}`,
-                  created_at: p.created_at || (p.date ? p.date + ' 00:00:00' : null),
-                });
-              }
-            });
-
-            const merged = [...hcFromApi, ...synthesized];
-            merged.sort((a, b) => {
-              const ta = a.created_at || '';
-              const tb = b.created_at || '';
-              return tb.localeCompare(ta);
-            });
-            setHourChanges(merged);
-            
-            // 加载评估报告与阶段性成长报告
-            try {
-              // 分页拉全（原 page_size=50 单页，报告超 50 份静默截断）
-              const [{ rows: aData }, { rows: prData }] = await Promise.all([
-                fetchAllPages('/assessments', { student_id: id }).catch(() => ({ rows: [] })),
-                fetchAllPages('/progress-reports', { student_id: id }).catch(() => ({ rows: [] }))
-              ]);
-              setAssessments(Array.isArray(aData) ? aData : []);
-              setProgressReports(Array.isArray(prData) ? prData : []);
-            } catch(e) { console.error('Load reports error:', e); }
-
-            // 加载教材学习进度
-            try {
-              const tbProg = await textbookOps.getProgress(id);
-              setTextbookProgress(Array.isArray(tbProg) ? tbProg : []);
-            } catch(e) { console.error('Load textbook progress error:', e); }
-          }
-        } catch (err) {
-          console.error('Load student error:', err);
-        } finally {
-          setLoading(false);
-        }
+      if (!id) return;
+      setLoading(true);
+      setLoadError(null);
+      setSectionErrors({});
+      setClassPage(1);
+      let stu;
+      try {
+        stu = await studentOps.getById(id);
+      } catch (err) {
+        // 404 才是「学生不存在」；403/500/断网显式报错可重试
+        setStudent(null);
+        setLoadError({ status: err.status || 0, message: err.message || '加载失败' });
+        setLoading(false);
+        return;
       }
+      if (!stu) {
+        setStudent(null);
+        setLoadError({ status: 404, message: '学生不存在' });
+        setLoading(false);
+        return;
+      }
+      setStudent(stu);
+      const errors = {};
+      const settle = async (key, label, promise, apply) => {
+        try { apply(await promise); }
+        catch (e) { errors[key] = `${label}加载失败：${e.message || '未知错误'}`; }
+      };
+      const asArray = (v) => (Array.isArray(v) ? v : []);
+      await Promise.all([
+        settle('packages', '课时包', packageOps.getByStudent(id), (v) => setPackages(asArray(v))),
+        settle('classes', '上课记录', classOps.getByStudent(id), (v) => setClasses(asArray(v))),
+        settle('payments', '付款记录', paymentOps.getByStudent(id), (v) => setPayments(asArray(v))),
+        // 课时流水只显后端真实流水，不再用上课/付款合成、不按金额反推课时
+        settle('hourChanges', '课时流水', hourChangeOps.getByStudent(id), (v) => {
+          const rows = asArray(v).slice();
+          rows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+          setHourChanges(rows);
+        }),
+        settle('assessments', '体验课评估报告', fetchAllPages('/assessments', { student_id: id }), (v) => setAssessments(asArray(v.rows))),
+        settle('progressReports', '阶段性成长报告', fetchAllPages('/progress-reports', { student_id: id }), (v) => setProgressReports(asArray(v.rows))),
+        settle('textbookProgress', '教材学习进度', textbookOps.getProgress(id), (v) => setTextbookProgress(asArray(v))),
+      ]);
+      setSectionErrors((prev) => ({ ...prev, ...errors }));
+      setLoading(false);
     }
     loadStudentData();
-  }, [id]);
+  }, [id, reloadKey]);
 
   const loadStudent = async () => {
     try {
       const s = await studentOps.getById(id);
       if (s) setStudent(s);
-      const hcResult = await hourChangeOps.getByStudent(id);
-      // reload hour changes simplified here for adjustment success
-      window.location.reload(); 
-    } catch(e) { }
+      setReloadKey((k) => k + 1); // 调整后全量刷新（含真实流水），失败走 loadError/sectionErrors 显式报错
+    } catch (e) {
+      showToast('刷新学生数据失败：' + e.message, 'error');
+    }
   };
 
   const handleAddClass = async (e) => {
@@ -201,8 +175,19 @@ export default function StudentDetail() {
     }
   };
 
-  const handleDeleteClass = async (classId) => {
-    if (confirm('确定要删除该上课记录吗？')) {
+  const handleDeleteClass = async (cls) => {
+    if (!isAdmin) { showToast('仅管理员可删除上课记录', 'error'); return; }
+    const hasFeedback = cls.content || cls.homework || cls.fb_teacher_message || cls.fb_homework || cls.fb_vocab;
+    const detail = [
+      `日期：${cls.date || '-'} ${cls.start_time ? String(cls.start_time).slice(0, 5) : ''}`,
+      `教师：${cls.teacher_name || cls.teacher || '-'}`,
+      `状态：${{ completed: '已完成', scheduled: '已排课', cancelled: '已取消', absent: '缺席' }[cls.status] || `未知状态（${cls.status}）`}`,
+      `课时：${cls.hours ?? '-'} 节${cls.hour_source ? `（${cls.hour_source === 'org' ? '机构池' : '个人池'}）` : ''}`,
+      `课堂反馈：${hasFeedback ? '已录入，删除后一并消失' : '未录入'}`,
+      '删除后请核对课时流水与双池余额是否已回滚。',
+    ].join('\n');
+    if (confirm(`确定要删除该上课记录吗？\n\n${detail}`)) {
+      const classId = cls.id;
       try {
         await classOps.delete(classId);
         const [packagesData, classesData] = await Promise.all([
@@ -242,11 +227,10 @@ export default function StudentDetail() {
     } finally { setAllocatingOrg(false); }
   };
 
-  const totalRemaining = student ? (student.remaining_hours !== undefined && student.remaining_hours !== null
-    ? Math.round(parseFloat(student.remaining_hours) * 100) / 100
-    : Math.round(((parseFloat(student.total_hours ?? student.package_summary?.total_hours) || 0) - (parseFloat(student.used_hours ?? student.package_summary?.used_hours) || 0)) * 100) / 100) : 0;
+  const personalPool = personalRemaining(student);
+  const orgPool = orgRemaining(student); // null = 字段缺失未知，不编 0
+  const totalRemaining = totalRemainingHours(student); // 双池合计，低课时口径与列表一致
   const totalSpent = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  const activePackage = packages.find(p => p.remaining > 0) || packages[0];
 
   if (loading) {
     return (
@@ -257,10 +241,18 @@ export default function StudentDetail() {
   }
 
   if (!student) {
+    const is404 = loadError?.status === 404;
+    const is403 = loadError?.status === 403;
     return (
-      <div className="p-8 text-center">
-        <p className="text-gray-500 mb-4">学生不存在</p>
-        <Button onClick={() => navigate('/students')} variant="outline">返回学生列表</Button>
+      <div className="p-8 text-center space-y-4">
+        <p className="text-gray-700 font-medium">
+          {is404 ? '学生不存在' : is403 ? '无权限查看该学生' : '学生数据加载失败'}
+        </p>
+        {!is404 && loadError?.message && <p role="alert" className="text-sm text-danger-600">{loadError.message}</p>}
+        <div className="flex justify-center gap-3">
+          {!is404 && <Button onClick={() => setReloadKey((k) => k + 1)}>重试</Button>}
+          <Button onClick={() => navigate('/students')} variant="outline">返回学生列表</Button>
+        </div>
       </div>
     );
   }
@@ -288,7 +280,7 @@ export default function StudentDetail() {
     setEditForm({
       name: student.name || '',
       english_name: student.english_name || '',
-      gender: student.gender || '',
+      gender: normalizeGender(student.gender),
       phone: student.phone || '',
       email: student.email || '',
       age: student.age || '',
@@ -302,12 +294,15 @@ export default function StudentDetail() {
 
   const handleSaveStudent = async (e) => {
     e.preventDefault();
+    if (!canWrite) { showToast('当前角色无学生写权限', 'error'); return; }
+    const formError = validateStudentForm(editForm);
+    if (formError) { showToast(formError, 'error'); return; }
     try {
       setSubmittingEdit(true);
       const apiData = {
-        name: editForm.name,
-        english_name: editForm.english_name || null,
-        gender: editForm.gender || null,
+        name: editForm.name.trim(),
+        english_name: editForm.english_name?.trim() || null,
+        gender: normalizeGender(editForm.gender) || null,
         phone: editForm.phone || null,
         email: editForm.email || null,
         age: editForm.age ? parseInt(editForm.age) : null,
@@ -393,6 +388,13 @@ export default function StudentDetail() {
         </button>
       </div>
 
+      {Object.keys(sectionErrors).length > 0 && (
+        <div role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 space-y-1">
+          {Object.entries(sectionErrors).map(([key, msg]) => <p key={key}>{msg}（对应区域显示为空不代表没有数据）</p>)}
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="font-medium underline">重试加载</button>
+        </div>
+      )}
+
       {/* 学生基本信息 */}
       <Card className="p-6">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
@@ -405,8 +407,8 @@ export default function StudentDetail() {
             <div>
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl font-bold text-gray-900">{student.name}</h1>
-                <Badge variant={student.status === 'active' ? 'success' : student.status === 'inactive' ? 'secondary' : 'primary'}>
-                  {student.status === 'active' ? '学习中' : student.status === 'inactive' ? '已暂停' : '已结课'}
+                <Badge variant={student.status === 'active' ? 'success' : student.status === 'inactive' ? 'secondary' : student.status === 'graduated' ? 'primary' : 'danger'}>
+                  {studentStatusLabel(student.status)}
                 </Badge>
               </div>
               {student.english_name && <div className="text-sm font-medium text-gray-500 mt-1">{student.english_name}</div>}
@@ -420,8 +422,8 @@ export default function StudentDetail() {
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-3">
                 {student.gender && (
-                  <Badge variant={student.gender === 'male' || student.gender === '男' ? 'primary' : 'danger'} className="bg-opacity-10 border-0">
-                    {student.gender === 'male' ? '男' : student.gender === 'female' ? '女' : student.gender}
+                  <Badge variant={normalizeGender(student.gender) === 'male' ? 'primary' : normalizeGender(student.gender) === 'female' ? 'danger' : 'default'} className="bg-opacity-10 border-0">
+                    {genderLabel(student.gender)}
                   </Badge>
                 )}
                 {student.age && <Badge variant="default" className="bg-gray-100 border-0">{student.age}岁</Badge>}
@@ -433,20 +435,26 @@ export default function StudentDetail() {
             </div>
           </div>
           <div className="flex flex-col gap-2 shrink-0 items-end">
+            {canWrite && (
             <Button variant="outline" onClick={handleOpenEdit} className="w-full justify-start">
               <Edit className="w-4 h-4 mr-2" /> 编辑资料
             </Button>
+            )}
             <div className="flex gap-2 w-full">
               <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleOpenParentPortal}>
                 <ExternalLink className="w-4 h-4 mr-1.5" /> 访问家长端
               </Button>
+              {isAdmin && (
               <Button variant="outline" className="flex-1 border-primary-200 text-primary-700 bg-primary-50 hover:bg-primary-100" onClick={handleGenerateParentBindCode} disabled={generatingBindCode}>
                 {generatingBindCode ? '生成中…' : '生成绑定码'}
               </Button>
+              )}
             </div>
+            {isAdmin && (
             <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
               解除账号绑定
             </Button>
+            )}
             {parentBindCode && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5" role="dialog" aria-modal="true" aria-label="绑定码">
                 <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
@@ -475,16 +483,16 @@ export default function StudentDetail() {
         </div>
 
         {/* 课时不足警告 */}
-        {totalRemaining > 0 && totalRemaining < 3 && (
+        {totalRemaining > 0 && totalRemaining <= LOW_HOURS_THRESHOLD && (
           <div className="mt-6 p-4 bg-warning-50 border border-warning-200 rounded-xl flex items-center gap-3 text-warning-800">
             <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span className="font-medium">课时不足！剩余 {totalRemaining} 节，请提醒家长续费</span>
+            <span className="font-medium">课时不足！双池合计剩余 {totalRemaining} 节（个人 {personalPool} · 机构 {orgPool ?? '未知'}），请提醒续费/分配</span>
           </div>
         )}
         {totalRemaining <= 0 && (
           <div className="mt-6 p-4 bg-danger-50 border border-danger-200 rounded-xl flex items-center gap-3 text-danger-800">
             <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span className="font-medium">课时已用完，请立即购买新课时</span>
+            <span className="font-medium">双池课时已用完（个人 {personalPool} · 机构 {orgPool ?? '未知'}），请立即购买或分配新课时</span>
           </div>
         )}
 
@@ -492,12 +500,12 @@ export default function StudentDetail() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-gray-100">
           <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
             <div className="text-sm text-gray-500 mb-1">个人预付剩余</div>
-            <div className="text-2xl font-bold text-gray-900">{totalRemaining}</div>
+            <div className="text-2xl font-bold text-gray-900">{personalPool}</div>
             <div className="text-xs text-gray-400 mt-0.5">总 {Math.round((parseFloat(student?.total_hours ?? student?.package_summary?.total_hours) || 0) * 100) / 100} · 已用 {student?.used_hours ?? 0}</div>
           </div>
           <div className="bg-primary-50/50 rounded-xl p-4 border border-primary-100">
             <div className="text-sm text-primary-600/80 mb-1">机构分配剩余（后付）</div>
-            <div className="text-2xl font-bold text-primary-600">{student?.org_remaining_hours ?? 0}</div>
+            <div className="text-2xl font-bold text-primary-600">{orgPool ?? '未知'}</div>
             <div className="text-xs text-gray-400 mt-0.5">分配 {student?.org_total_hours ?? 0} · 已用 {student?.org_used_hours ?? 0}</div>
           </div>
           <div className="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
@@ -546,16 +554,18 @@ export default function StudentDetail() {
               <h3 className="font-bold text-gray-900">课时余额（双池互斥）</h3>
               {student && (
                 <div className="flex gap-1">
-                  {(student.org_id || student.organization_id) && (
+                  {isAdmin && (student.org_id || student.organization_id) && (
                     <Button variant="ghost" size="sm" onClick={() => setShowOrgAllocModal(true)}>
                       <Plus className="w-4 h-4 mr-1" />
                       分配机构课时
                     </Button>
                   )}
+                  {isAdmin && (
                   <Button variant="ghost" size="sm" onClick={() => setShowAdjustModal(true)}>
                     <Calculator className="w-4 h-4 mr-1" />
                     调整个人课时
                   </Button>
+                  )}
                 </div>
               )}
             </CardHeader>
@@ -563,7 +573,7 @@ export default function StudentDetail() {
               <div className="flex items-center gap-6 mb-6">
                 <div className="w-24 h-24 rounded-full border-[6px] border-primary-100 flex flex-col items-center justify-center shrink-0">
                   <span className="text-3xl font-bold text-primary-600 leading-none">{totalRemaining}</span>
-                  <span className="text-[10px] text-gray-500 mt-1 font-medium">剩余</span>
+                  <span className="text-[10px] text-gray-500 mt-1 font-medium">双池剩余</span>
                 </div>
                 <div className="flex-1 space-y-3">
                   {packages.length > 0 ? packages.map(pkg => (
@@ -582,7 +592,7 @@ export default function StudentDetail() {
                       </div>
                     </div>
                   )) : (
-                    <p className="text-sm text-gray-400">暂无活跃课时包</p>
+                    <p className="text-sm text-gray-400">{sectionErrors.packages ? '加载失败（见上方提示，可重试）' : '暂无活跃课时包'}</p>
                   )}
                 </div>
               </div>
@@ -595,9 +605,11 @@ export default function StudentDetail() {
                 <Clock className="w-4 h-4 text-primary-600" />
                 最近上课
               </h3>
+              {canWrite && (
               <Button variant="ghost" size="sm" onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowClassModal(true); }}>
                 <Plus className="w-4 h-4 mr-1" /> 添加
               </Button>
+              )}
             </CardHeader>
             <div className="p-6 pt-0">
               {classes.length > 0 ? (
@@ -674,7 +686,7 @@ export default function StudentDetail() {
               ) : (
                 <div className="text-center py-8 text-gray-400">
                   <Clock className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                  <p className="text-sm">暂无上课记录</p>
+                  <p className="text-sm">{sectionErrors.classes ? '加载失败（见上方提示，可重试）' : '暂无上课记录'}</p>
                 </div>
               )}
             </div>
@@ -695,9 +707,10 @@ export default function StudentDetail() {
               {textbookProgress.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {textbookProgress.map((tp, idx) => {
-                    const totalUnits = tp.total_units || 8;
-                    const currentUnit = tp.current_unit || 1;
-                    const percent = Math.min(100, Math.round((currentUnit / totalUnits) * 100));
+                    const totalUnits = Number(tp.total_units) > 0 ? Number(tp.total_units) : null;
+                    const currentUnit = Number(tp.current_unit) > 0 ? Number(tp.current_unit) : null;
+                    const percent = (totalUnits && currentUnit)
+                      ? Math.min(100, Math.round((currentUnit / totalUnits) * 100)) : null;
                     return (
                       <div key={idx} className="bg-gradient-to-br from-blue-50/50 to-indigo-50/30 border border-blue-100/80 rounded-xl p-4 shadow-2xs">
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -710,7 +723,7 @@ export default function StudentDetail() {
                           </div>
                           <div className="text-right">
                             <span className="text-xs font-bold text-primary-700 bg-white/90 border border-blue-200/60 px-2.5 py-0.5 rounded-full shadow-2xs">
-                              Unit {currentUnit} / {totalUnits}
+                              Unit {currentUnit ?? '未知'} / {totalUnits ?? '未知'}
                             </span>
                           </div>
                         </div>
@@ -719,12 +732,12 @@ export default function StudentDetail() {
                         <div className="space-y-1.5 mb-3">
                           <div className="flex justify-between text-xs text-gray-500 font-medium">
                             <span>学习进度</span>
-                            <span className="font-bold text-primary-600">{percent}%</span>
+                            <span className="font-bold text-primary-600">{percent !== null ? `${percent}%` : '进度数据不完整'}</span>
                           </div>
                           <div className="w-full bg-gray-200/80 rounded-full h-2 overflow-hidden">
                             <div 
                               className="bg-gradient-to-r from-primary-500 to-indigo-500 h-2 rounded-full transition-all duration-500" 
-                              style={{ width: `${percent}%` }}
+                              style={{ width: `${percent ?? 0}%` }}
                             />
                           </div>
                         </div>
@@ -740,7 +753,7 @@ export default function StudentDetail() {
               ) : (
                 <div className="text-center py-6 text-gray-400 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
                   <BookOpen className="w-8 h-8 mx-auto mb-1.5 opacity-20" />
-                  <p className="text-xs">暂无教材学习记录（上课反馈中填写教材代号后将自动同步）</p>
+                  <p className="text-xs">{sectionErrors.textbookProgress ? '加载失败（见上方提示，可重试）' : '暂无教材学习记录（上课反馈中填写教材代号后将自动同步）'}</p>
                 </div>
               )}
             </div>
@@ -759,9 +772,11 @@ export default function StudentDetail() {
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">记录每堂课的消课详情、教学进度、教师反馈与作业布置</p>
             </div>
+            {canWrite && (
             <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setShowClassModal(true); }}>
               <Plus className="w-4 h-4 mr-1.5" /> 记录上课
             </Button>
+            )}
           </CardHeader>
           <div className="p-0">
             {classes.length > 0 ? (
@@ -876,15 +891,17 @@ export default function StudentDetail() {
 
                           {/* 操作 */}
                           <td className="px-6 py-4 text-right">
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              onClick={() => handleDeleteClass(cls.id)} 
+                            {isAdmin && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDeleteClass(cls)}
                               className="text-gray-400 hover:text-danger-600 px-2 hover:bg-danger-50"
                               title="删除记录"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -928,7 +945,7 @@ export default function StudentDetail() {
             ) : (
               <div className="text-center py-16 text-gray-400">
                 <Clock className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                <p>暂无上课记录</p>
+                <p>{sectionErrors.classes ? '加载失败（见上方提示，可重试）' : '暂无上课记录'}</p>
               </div>
             )}
           </div>
@@ -958,8 +975,8 @@ export default function StudentDetail() {
                     {payments.map(payment => (
                       <tr key={payment.id} className="hover:bg-gray-50/50">
                         <td className="px-6 py-4 font-medium text-gray-900">{payment.date}</td>
-                        <td className="px-6 py-4 text-gray-600">{payment.payment_method || payment.method || '微信支付'}</td>
-                        <td className="px-6 py-4 text-gray-600">{payment.hours || payment.class_count || '-'} 节</td>
+                        <td className="px-6 py-4 text-gray-600">{payment.payment_method || payment.method || '未记录'}</td>
+                        <td className="px-6 py-4 text-gray-600">{(payment.hours || payment.class_count) ? `${payment.hours || payment.class_count} 节` : '未记录'}</td>
                         <td className="px-6 py-4 text-gray-500">{payment.description || '-'}</td>
                         <td className="px-6 py-4 text-right font-bold text-success-600">
                           +{payment.amount?.toLocaleString()}
@@ -972,7 +989,7 @@ export default function StudentDetail() {
             ) : (
               <div className="text-center py-16 text-gray-400">
                 <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                <p>暂无付款记录</p>
+                <p>{sectionErrors.payments ? '加载失败（见上方提示，可重试）' : '暂无付款记录'}</p>
               </div>
             )}
           </div>
@@ -1008,6 +1025,7 @@ export default function StudentDetail() {
                             {hc.type === 'adjust' && '手动调整'}
                             {hc.type === 'org_allocate' && '机构分配'}
                             {hc.type === 'org_class' && '上课消耗（机构）'}
+                            {!['payment', 'class', 'adjust', 'org_allocate', 'org_class'].includes(hc.type) && `未知类型（${hc.type || '未填写'}）`}
                           </Badge>
                         </td>
                         <td className="px-6 py-4 text-gray-700">{hc.description || hc.detail_text || '-'}</td>
@@ -1022,7 +1040,7 @@ export default function StudentDetail() {
             ) : (
               <div className="text-center py-16 text-gray-400">
                 <FileCheck className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                <p>暂无课时变动记录</p>
+                <p>{sectionErrors.hourChanges ? '加载失败（见上方提示，可重试）' : '暂无课时变动记录'}</p>
               </div>
             )}
           </div>
@@ -1099,7 +1117,7 @@ export default function StudentDetail() {
               ) : (
                 <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
                   <FileSignature className="w-10 h-10 mx-auto mb-3 opacity-30 text-purple-500" />
-                  <p className="text-sm">暂无阶段性成长报告 (完成对应课时后自动生成)</p>
+                  <p className="text-sm">{sectionErrors.progressReports ? '加载失败（见上方提示，可重试）' : '暂无阶段性成长报告 (完成对应课时后自动生成)'}</p>
                 </div>
               )}
             </div>
@@ -1157,7 +1175,7 @@ export default function StudentDetail() {
               ) : (
                 <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
                   <FileText className="w-10 h-10 mx-auto mb-3 opacity-30 text-primary-500" />
-                  <p className="text-sm">暂无体验课评估报告</p>
+                  <p className="text-sm">{sectionErrors.assessments ? '加载失败（见上方提示，可重试）' : '暂无体验课评估报告'}</p>
                 </div>
               )}
             </div>
@@ -1319,7 +1337,7 @@ export default function StudentDetail() {
               {/* 🗣️ 发音纠正 */}
               {(() => {
                 let errors = [];
-                try { errors = typeof showFeedbackModal.fb_pronunciation_errors === 'string' ? JSON.parse(showFeedbackModal.fb_pronunciation_errors) : (showFeedbackModal.fb_pronunciation_errors || []); } catch {}
+                try { errors = typeof showFeedbackModal.fb_pronunciation_errors === 'string' ? JSON.parse(showFeedbackModal.fb_pronunciation_errors) : (showFeedbackModal.fb_pronunciation_errors || []); } catch { errors = []; }
                 if (!Array.isArray(errors) || !errors.length) return null;
                 return (
                   <div className="border border-gray-100 rounded-xl p-4 bg-white shadow-xs">
@@ -1342,7 +1360,7 @@ export default function StudentDetail() {
               {/* 📝 语法纠正 */}
               {(() => {
                 let errors = [];
-                try { errors = typeof showFeedbackModal.fb_grammar_errors === 'string' ? JSON.parse(showFeedbackModal.fb_grammar_errors) : (showFeedbackModal.fb_grammar_errors || []); } catch {}
+                try { errors = typeof showFeedbackModal.fb_grammar_errors === 'string' ? JSON.parse(showFeedbackModal.fb_grammar_errors) : (showFeedbackModal.fb_grammar_errors || []); } catch { errors = []; }
                 if (!Array.isArray(errors) || !errors.length) return null;
                 return (
                   <div className="border border-gray-100 rounded-xl p-4 bg-white shadow-xs">
@@ -1541,25 +1559,25 @@ export default function StudentDetail() {
                     <div className="bg-white p-2.5 rounded-lg border border-purple-100 flex items-center justify-between">
                       <span className="text-gray-600 text-xs">🎧 听力理解</span>
                       <span className="text-amber-500 font-bold text-sm tracking-wider">
-                        {'★'.repeat(showProgressReportModal.score_listening || 5)}{'☆'.repeat(5 - (showProgressReportModal.score_listening || 5))}
+                        {showProgressReportModal.score_listening == null ? '未评级' : '★'.repeat(Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_listening)))) + '☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_listening))))}
                       </span>
                     </div>
                     <div className="bg-white p-2.5 rounded-lg border border-purple-100 flex items-center justify-between">
                       <span className="text-gray-600 text-xs">🗣️ 口语表达</span>
                       <span className="text-amber-500 font-bold text-sm tracking-wider">
-                        {'★'.repeat(showProgressReportModal.score_speaking || 5)}{'☆'.repeat(5 - (showProgressReportModal.score_speaking || 5))}
+                        {showProgressReportModal.score_speaking == null ? '未评级' : '★'.repeat(Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_speaking)))) + '☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_speaking))))}
                       </span>
                     </div>
                     <div className="bg-white p-2.5 rounded-lg border border-purple-100 flex items-center justify-between">
                       <span className="text-gray-600 text-xs">🌟 课堂互动</span>
                       <span className="text-amber-500 font-bold text-sm tracking-wider">
-                        {'★'.repeat(showProgressReportModal.score_interaction || 5)}{'☆'.repeat(5 - (showProgressReportModal.score_interaction || 5))}
+                        {showProgressReportModal.score_interaction == null ? '未评级' : '★'.repeat(Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_interaction)))) + '☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_interaction))))}
                       </span>
                     </div>
                     <div className="bg-white p-2.5 rounded-lg border border-purple-100 flex items-center justify-between">
                       <span className="text-gray-600 text-xs">🔤 自然拼读</span>
                       <span className="text-amber-500 font-bold text-sm tracking-wider">
-                        {'★'.repeat(showProgressReportModal.score_pronunciation || 5)}{'☆'.repeat(5 - (showProgressReportModal.score_pronunciation || 5))}
+                        {showProgressReportModal.score_pronunciation == null ? '未评级' : '★'.repeat(Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_pronunciation)))) + '☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(showProgressReportModal.score_pronunciation))))}
                       </span>
                     </div>
                   </div>
@@ -1776,7 +1794,7 @@ export default function StudentDetail() {
             <form onSubmit={handleOrgAllocate}>
               <div className="p-5 space-y-4">
                 <p className="text-sm text-gray-500">
-                  分配后完课扣机构池、按周期后付结算，不扣个人预付课时。当前机构剩余 {student.org_remaining_hours ?? 0} 节。
+                  分配后完课扣机构池、按周期后付结算，不扣个人预付课时。当前机构剩余 {orgPool ?? '未知'} 节。
                 </p>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">分配课时 *</label>
@@ -1840,14 +1858,16 @@ export default function StudentDetail() {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">性别</label>
                     <select value={editForm.gender} onChange={(e) => setEditForm({ ...editForm, gender: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
-                      <option value="">未知</option>
-                      <option value="male">男</option>
-                      <option value="female">女</option>
+                      <option value="">未填写</option>
+                      {GENDER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {editForm.gender && !GENDER_OPTIONS.some((o) => o.value === editForm.gender) && (
+                        <option value={editForm.gender}>未知编码（{editForm.gender}）</option>
+                      )}
                     </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">年龄</label>
-                    <input type="number" value={editForm.age} onChange={(e) => setEditForm({ ...editForm, age: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                    <input type="number" min="1" max="99" step="1" value={editForm.age} onChange={(e) => setEditForm({ ...editForm, age: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">等级</label>
@@ -1859,7 +1879,10 @@ export default function StudentDetail() {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">状态</label>
                     <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
-                      <option value="active">学习中</option><option value="inactive">已暂停</option><option value="graduated">已结课</option>
+                      {STUDENT_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {editForm.status && !isKnownStudentStatus(editForm.status) && (
+                        <option value={editForm.status}>未知状态（{editForm.status}）</option>
+                      )}
                     </select>
                   </div>
                   <div className="col-span-2">

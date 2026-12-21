@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Plus, Edit, Trash2, Loader2, User } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { studentOps, classOps, leadOps } from '../store';
+import { studentOps, classOps, leadOps, paymentOps } from '../store';
 import OrgFilter from '../components/OrgFilter';
 import { setSelectedOrg, organizationOps, getSelectedOrg, getUserRole } from '../store/api';
 import { Card, CardContent } from '../components/ui/Card';
@@ -11,6 +11,13 @@ import ListState from '../components/ListState';
 import { showToast } from '../components/toast';
 import { PageShell, PageHeader } from '../components/PageShell';
 import { useDialogA11y } from '../components/Modal';
+import {
+  GENDER_OPTIONS, STUDENT_STATUS_OPTIONS, normalizeGender, genderLabel,
+  studentStatusLabel, isKnownStudentStatus, validateStudentForm,
+  personalRemaining, orgRemaining, totalRemainingHours, isLowHours, LOW_HOURS_THRESHOLD,
+} from '../utils/studentForm';
+
+const EMPTY_FORM = { name: '', english_name: '', gender: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '' };
 
 export default function Students() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -22,7 +29,7 @@ export default function Students() {
   const [lowOnly, setLowOnly] = useState(searchParams.get('low') === '1');
   const [nextClass, setNextClass] = useState({}); // student_id -> {date,start_time,teacher_name}
   const [nextClassError, setNextClassError] = useState(false);
-  useEffect(() => {
+  const loadNextClass = useCallback(() => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
     classOps.getAll({ date_from: today, status: 'scheduled' })
       .then((rows) => {
@@ -32,19 +39,26 @@ export default function Students() {
           .forEach((c) => { if (!map[c.student_id]) map[c.student_id] = c; });
         setNextClass(map); setNextClassError(false);
       })
-      .catch(() => setNextClassError(true)); // 失败显「—」+ title，不编下节课
+      .catch(() => setNextClassError(true)); // 失败显式报错可重试，不编下节课
   }, []);
-  const [selectedOrg, setSelectedOrgState] = useState('');
+  useEffect(() => { loadNextClass(); }, [loadNextClass]);
+  // 机构筛选与 X-Organization-Id 请求头同源：初始值取请求头当前值，变更时双写
+  const [selectedOrg, setSelectedOrgState] = useState(() => getSelectedOrg() || '');
+  const role = getUserRole() || '';
+  const canWrite = role === 'admin' || role === 'org'; // parent/teacher 无写权限
+  const canDelete = role === 'admin'; // 删除仅 admin
   const [showModal, setShowModal] = useState(searchParams.get('action') === 'add');
   const studentModalRef = useRef(null);
   useDialogA11y(showModal, useCallback(() => setShowModal(false), []), studentModalRef);
   const [editingStudent, setEditingStudent] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orgs, setOrgs] = useState([]);
+  const [orgsError, setOrgsError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null); // {student, classes, payments, error, loading}
   const [formData, setFormData] = useState({
     name: searchParams.get('name') || '',
     english_name: searchParams.get('english_name') || '',
-    gender: searchParams.get('gender') || '',
+    gender: normalizeGender(searchParams.get('gender') || ''),
     phone: searchParams.get('phone') || '',
     email: searchParams.get('email') || '',
     age: searchParams.get('age') || '',
@@ -62,7 +76,7 @@ export default function Students() {
         ...prev,
         name: searchParams.get('name') || prev.name,
         english_name: searchParams.get('english_name') || prev.english_name,
-        gender: searchParams.get('gender') || prev.gender,
+        gender: normalizeGender(searchParams.get('gender') || prev.gender),
         phone: searchParams.get('phone') || prev.phone,
         email: searchParams.get('email') || prev.email,
         age: searchParams.get('age') || prev.age,
@@ -73,18 +87,22 @@ export default function Students() {
     }
   }, [searchParams]);
 
-  // 加载机构列表（用于新增/编辑弹窗中的机构选择）
-  useEffect(() => {
-    if (orgs.length === 0) {
-      organizationOps.getAll().then(data => setOrgs(data)).catch(() => {});
-    }
+  // 加载机构列表（用于新增/编辑弹窗中的机构选择）；失败显式报错可重试，不静默吞错
+  const loadOrgs = useCallback(() => {
+    setOrgsError('');
+    organizationOps.getAll()
+      .then(data => setOrgs(Array.isArray(data) ? data : []))
+      .catch((e) => setOrgsError(e.message || '机构列表加载失败'));
   }, []);
+  useEffect(() => { loadOrgs(); }, [loadOrgs]);
 
   // orgId → orgName 映射
+  // 未知/未分配机构不掩盖成「总部」
   const getOrgName = (orgId) => {
-    if (!orgId) return '总部';
+    if (!orgId) return '未分配机构';
     const org = orgs.find(o => String(o.id) === String(orgId));
-    return org ? org.name : '总部';
+    if (org) return org.name;
+    return orgsError ? `机构未知（#${orgId}，列表加载失败）` : `未知机构（#${orgId}）`;
   };
 
   const loadStudents = useCallback(async () => {
@@ -113,12 +131,21 @@ export default function Students() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canWrite) { showToast('当前角色无学生写权限', 'error'); return; }
+    const formError = validateStudentForm(formData);
+    if (formError) { showToast(formError, 'error'); return; }
+    // 机构必填：org 角色锁定本机构；admin 必须显式选择，不再兜底 1 号机构
+    const orgId = role === 'org'
+      ? (editingStudent?.organization_id || selectedOrg || '')
+      : formData.organization_id;
+    if (!orgId) { showToast('所属机构必填，请选择机构', 'error'); return; }
+    if (role !== 'org' && orgsError) { showToast('机构列表加载失败，请重试加载后再保存', 'error'); return; }
     try {
       setSubmitting(true);
       const apiData = {
-        name: formData.name,
-        english_name: formData.english_name || null,
-        gender: formData.gender || null,
+        name: formData.name.trim(),
+        english_name: formData.english_name?.trim() || null,
+        gender: normalizeGender(formData.gender) || null,
         phone: formData.phone || null,
         email: formData.email || null,
         age: formData.age ? parseInt(formData.age) : null,
@@ -126,7 +153,7 @@ export default function Students() {
         parent_name: formData.parentName || null,
         notes: formData.notes || null,
         status: formData.status || 'active',
-        organization_id: formData.organization_id ? parseInt(formData.organization_id) : (selectedOrg ? parseInt(selectedOrg) : 1),
+        organization_id: parseInt(orgId),
       };
       
       if (editingStudent) {
@@ -146,7 +173,7 @@ export default function Students() {
       }
       setShowModal(false);
       setEditingStudent(null);
-      setFormData({ name: '', english_name: '', gender: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '' });
+      setFormData(EMPTY_FORM);
       loadStudents();
     } catch (error) {
       console.error('保存学生失败:', error);
@@ -156,12 +183,19 @@ export default function Students() {
     }
   };
 
+  const openAdd = () => {
+    setEditingStudent(null);
+    // 新增默认机构只预填当前筛选机构（仍须确认），不兜底 1
+    setFormData({ ...EMPTY_FORM, organization_id: role === 'org' ? (selectedOrg || '') : (selectedOrg || '') });
+    setShowModal(true);
+  };
+
   const handleEdit = (student) => {
     setEditingStudent(student);
     setFormData({
       name: student.name || '',
       english_name: student.english_name || '',
-      gender: student.gender || '',
+      gender: normalizeGender(student.gender),
       phone: student.phone || '',
       email: student.email || '',
       age: student.age || '',
@@ -174,17 +208,33 @@ export default function Students() {
     setShowModal(true);
   };
 
-  const handleDelete = async (id) => {
-    const pwd = window.prompt('【高危操作】删除学生将导致所有关联记录消失！\n请输入授权密码 "DELETE" 确认删除：');
-    if (pwd !== 'DELETE') {
-      if (pwd !== null) showToast('密码错误，取消删除。', 'error');
-      return;
-    }
+  // 删除确认先拉关联数据（课程/付款计数 + 双池余额），看清影响再删；拉取失败不许盲删
+  const handleDelete = async (student) => {
+    if (!canDelete) { showToast('仅管理员可删除学生', 'error'); return; }
+    setDeleteTarget({ student, classes: null, payments: null, error: '', loading: true, confirmText: '' });
     try {
-      await studentOps.delete(id);
+      const [classesData, paymentsData] = await Promise.all([
+        classOps.getByStudent(student.id),
+        paymentOps.getByStudent(student.id),
+      ]);
+      setDeleteTarget((prev) => prev && prev.student.id === student.id
+        ? { ...prev, classes: Array.isArray(classesData) ? classesData : [], payments: Array.isArray(paymentsData) ? paymentsData : [], loading: false }
+        : prev);
+    } catch (error) {
+      setDeleteTarget((prev) => prev && prev.student.id === student.id
+        ? { ...prev, error: error.message || '关联数据加载失败', loading: false }
+        : prev);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteTarget.confirmText !== 'DELETE' || deleteTarget.error || deleteTarget.loading) return;
+    try {
+      await studentOps.delete(deleteTarget.student.id);
+      showToast('学生已删除', 'success');
+      setDeleteTarget(null);
       loadStudents();
     } catch (error) {
-      console.error('删除学生失败:', error);
       showToast('删除失败: ' + error.message, 'error');
     }
   };
@@ -194,23 +244,17 @@ export default function Students() {
       s.english_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       s.phone?.includes(searchTerm);
     const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-    const remaining = s.remaining_hours != null ? parseFloat(s.remaining_hours)
-      : (parseFloat(s.total_hours) || 0) - (parseFloat(s.used_hours) || 0);
-    const matchesLow = !lowOnly || remaining <= 3;
+    const matchesLow = !lowOnly || isLowHours(s); // 双池合计 ≤3，与标红边界一致
     return matchesSearch && matchesStatus && matchesLow;
   });
 
-  const getStudentRemaining = (student) => {
-    if (student.remaining_hours !== undefined && student.remaining_hours !== null) {
-      return Math.round(parseFloat(student.remaining_hours) * 100) / 100;
-    }
-    return Math.round(((parseFloat(student.total_hours) || 0) - (parseFloat(student.used_hours) || 0)) * 100) / 100;
-  };
+  const getStudentRemaining = (student) => totalRemainingHours(student); // 个人池 + 机构池
 
   const getGenderBadge = (gender) => {
-    if (gender === '男' || gender === 'male') return <Badge variant="primary">男</Badge>;
-    if (gender === '女' || gender === 'female') return <Badge variant="danger" className="bg-pink-50 text-pink-700">女</Badge>;
-    if (gender) return <Badge variant="default">{gender}</Badge>;
+    const n = normalizeGender(gender);
+    if (n === 'male') return <Badge variant="primary">男</Badge>;
+    if (n === 'female') return <Badge variant="danger" className="bg-pink-50 text-pink-700">女</Badge>;
+    if (gender) return <Badge variant="default">{genderLabel(gender)}</Badge>;
     return null;
   };
 
@@ -219,13 +263,26 @@ export default function Students() {
       <PageHeader
         title="学生管理"
         subtitle={`共 ${students.length} 名学生`}
-        actions={(
-          <Button onClick={() => setShowModal(true)} className="w-full sm:w-auto">
+        actions={canWrite ? (
+          <Button onClick={openAdd} className="w-full sm:w-auto">
             <Plus size={20} className="mr-2" aria-hidden="true" />
             添加学生
           </Button>
-        )}
+        ) : null}
       />
+
+      {orgsError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+          <span>机构列表加载失败：{orgsError}（机构名与新增/编辑的机构选择暂不可用）</span>
+          <button type="button" onClick={loadOrgs} className="font-medium underline">重试</button>
+        </div>
+      )}
+      {nextClassError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+          <span>下节课数据加载失败，列表中「—」不代表没有排课。</span>
+          <button type="button" onClick={loadNextClass} className="font-medium underline">重试</button>
+        </div>
+      )}
 
       {/* 搜索筛选 */}
       <div className="flex flex-col md:flex-row gap-3">
@@ -246,9 +303,9 @@ export default function Students() {
             className="w-full sm:w-auto focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
           />
           <button type="button" onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly}
-            title="剩余课时 ≤3（含 ≤0）"
+            title={`双池剩余合计 ≤${LOW_HOURS_THRESHOLD}（含 ≤0）`}
             className={`px-4 py-2 rounded-lg border text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${lowOnly ? 'bg-danger-500 text-white border-danger-500' : 'bg-white text-gray-600 border-gray-200 hover:border-danger-300'}`}>
-            低课时 ≤3
+            低课时 ≤{LOW_HOURS_THRESHOLD}
           </button>
           <select aria-label="按状态筛选"
             value={statusFilter}
@@ -334,10 +391,13 @@ export default function Students() {
                         </td>
                         <td className="px-4 md:px-6 py-4">
                           <span className={`font-semibold ${
-                            remaining < 3 ? 'text-danger-500' : remaining < 10 ? 'text-warning-500' : 'text-success-600'
+                            remaining <= LOW_HOURS_THRESHOLD ? 'text-danger-500' : remaining < 10 ? 'text-warning-500' : 'text-success-600'
                           }`}>
                             {remaining} 节
                           </span>
+                          <div className="text-xs text-gray-500">
+                            个人 {personalRemaining(student)} · 机构 {orgRemaining(student) ?? '未知'}
+                          </div>
                         </td>
                         <td className="px-4 md:px-6 py-4 hidden lg:table-cell">
                           {nextClass[student.id] ? (
@@ -353,13 +413,14 @@ export default function Students() {
                           <Badge variant={
                             student.status === 'active' ? 'success' :
                             student.status === 'inactive' ? 'default' :
-                            'primary'
+                            student.status === 'graduated' ? 'primary' : 'danger'
                           }>
-                            {student.status === 'active' ? '学习中' : student.status === 'inactive' ? '已暂停' : '已结课'}
+                            {studentStatusLabel(student.status)}
                           </Badge>
                         </td>
                         <td className="px-4 md:px-6 py-4 text-right sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">
                           <div className="flex items-center justify-end gap-1">
+                            {canWrite && (
                             <button
                               onClick={() => handleEdit(student)}
                               className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
@@ -367,13 +428,16 @@ export default function Students() {
                             >
                               <Edit size={18} aria-hidden="true" />
                             </button>
+                            )}
+                            {canDelete && (
                             <button
-                              onClick={() => handleDelete(student.id)}
+                              onClick={() => handleDelete(student)}
                               className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
                               aria-label="删除学生"
                             >
                               <Trash2 size={18} aria-hidden="true" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -415,10 +479,9 @@ export default function Students() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="student-field-1" className="block text-sm font-medium text-gray-700 mb-1">英文名 *</label>
-                    <input id="student-field-1"
+                    <label htmlFor="student-field-1" className="block text-sm font-medium text-gray-700 mb-1">英文名</label>
+                      <input id="student-field-1"
                       type="text"
-                      required
                       value={formData.english_name}
                       onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow"
@@ -433,15 +496,16 @@ export default function Students() {
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
                       <option value="">请选择性别</option>
-                      <option value="男">男</option>
-                      <option value="女">女</option>
-                      <option value="保密">保密</option>
+                      {GENDER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {formData.gender && !GENDER_OPTIONS.some((o) => o.value === formData.gender) && (
+                        <option value={formData.gender}>未知编码（{formData.gender}）</option>
+                      )}
                     </select>
                   </div>
                   <div>
                     <label htmlFor="student-field-3" className="block text-sm font-medium text-gray-700 mb-1">年龄</label>
                     <input id="student-field-3"
-                      type="number"
+                      type="number" min="1" max="99" step="1"
                       value={formData.age}
                       onChange={(e) => setFormData({ ...formData, age: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -490,9 +554,10 @@ export default function Students() {
                       onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
-                      <option value="active">学习中</option>
-                      <option value="inactive">已暂停</option>
-                      <option value="graduated">已结课</option>
+                      {STUDENT_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {formData.status && !isKnownStudentStatus(formData.status) && (
+                        <option value={formData.status}>未知状态（{formData.status}）</option>
+                      )}
                     </select>
                   </div>
                 </div>
@@ -516,21 +581,34 @@ export default function Students() {
                   />
                 </div>
                 
-                {orgs.length > 1 && (
-                  <div>
-                    <label htmlFor="student-field-10" className="block text-sm font-medium text-gray-700 mb-1">所属机构</label>
-                    <select id="student-field-10"
+                <div>
+                  <label htmlFor="student-field-10" className="block text-sm font-medium text-gray-700 mb-1">所属机构 *</label>
+                  {role === 'org' ? (
+                    <p className="w-full px-4 py-2.5 border border-gray-200 rounded-lg bg-gray-50 text-gray-600">
+                      {getOrgName(editingStudent?.organization_id || selectedOrg)}（机构账号不可更改所属机构）
+                    </p>
+                  ) : (
+                    <select id="student-field-10" required
                       value={formData.organization_id}
                       onChange={(e) => setFormData({ ...formData, organization_id: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
-                      <option value="">请选择机构</option>
+                      <option value="">请选择机构（必填）</option>
                       {orgs.map(org => (
                         <option key={org.id} value={org.id}>{org.name}</option>
                       ))}
+                      {formData.organization_id && !orgs.some((o) => String(o.id) === String(formData.organization_id)) && (
+                        <option value={formData.organization_id}>未知机构（#{formData.organization_id}）</option>
+                      )}
                     </select>
-                  </div>
-                )}
+                  )}
+                  {orgsError && role !== 'org' && (
+                    <p role="alert" className="mt-1 text-sm text-danger-600">
+                      机构列表加载失败：{orgsError}
+                      <button type="button" onClick={loadOrgs} className="ml-2 font-medium underline">重试</button>
+                    </p>
+                  )}
+                </div>
               </form>
             </div>
             
@@ -541,7 +619,7 @@ export default function Students() {
                 onClick={() => {
                   setShowModal(false);
                   setEditingStudent(null);
-                  setFormData({ name: '', english_name: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '' });
+                  setFormData(EMPTY_FORM);
                 }}
                 disabled={submitting}
               >
@@ -560,6 +638,46 @@ export default function Students() {
                 ) : (
                   editingStudent ? '保存' : '添加'
                 )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div role="alertdialog" aria-modal="true" aria-label="删除学生确认" className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-danger-700">删除学生「{deleteTarget.student.name}」？</h2>
+            <div className="text-sm text-gray-700 space-y-1">
+              <p>所属机构：{getOrgName(deleteTarget.student.organization_id)} · 状态：{studentStatusLabel(deleteTarget.student.status)}</p>
+              <p>剩余课时：双池合计 {totalRemainingHours(deleteTarget.student)} 节（个人 {personalRemaining(deleteTarget.student)} · 机构 {orgRemaining(deleteTarget.student) ?? '未知'}）</p>
+              {deleteTarget.loading && <p>正在加载关联课程与付款记录…</p>}
+              {deleteTarget.error && (
+                <p role="alert" className="text-danger-600">
+                  关联数据加载失败：{deleteTarget.error}。无法确认影响范围，已禁止盲删。
+                  <button type="button" onClick={() => handleDelete(deleteTarget.student)} className="ml-2 font-medium underline">重试</button>
+                </p>
+              )}
+              {!deleteTarget.loading && !deleteTarget.error && (
+                <>
+                  <p>关联上课记录：{deleteTarget.classes?.length ?? 0} 条（其中已完成 {deleteTarget.classes?.filter((c) => c.status === 'completed').length ?? 0} 条，未来已排 {deleteTarget.classes?.filter((c) => c.status === 'scheduled').length ?? 0} 条）</p>
+                  <p>关联付款记录：{deleteTarget.payments?.length ?? 0} 条</p>
+                  <p className="text-danger-600">删除后学员档案及关联记录将消失、账号绑定可能失效，此操作不可撤销。如仍有余额/未来排课/付款记录，建议先处理再删。</p>
+                </>
+              )}
+            </div>
+            <div>
+              <label htmlFor="delete-confirm-input" className="block text-sm font-medium text-gray-700 mb-1">输入 DELETE 确认</label>
+              <input id="delete-confirm-input" type="text" autoComplete="off"
+                value={deleteTarget.confirmText}
+                onChange={(e) => setDeleteTarget({ ...deleteTarget, confirmText: e.target.value })}
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-danger-500" />
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 bg-white" onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button className="flex-1 bg-danger-600 hover:bg-danger-700 text-white"
+                disabled={deleteTarget.loading || !!deleteTarget.error || deleteTarget.confirmText !== 'DELETE'}
+                onClick={confirmDelete}>
+                确认删除
               </Button>
             </div>
           </div>
