@@ -23,6 +23,7 @@ import { escapeHtml, newIdempotencyKey } from '../utils/escapeHtml';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
+import { hasFeedback as hasFeedbackUnified, hasAnyScore, scoreList } from '../utils/feedback';
 
 export default function StudentDetail() {
   const { id } = useParams();
@@ -206,11 +207,11 @@ export default function StudentDetail() {
 
   const handleDeleteClass = async (cls) => {
     if (!isAdmin) { showToast('仅管理员可删除上课记录', 'error'); return; }
-    const hasFeedback = cls.content || cls.homework || cls.fb_teacher_message || cls.fb_homework || cls.fb_vocab;
+    const hasFeedback = hasFeedbackUnified(cls, assessments.some(a => String(a.class_id) === String(cls.id)));
     const detail = [
       `日期：${cls.date || '-'} ${cls.start_time ? String(cls.start_time).slice(0, 5) : ''}`,
       `教师：${cls.teacher_name || cls.teacher || '-'}`,
-      `状态：${{ completed: '已完成', scheduled: '已排课', cancelled: '已取消', absent: '缺席' }[cls.status] || `未知状态（${cls.status}）`}`,
+      `状态：${{ completed: '已完成', scheduled: '已排课', in_progress: '上课中', cancelled: '已取消', absent: '缺席' }[cls.status] || `未知状态（${cls.status}）`}`,
       `课时：${cls.hours ?? '-'} 节${cls.hour_source ? `（${cls.hour_source === 'org' ? '机构池' : '个人池'}）` : ''}`,
       `课堂反馈：${hasFeedback ? '已录入，删除后一并消失' : '未录入'}`,
       '删除后请核对课时流水与双池余额是否已回滚。',
@@ -307,7 +308,7 @@ export default function StudentDetail() {
     { id: 'assessments', label: '报告与评估' },
   ];
 
-  const STATUS_LABELS = { completed: '已完成', scheduled: '已排课', cancelled: '已取消', absent: '缺席' };
+  const STATUS_LABELS = { completed: '已完成', scheduled: '已排课', in_progress: '上课中', cancelled: '已取消', absent: '缺席' };
   const getStatusVariant = (status) => {
     switch (status) {
       case 'completed': return 'success';
@@ -767,7 +768,7 @@ export default function StudentDetail() {
               {classes.length > 0 ? (
                 <div className="divide-y divide-gray-100">
                   {classes.slice(0, 4).map(cls => {
-                    const hasFeedback = cls.content || cls.homework || cls.fb_teacher_message || cls.fb_homework || cls.fb_vocab || cls.fb_patterns || cls.fb_grammar || cls.fb_pronunciation_errors || cls.fb_grammar_errors;
+                    const hasFeedback = hasFeedbackUnified(cls, assessments.some(a => String(a.class_id) === String(cls.id)));
                     const isTrialReport = cls.is_trial === 1 && assessments.some(a => parseInt(a.class_id) === parseInt(cls.id));
                     const teacher = cls.teacher_name || cls.teacher;
                     const progressText = cls.fb_lesson_level 
@@ -948,7 +949,7 @@ export default function StudentDetail() {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {paginatedClasses.map(cls => {
-                      const hasFeedback = cls.content || cls.homework || cls.fb_teacher_message || cls.fb_homework || cls.fb_vocab || cls.fb_patterns || cls.fb_grammar || cls.fb_pronunciation_errors || cls.fb_grammar_errors;
+                      const hasFeedback = hasFeedbackUnified(cls, assessments.some(a => String(a.class_id) === String(cls.id)));
                       const isTrialReport = cls.is_trial === 1 && assessments.some(a => parseInt(a.class_id) === parseInt(cls.id));
                       const teacher = cls.teacher_name || cls.teacher;
                       const progressText = cls.fb_lesson_level 
@@ -1315,7 +1316,7 @@ export default function StudentDetail() {
                           </Button>
                         </div>
                       </div>
-                      <div className="text-sm text-gray-600 mb-2">教师：{a.teacher_name || '-'} · {a.subject || '英语'}</div>
+                      <div className="text-sm text-gray-600 mb-2">教师：{a.teacher_name || '-'} · {a.subject || '未填写'}</div>
                       {a.recommended_level && (
                         <div className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 text-xs px-2.5 py-1 rounded-md border border-blue-100 font-medium">
                           🎓 建议级别: {a.recommended_level}
@@ -1471,7 +1472,7 @@ export default function StudentDetail() {
                     {(showFeedbackModal.fb_unit || showFeedbackModal.fb_lesson) ? (
                       <span>Unit {showFeedbackModal.fb_unit || '-'} / Lesson {showFeedbackModal.fb_lesson || '-'}</span>
                     ) : (
-                      <span>{showFeedbackModal.subject || '英语课程'}</span>
+                      <span>{showFeedbackModal.subject || '科目未填写'}</span>
                     )}
                   </div>
                 </div>
@@ -1545,6 +1546,21 @@ export default function StudentDetail() {
                   </div>
                 );
               })()}
+
+              {/* ⭐ 五维评分（与 Classes/家长端同口径，未评显未评级） */}
+              {hasAnyScore(showFeedbackModal) && (
+                <div className="border border-gray-100 rounded-xl p-4 bg-white">
+                  <div className="font-bold text-gray-800 text-sm mb-2">⭐ 五维评分</div>
+                  {scoreList(showFeedbackModal).map((d) => (
+                    <div key={d.key} className="flex items-center justify-between py-1 text-sm">
+                      <span className="text-gray-600">{d.icon} {d.label}</span>
+                      {d.value == null ? <span className="text-gray-400">未评级</span> : (
+                        <span aria-label={`${d.label} ${d.value} 星`}>{[1,2,3,4,5].map(i => <span key={i} aria-hidden="true" className={i <= d.value ? 'text-amber-400' : 'text-gray-300'}>★</span>)}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* 📋 课后总结 / 老师评语 */}
               {(showFeedbackModal.fb_teacher_message || showFeedbackModal.feedback || showFeedbackModal.fb_homework || showFeedbackModal.fb_next_preview) && (
@@ -1833,7 +1849,7 @@ export default function StudentDetail() {
                   <div><span className="text-gray-500">学生：</span><span className="font-medium text-gray-900">{showAssessmentFeedback.student_name || student.name}</span></div>
                   <div><span className="text-gray-500">教师：</span><span className="font-medium text-gray-900">{showAssessmentFeedback.teacher_name || '-'}</span></div>
                   <div><span className="text-gray-500">日期：</span><span className="font-medium text-gray-900">{showAssessmentFeedback.class_date} {(showAssessmentFeedback.start_time||'').substring(0,5)}</span></div>
-                  <div><span className="text-gray-500">科目：</span><span className="font-medium text-gray-900">{showAssessmentFeedback.subject || '英语'}</span></div>
+                  <div><span className="text-gray-500">科目：</span><span className="font-medium text-gray-900">{showAssessmentFeedback.subject || '未填写'}</span></div>
                 </div>
               </div>
 
@@ -1841,7 +1857,7 @@ export default function StudentDetail() {
                 const a = showAssessmentFeedback;
                 const StarRow = ({ score }) => (
                   <span className="text-lg tracking-tight">
-                    {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[score]||0) ? 'text-primary-400' : 'text-gray-200'}>★</span>)}
+                    {a[score] ? [1,2,3,4,5].map(i => <span key={i} className={i <= a[score] ? 'text-primary-400' : 'text-gray-200'}>★</span>) : <span className="text-gray-400 text-sm">未评级</span>}
                   </span>
                 );
                 const dims = [
@@ -2284,7 +2300,7 @@ export default function StudentDetail() {
     html += `<div class="info-item"><div class="info-label">学生姓名 / Student Name</div><div class="info-value">${esc(a.student_name||student?.name||'')}${a.student_english_name?' ('+esc(a.student_english_name)+')':''}</div></div>`;
     html += `<div class="info-item"><div class="info-label">授课教师 / Teacher</div><div class="info-value">${esc(a.teacher_name||'-')}</div></div>`;
     html += `<div class="info-item"><div class="info-label">上课日期 / Date & Time</div><div class="info-value">${a.class_date||''} ${(a.start_time||'').substring(0,5)}${a.end_time ? ' - '+a.end_time.substring(0,5) : ''}</div></div>`;
-    html += `<div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">${esc(a.subject||'英语')}</div></div>`;
+    html += `<div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">${esc(a.subject||'未填写')}</div></div>`;
     html += '</div>';
 
     const dims = [

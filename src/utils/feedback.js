@@ -16,6 +16,25 @@ const SCORE_FIELDS = [
   'fb_score_listening', 'fb_score_engagement',
 ];
 
+// 五维评分展示口径（三处共用：Classes / StudentDetail / 家长端文案一致）。
+// value 为 null 表示未评级，展示层须显「未评级」，不得编 0 星/5 星。
+export const SCORE_DIMS = [
+  { key: 'fb_score_phonics', icon: '🔤', label: '自然拼读与发音' },
+  { key: 'fb_score_vocab', icon: '📚', label: '词汇掌握' },
+  { key: 'fb_score_speaking', icon: '🗣️', label: '开口表达' },
+  { key: 'fb_score_listening', icon: '🎧', label: '听力理解' },
+  { key: 'fb_score_engagement', icon: '🌟', label: '课堂参与' },
+];
+export function scoreList(cls) {
+  return SCORE_DIMS.map((d) => {
+    const n = Number(cls?.[d.key]);
+    return { ...d, value: Number.isFinite(n) && n > 0 ? Math.min(5, n) : null };
+  });
+}
+export function hasAnyScore(cls) {
+  return scoreList(cls).some((d) => d.value != null);
+}
+
 const meaningfulText = (v) => {
   const s = String(v ?? '').trim();
   return s !== '' && s !== '[]' && s !== '{}' && s.toLowerCase() !== 'null';

@@ -2302,6 +2302,18 @@ return {ok:false};});})();
         </div>
         <span class="sp-history-search-count" id="sp-history-search-count"></span>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+        <label style="font-size:12px;color:var(--sb-muted);">状态
+          <select id="sp-history-status" aria-label="按状态筛选" onchange="spApplyHistorySearch()" style="min-height:40px;border:1px solid var(--sb-border);border-radius:100px;padding:6px 10px;background:#fff;">
+            <option value="">全部</option><option value="completed">已完课</option><option value="in_progress">上课中</option>
+            <option value="scheduled">已排课</option><option value="absent">缺勤</option><option value="cancelled">已取消</option>
+          </select></label>
+        <label style="font-size:12px;color:var(--sb-muted);">排序
+          <select id="sp-history-sort" aria-label="排序方式" onchange="spApplyHistorySearch()" style="min-height:40px;border:1px solid var(--sb-border);border-radius:100px;padding:6px 10px;background:#fff;">
+            <option value="date_desc">日期新→旧</option><option value="date_asc">日期旧→新</option><option value="teacher">按老师</option>
+          </select></label>
+        <span id="sp-history-live" aria-live="polite" style="font-size:12px;color:var(--sb-muted);"></span>
+      </div>
       <div id="sp-history-report-results"></div>
       <div id="sp-history-list"></div>
       <div class="sp-history-empty" id="sp-history-empty" style="display:none;">没有找到，换个词试试</div>
@@ -2849,6 +2861,70 @@ async function apiGet(endpoint) {
                  : apiError(0, '网络连接失败，请检查网络后重试', 'NETWORK');
 }
 
+// 分页拉全（契约 page/pageSize/search，兼容 page_size）：按 pagination 翻页，
+// 无元数据时满页继续拉，避免 200/50 条静默截断造成查找假阴性与累计偏低。
+async function spFetchAllPages(basePath, pageSize) {
+  var size = pageSize || 200, page = 1, all = [];
+  for (;;) {
+    var sep = basePath.indexOf('?') === -1 ? '?' : '&';
+    var resp = await apiGet(basePath + sep + 'page=' + page + '&pageSize=' + size + '&page_size=' + size);
+    var rows = (resp && resp.data && resp.data.data) ? resp.data.data : ((resp && resp.data) ? resp.data : resp);
+    if (!Array.isArray(rows)) rows = [];
+    all = all.concat(rows);
+    var pg = (resp && resp.data && resp.data.pagination) || (resp && resp.pagination) || null;
+    var pages = pg ? (pg.pages || (pg.total ? Math.ceil(pg.total / (pg.page_size || pg.pageSize || size)) : 0)) : 0;
+    if (pages) { if (page >= pages) break; }
+    else if (rows.length < size) break;
+    page++;
+    if (page > 200) break;
+  }
+  return all;
+}
+// 五维评分展示（与管理端同口径，未评显未评级，不编星）
+var SP_SCORE_DIMS = [
+  ['fb_score_phonics','🔤 自然拼读与发音'],['fb_score_vocab','📚 词汇掌握'],
+  ['fb_score_speaking','🗣️ 开口表达'],['fb_score_listening','🎧 听力理解'],
+  ['fb_score_engagement','🌟 课堂参与']
+];
+function spHasAnyScore(c) { return SP_SCORE_DIMS.some(function(d){ return Number(c[d[0]]) > 0; }); }
+function spScoreHtml(c) {
+  if (!spHasAnyScore(c)) return '';
+  var h = '<div class="sp-feedback-group"><div class="sp-feedback-label">⭐ 五维评分</div><div class="sp-feedback-text">';
+  SP_SCORE_DIMS.forEach(function(d) {
+    var v = Number(c[d[0]]);
+    h += '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>' + d[1] + '</span>';
+    if (!(v > 0)) h += '<span style="color:var(--sb-muted);">未评级</span>';
+    else {
+      h += '<span aria-label="' + d[1] + ' ' + Math.min(5,v) + ' 星">';
+      for (var i = 1; i <= 5; i++) h += '<span aria-hidden="true" style="color:' + (i <= v ? '#F5A623' : '#D1D5DB') + ';">★</span>';
+      h += '</span>';
+    }
+    h += '</div>';
+  });
+  return h + '</div></div>';
+}
+// 已反馈统一口径（与 src/utils/feedback.js 一致）：正文/旧字段/五维/提交标记/报告任一
+function spHasFeedback(c, hasReport) {
+  if (hasReport || c.feedback_filled === true || c.fb_submitted_at) return true;
+  var fields = ['content','homework','fb_vocab','fb_patterns','fb_grammar','fb_pronunciation_errors',
+    'fb_grammar_errors','fb_teacher_message','fb_homework','fb_next_preview','fb_recording','fb_recording_r2_key'];
+  for (var i = 0; i < fields.length; i++) {
+    var v = String(c[fields[i]] == null ? '' : c[fields[i]]).trim();
+    if (v && v !== '[]' && v !== '{}' && v.toLowerCase() !== 'null') return true;
+  }
+  return spHasAnyScore(c);
+}
+// 纠错入口：跳家校沟通并预填该课信息，家长补充后发送
+function spRequestCorrection(date, teacher, classId) {
+  if (typeof spSwitchTab === 'function') spSwitchTab('communication');
+  var input = document.getElementById('sp-comms-input');
+  if (input) {
+    input.value = '【反馈纠错申请】' + (date || '') + ' ' + (teacher || '') + ' 老师的课（记录#' + classId + '）反馈有误：';
+    if (typeof updateCommsWordCount === 'function') updateCommsWordCount();
+    setTimeout(function(){ input.focus(); }, 80);
+  }
+}
+
 async function apiPost(endpoint, body) {
   if (window.__bindPending && endpoint !== '/auth/bind') await window.__bindPending;
   var sentToken = window.__crmToken ? window.__crmToken() : '';
@@ -3216,11 +3292,7 @@ async function loadStudentData() {
     }
 
     // 获取课程 (按学员ID过滤，避免全量扫描与CORS缓存冲突)
-    var classesResp = await apiGet('/classes?student_id=' + encodeURIComponent(studentId) + '&page_size=200');
-    var classesData = classesResp.data && classesResp.data.data ? classesResp.data.data
-                    : classesResp.data ? classesResp.data
-                    : classesResp;
-    if (!Array.isArray(classesData)) classesData = [];
+    var classesData = await spFetchAllPages('/classes?student_id=' + encodeURIComponent(studentId), 200);
 
     // 按student_id过滤
     classesData = classesData.filter(function(c) {
@@ -3249,13 +3321,13 @@ async function loadStudentData() {
     apiGet('/textbooks/progress/' + studentId).then(function(res) {
       var pList = (res && res.data) ? res.data : (Array.isArray(res) ? res : []);
       renderTextbookProgress(pList);
-    }).catch(function(err) { console.warn('加载教材进度异常:', err); });
+    }).catch(function(err) { var b=document.getElementById('sp-textbook-progress-banner'); if(b){b.style.display='block'; b.innerHTML='<span role="alert" style="font-size:12px;color:#B45309;">教材进度加载失败：'+spEsc(err.message||'未知错误')+' <button type="button" onclick="loadStudentData()" style="border:none;background:none;color:#2563EB;cursor:pointer;font-weight:700;min-height:32px;">重试</button></span>';} });
 
     // 异步加载课前预习与课后微复习
     apiGet('/textbooks/preview-nudge/' + studentId).then(function(res) {
       var pData = (res && res.data) ? res.data : res;
       renderPreviewAndNudge(pData);
-    }).catch(function(err) { console.warn('加载预习与复习异常:', err); });
+    }).catch(function(err) { if (window.toast) window.toast('课前预习/课后复习加载失败：' + (err.message || '未知错误'), 'error'); });
 
     // 加载评估报告数据（供成长报告Tab和学习轨迹Tab使用）
     loadAssessments(studentId).then(function() {
@@ -3532,7 +3604,7 @@ function renderTodayClasses(classes) {
     html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px dashed rgba(245,158,11,0.3);font-size:12px;color:#78350F;">';
     html += '  <div style="display:flex;align-items:center;gap:10px;">';
     html += '    <span>👩‍🏫 授课：<b style="color:var(--sb-dark);font-size:13px;">' + spEsc(c.teacher_name || '未知老师') + '</b></span>';
-    html += '    <span>📚 科目：<b style="color:var(--sb-dark);">' + spEsc(c.subject || '英语') + '</b></span>';
+    html += '    <span>📚 科目：<b style="color:var(--sb-dark);">' + spEsc(c.subject || '未填写') + '</b></span>';
     html += '  </div>';
     if (countdown) {
       html += '  <span style="font-size:12px;font-weight:800;color:' + (isLive ? '#DC2626' : '#92400E') + ';background:#fff;padding:2px 7px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,0.05);">' + countdown + '</span>';
@@ -3593,7 +3665,7 @@ function renderUpcoming(classes) {
       lHtml += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">';
       lHtml += '<span style="font-weight:700;color:var(--sb-dark);">' + c.date + ' <span style="color:#92400E;font-size:12px;">' + getDayOfWeek(c.date) + '</span></span>';
       lHtml += '<span style="color:#2563EB;font-weight:600;">' + formatTime(c.start_time) + '</span>';
-      lHtml += '<span style="color:var(--sb-muted);">' + spEsc(c.subject || '英语') + ' · ' + spEsc(c.teacher_name || '老师') + '</span>';
+      lHtml += '<span style="color:var(--sb-muted);">' + spEsc(c.subject || '未填写') + ' · ' + spEsc(c.teacher_name || '老师') + '</span>';
       lHtml += '</div>';
       lHtml += '<span class="status-badge ' + statusCss + '" style="font-size:12px;padding:1px 6px;">' + spEsc(statusLabel) + '</span>';
       lHtml += '</div>';
@@ -3607,7 +3679,7 @@ function renderUpcoming(classes) {
       var c = classes[i];
       var statusCss = STATUS_CSS[c.status] || '';
       var statusLabel = STATUS_LABELS[c.status] || c.status;
-      bHtml += '<tr><td>' + spEsc(c.date) + ' ' + getDayOfWeek(c.date) + '</td><td>' + formatTime(c.start_time) + '</td><td>' + spEsc(c.subject || '英语') + '</td><td>' + spEsc(c.teacher_name || '') + '</td><td><span class="status-badge ' + statusCss + '">' + spEsc(statusLabel) + '</span></td></tr>';
+      bHtml += '<tr><td>' + spEsc(c.date) + ' ' + getDayOfWeek(c.date) + '</td><td>' + formatTime(c.start_time) + '</td><td>' + spEsc(c.subject || '未填写') + '</td><td>' + spEsc(c.teacher_name || '') + '</td><td><span class="status-badge ' + statusCss + '">' + spEsc(statusLabel) + '</span></td></tr>';
     }
     bodyEl.innerHTML = bHtml;
   }
@@ -3804,13 +3876,13 @@ function showViewFeedback(idx) {
     }
   }
 
-  // 兼容旧格式 / 补充内容: content / notes
+  html += spScoreHtml(cls);
+
+  // 兼容旧格式 / 补充内容: content
   if (cls.content && cls.content !== teacherMsg) {
     html += '<div class="modal-feedback__group"><label>📖 上课内容</label><div class="modal-feedback__box">' + esc(cls.content) + '</div></div>';
   }
-  if (cls.notes) {
-    html += '<div class="modal-feedback__group"><label>📌 备注</label><div class="modal-feedback__box">' + esc(cls.notes) + '</div></div>';
-  }
+  // notes 为内部排课备注，不向家长展示（后端亦应脱敏下发）
 
   if (!html) html = '<div class="modal-feedback__group"><div class="modal-feedback__box" style="text-align:center;color:var(--sb-muted);padding:20px;">暂无详细反馈内容</div></div>';
 
@@ -5016,18 +5088,15 @@ function renderStudyProfile(student, allClasses) {
       classCounter++;
       var isFirstClass = classCounter === 1; // 仅最新一节课默认展开
       var collapseId = 'cls-fb-' + c.id;
-      var hasFb = c.fb_vocab || c.fb_patterns || c.fb_grammar ||
-                  c.fb_pronunciation_errors || c.fb_grammar_errors ||
-                  c.fb_homework || c.fb_teacher_message || c.fb_next_preview ||
-                  c.fb_recording || c.content || c.homework;
       var isTrialWithReport = c.is_trial === 1 && window_allAssessments && window_allAssessments.some(function(a) { return parseInt(a.class_id) === parseInt(c.id); });
+      var hasFb = spHasFeedback(c, isTrialWithReport);
       var globalIdx = window_allPastClasses ? window_allPastClasses.indexOf(c) : -1;
 
       var spSearchText = [c.date, c.teacher_name, c.subject, getBookName(c.textbook_code), c.textbook_code,
-        c.unit_number, c.fb_unit, c.fb_lesson, c.content, c.homework, c.notes, c.feedback,
+        c.unit_number, c.fb_unit, c.fb_lesson, c.content, c.homework, c.feedback,
         c.fb_vocab, c.fb_patterns, c.fb_grammar, c.fb_pronunciation_errors, c.fb_grammar_errors,
         c.fb_homework, c.fb_teacher_message, c.fb_next_preview].filter(Boolean).join(' ');
-      histHtml += '<div class="sp-card" data-search="' + escapeAttr(spSearchText.toLowerCase()) + '" style="margin-bottom:12px;padding:16px 18px;">';
+      histHtml += '<div class="sp-card" data-status="' + escapeAttr(c.status || '') + '" data-teacher="' + escapeAttr((c.teacher_name || '').toLowerCase()) + '" data-date="' + escapeAttr(c.date || '') + '" data-search="' + escapeAttr(spSearchText.toLowerCase()) + '" style="margin-bottom:12px;padding:16px 18px;">';
       
       // Card Summary Header (Clickable to toggle)
       histHtml += '<div class="sp-card-summary" onclick="toggleCollapse(\'' + collapseId + '\')">';
@@ -5036,7 +5105,7 @@ function renderStudyProfile(student, allClasses) {
       histHtml += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">';
       histHtml += '<span class="sp-card-date" style="font-size:15px;">' + (c.date || '') + ' ' + formatTime(c.start_time) + '</span>';
       if (c.is_trial) histHtml += '<span class="trial-badge">体验</span>';
-      var statusLabels = { completed: '✅ 已完课', absent: '❌ 缺勤', cancelled: '🚫 已取消', scheduled: '📅 已排课' };
+      var statusLabels = { completed: '✅ 已完课', absent: '❌ 缺勤', cancelled: '🚫 已取消', scheduled: '📅 已排课', in_progress: '🟢 上课中' };
       histHtml += '<span style="font-size:12px;color:var(--sb-muted);margin-left:4px;">' + spEsc(statusLabels[c.status] || c.status) + '</span>';
       histHtml += '</div>';
       histHtml += '<div style="font-size:12px;color:var(--sb-muted);margin-top:4px;">';
@@ -5060,7 +5129,7 @@ function renderStudyProfile(student, allClasses) {
       // Toggle Action
       histHtml += '<div style="display:flex;align-items:center;gap:8px;">';
       if (hasFb || isTrialWithReport) {
-        histHtml += '<button class="sp-toggle-btn" type="button">';
+        histHtml += '<button class="sp-toggle-btn" type="button" aria-expanded="' + (isFirstClass ? 'true' : 'false') + '" aria-controls="' + collapseId + '" style="min-height:44px;">';
         histHtml += '<span id="' + collapseId + '-txt">' + (isFirstClass ? '收起反馈 ▲' : '查看反馈 ▼') + '</span>';
         histHtml += '</button>';
       }
@@ -5097,7 +5166,7 @@ function renderStudyProfile(student, allClasses) {
         if (isCardUnitAligned && wbCodeCard && wbUnitCard) {
           hasWbPages = true;
           var cachedCardPages = window_unitPagesCache[wbCodeCard + ':' + wbUnitCard];
-          wbPageCount = cachedCardPages ? cachedCardPages.length : 4;
+          wbPageCount = cachedCardPages ? cachedCardPages.length : 0; // 未知不编 4 页，异步加载后以真实页数显示
         } else if (wbCodeCard) {
           if (c.page_from && c.page_to) {
             wbFrom = parseInt(c.page_from, 10);
@@ -5113,18 +5182,19 @@ function renderStudyProfile(student, allClasses) {
           wbPageCount = hasWbPages ? (wbTo - wbFrom + 1) : 0;
         }
         var totalMaterialPages = tbPageCount + wbPageCount;
-        var hasMaterials = totalMaterialPages > 0;
+        var hasMaterials = totalMaterialPages > 0 || hasWbPages;
 
         // 如果本节课有切片，提供二合一分栏选项卡，把教材与作业彻底划入独立专区
         if (hasMaterials) {
           histHtml += '<div class="sp-card-subtabs">';
           histHtml += '<button type="button" class="sp-card-subtab active" id="subtab-btn-summary-' + c.id + '" onclick="switchCardSubtab(\'' + c.id + '\', \'summary\')"><span>📝 课后总结</span></button>';
-          histHtml += '<button type="button" class="sp-card-subtab" id="subtab-btn-materials-' + c.id + '" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')"><span>📖 教材与作业 (' + totalMaterialPages + '页)</span></button>';
+          histHtml += '<button type="button" class="sp-card-subtab" id="subtab-btn-materials-' + c.id + '" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')"><span>📖 教材与作业' + (totalMaterialPages > 0 ? ' (' + totalMaterialPages + '页)' : '') + '</span></button>';
           histHtml += '</div>';
         }
 
         // ==================== PANE 1: 📝 课后总结 (默认激活，纯文本与重点高亮，无大图干扰) ====================
         histHtml += '<div id="card-pane-summary-' + c.id + '" class="card-pane-summary">';
+        histHtml += spScoreHtml(c);
 
         // 📚 词汇
         if (c.fb_vocab) {
@@ -5185,7 +5255,7 @@ function renderStudyProfile(student, allClasses) {
             histHtml += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">';
             histHtml += '<span style="font-size:12px;font-weight:700;color:#374151;display:flex;align-items:center;gap:4px;"><span>📝</span> <span>Homework 课后作业</span></span>';
             if (hasMaterials) {
-              histHtml += '<span style="font-size:12px;color:#4F46E5;font-weight:600;cursor:pointer;" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')">👉 查看配套练习册 (' + wbPageCount + '页)</span>';
+              histHtml += '<button type="button" style="font-size:12px;color:#4F46E5;font-weight:600;cursor:pointer;border:none;background:none;min-height:32px;" onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')">👉 查看配套练习册' + (wbPageCount > 0 ? ' (' + wbPageCount + '页)' : '') + '</button>';
             }
             histHtml += '</div>';
             histHtml += '<div style="background:#FFFDF7;border:1px solid #FEF3C7;border-left:3.5px solid #F59E0B;padding:9px 12px;border-radius:8px;font-size:13px;color:#92400E;line-height:1.6;white-space:pre-wrap;word-break:break-word;">' + spEsc(c.fb_homework) + '</div>';
@@ -5210,7 +5280,7 @@ function renderStudyProfile(student, allClasses) {
           histHtml += '<div onclick="switchCardSubtab(\'' + c.id + '\', \'materials\')" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#EEF2FF 0%,#F5F3FF 100%);border:1px dashed #A5B4FC;padding:9px 12px;border-radius:8px;margin:8px 0 10px;transition:all 0.2s ease;">';
           histHtml += '<div style="display:flex;align-items:center;gap:7px;">';
           histHtml += '<span style="font-size:16px;">📖</span>';
-          histHtml += '<div><div style="font-size:12px;font-weight:700;color:#3730A3;">配套教材与练习册切片已就绪 (共 ' + totalMaterialPages + ' 页)</div><div style="font-size:12px;color:#6366F1;">已单独划分至专属资料区，点击立即查看切片原图 ➔</div></div>';
+          histHtml += '<div><div style="font-size:12px;font-weight:700;color:#3730A3;">配套教材与练习册切片' + (totalMaterialPages > 0 ? '已就绪 (共 ' + totalMaterialPages + ' 页)' : '加载中') + '</div><div style="font-size:12px;color:#6366F1;">已单独划分至专属资料区，点击立即查看切片原图 ➔</div></div>';
           histHtml += '</div>';
           histHtml += '<span style="font-size:12px;font-weight:700;color:#4F46E5;background:#fff;padding:3px 8px;border-radius:6px;box-shadow:0 1px 3px rgba(79,70,229,0.12);flex-shrink:0;">去查看</span>';
           histHtml += '</div>';
@@ -5320,7 +5390,8 @@ function renderStudyProfile(student, allClasses) {
         }
 
         histHtml += '<div style="display:flex;gap:8px;margin-top:10px;">';
-        histHtml += '<button class="sp-share-btn" style="position:static;padding:5px 12px;font-size:12px;background:linear-gradient(135deg,#F5A623,#E26B31);color:#fff;border:none;" onclick="spShareCard(this)">📸 分享海报</button>';
+        histHtml += '<button class="sp-share-btn" style="position:static;padding:5px 12px;font-size:12px;background:linear-gradient(135deg,#F5A623,#E26B31);color:#fff;border:none;min-height:44px;" onclick="spShareCard(this)">📸 分享海报</button>';
+        histHtml += '<button type="button" class="sp-share-btn" style="position:static;padding:5px 12px;font-size:12px;min-height:44px;" onclick="spRequestCorrection(\'' + escapeAttr(c.date || '') + '\',\'' + escapeAttr(c.teacher_name || '').replace(/'/g, "\\'") + '\',' + parseInt(c.id, 10) + ')">反馈有误？申请纠错</button>';
         if (globalIdx >= 0) {
           histHtml += '<button class="sp-share-btn" style="position:static;padding:5px 12px;font-size:12px;" onclick="showViewFeedback(' + globalIdx + ')">弹窗详情</button>';
         }
@@ -5484,7 +5555,7 @@ function renderStudyProfile(student, allClasses) {
       } else if (r.score_listening || r.score_speaking || r.score_interaction || r.score_pronunciation) {
         var starStr = function(val) {
           var s = '';
-          for (var i = 1; i <= 5; i++) s += '<span style="color:' + (i <= (val || 5) ? '#F5A623' : '#D1D5DB') + ';font-size:14px;">★</span>';
+          if (!(val > 0)) return '<span style="color:var(--sb-muted);font-size:12px;">未评级</span>'; for (var i = 1; i <= 5; i++) s += '<span style="color:' + (i <= val ? '#F5A623' : '#D1D5DB') + ';font-size:14px;">★</span>';
           return s;
         };
         rpHtml += '<div style="margin-bottom:12px;padding:12px 14px;background:#FAF5FF;border:1px solid rgba(139,92,246,0.15);border-radius:10px;">';
@@ -5670,12 +5741,9 @@ function renderStudyProfile(student, allClasses) {
   }
 
   // === 目标里程碑进度计算（严格基于正式课，体验课不计入） ===
-  var nextMilestone = 8;
-  if (regularLessons >= 8 && regularLessons < 30) nextMilestone = 30;
-  else if (regularLessons >= 30 && regularLessons < 60) nextMilestone = 60;
-  else if (regularLessons >= 60) nextMilestone = Math.ceil((regularLessons + 1) / 10) * 10;
-
-  var prevMilestone = nextMilestone === 8 ? 0 : (nextMilestone === 30 ? 8 : (nextMilestone === 60 ? 30 : 60));
+  var MILESTONES = [8, 30, 60, 100]; // 真实里程碑，不自创 70/80…
+  var nextMilestone = MILESTONES.find(function(m){ return regularLessons < m; }) || 100;
+  var prevMilestone = MILESTONES[MILESTONES.indexOf(nextMilestone) - 1] || 0;
   var diffTotal = nextMilestone - prevMilestone;
   var diffDone = regularLessons - prevMilestone;
   var pct = Math.min(100, Math.max(0, Math.round((diffDone / diffTotal) * 100)));
@@ -5779,16 +5847,48 @@ function spApplyHistorySearch() {
   var kw = (input.value || '').trim().toLowerCase();
   var clearBtn = document.getElementById('sp-history-search-clear');
   if (clearBtn) clearBtn.style.display = kw ? 'block' : 'none';
-  var cards = list.querySelectorAll('.sp-card[data-search]');
+  var statusSel = document.getElementById('sp-history-status');
+  var sortSel = document.getElementById('sp-history-sort');
+  var statusFilter = statusSel ? statusSel.value : '';
+  var cards = Array.prototype.slice.call(list.querySelectorAll('.sp-card[data-search]'));
+  // 排序：按 data-date/data-teacher 重排卡片（月份头在非默认排序时隐藏，见下）
+  var sortBy = sortSel ? sortSel.value : 'date_desc';
+  cards.sort(function(a, b) {
+    if (sortBy === 'teacher') return (a.getAttribute('data-teacher') || '').localeCompare(b.getAttribute('data-teacher') || '') || (b.getAttribute('data-date') || '').localeCompare(a.getAttribute('data-date') || '');
+    if (sortBy === 'date_asc') return (a.getAttribute('data-date') || '').localeCompare(b.getAttribute('data-date') || '');
+    return (b.getAttribute('data-date') || '').localeCompare(a.getAttribute('data-date') || '');
+  });
+  cards.forEach(function(card) { list.appendChild(card); });
   var visible = 0;
   cards.forEach(function(card) {
-    var hit = !kw || (card.getAttribute('data-search') || '').indexOf(kw) !== -1;
+    var hit = (!kw || (card.getAttribute('data-search') || '').indexOf(kw) !== -1)
+      && (!statusFilter || card.getAttribute('data-status') === statusFilter);
     card.style.display = hit ? '' : 'none';
     if (hit) visible++;
+    // 查找高亮：仅在卡片头部日期/老师文本节点上标 mark，先清旧高亮
+    card.querySelectorAll('mark.sp-hl').forEach(function(m){ m.replaceWith(document.createTextNode(m.textContent)); });
+    if (kw && hit) {
+      var head = card.querySelector('.sp-card-summary');
+      if (head) {
+        var walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+        var nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(function(node) {
+          var idx = node.nodeValue.toLowerCase().indexOf(kw);
+          if (idx === -1) return;
+          var mark = document.createElement('mark'); mark.className = 'sp-hl';
+          mark.style.background = '#FDE68A'; mark.textContent = node.nodeValue.slice(idx, idx + kw.length);
+          var after = document.createTextNode(node.nodeValue.slice(idx + kw.length));
+          node.nodeValue = node.nodeValue.slice(0, idx);
+          node.parentNode.insertBefore(mark, node.nextSibling);
+          node.parentNode.insertBefore(after, mark.nextSibling);
+        });
+      }
+    }
   });
   // 月份头：其下无可见卡片则隐藏
   var headers = list.querySelectorAll('.sp-month-header');
   headers.forEach(function(h) {
+    if (sortBy !== 'date_desc') { h.style.display = 'none'; return; }
     var el = h.nextElementSibling, any = false;
     while (el && !el.classList.contains('sp-month-header')) {
       if (el.classList.contains('sp-card') && el.style.display !== 'none') { any = true; break; }
@@ -5814,9 +5914,11 @@ function spApplyHistorySearch() {
     reportBox.innerHTML = html;
   }
   var countEl = document.getElementById('sp-history-search-count');
-  if (countEl) countEl.textContent = kw ? (visible + ' 节' + (reportHits ? ' · ' + reportHits + ' 份报告' : '')) : '';
+  if (countEl) countEl.textContent = (kw || statusFilter) ? (visible + ' 节' + (reportHits ? ' · ' + reportHits + ' 份报告' : '')) : '';
+  var liveEl = document.getElementById('sp-history-live');
+  if (liveEl) liveEl.textContent = (kw || statusFilter) ? ('筛选出 ' + visible + ' 节课') : '';
   var emptyEl = document.getElementById('sp-history-empty');
-  if (emptyEl) emptyEl.style.display = (kw && visible === 0 && reportHits === 0) ? 'block' : 'none';
+  if (emptyEl) emptyEl.style.display = ((kw || statusFilter) && visible === 0 && reportHits === 0) ? 'block' : 'none';
 }
 function spClearHistorySearch() {
   var input = document.getElementById('sp-history-search-input');
@@ -5967,15 +6069,16 @@ loadStudentData();
 // ===== Assessment & Progress Reports =====
 async function loadAssessments(studentId) {
   try {
-    var resp = await apiGet('/assessments?student_id=' + studentId + '&status=published&page_size=50');
-    var data = resp.data && resp.data.data ? resp.data.data : (resp.data || []);
-    window_allAssessments = data;
-
+    window_allAssessments = await spFetchAllPages('/assessments?student_id=' + studentId + '&status=published', 100);
     // 同时加载已发布的阶段报告 (延时发布审核期内的报告对家长暂不可见)
-    var prResp = await apiGet('/progress-reports?student_id=' + studentId + '&status=published&page_size=50');
-    var prData = prResp.data && prResp.data.data ? prResp.data.data : (prResp.data || []);
-    window_progressReports = prData;
-  } catch(e) { console.error('Assessments load error:', e); }
+    window_progressReports = await spFetchAllPages('/progress-reports?student_id=' + studentId + '&status=published', 100);
+  } catch(e) {
+    window_allAssessments = window_allAssessments || [];
+    window_progressReports = window_progressReports || [];
+    var list = document.getElementById('sp-reports-list');
+    if (list) list.innerHTML = '<div role="alert" style="padding:16px;text-align:center;color:#B45309;">成长报告加载失败：' + spEsc(e.message || '未知错误') + ' <button type="button" onclick="loadStudentData()" style="border:none;background:none;color:#2563EB;cursor:pointer;font-weight:700;min-height:44px;">重试</button></div>';
+    if (window.toast) window.toast('成长报告加载失败：' + (e.message || '未知错误'), 'error');
+  }
 }
 
 function renderAssessments(list) {
@@ -5998,6 +6101,7 @@ function viewProgressReport(reportId) {
 
 function buildProgressReportHTML(r) {
   function starHTML(val) {
+    if (!(val > 0)) return '<span style="color:var(--sb-muted);">未评级</span>';
     var h = '<span class="stars-readonly">';
     for (var i = 1; i <= 5; i++) h += '<span class="star ' + (i <= val ? 'active' : '') + '">★</span>';
     return h + '</span>';
@@ -6080,10 +6184,10 @@ function buildProgressReportHTML(r) {
     h += '<div class="dim-card" style="margin-bottom:0;">';
     h += '<div class="dim-header"><span class="dim-icon">⭐</span>核心能力维度评级 Core Dimensional Ratings</div>';
     h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 28px;">';
-    h += '<div class="dim-item"><span class="dim-label">🎧 听力理解 (Listening)</span>' + starHTML(r.score_listening || 5) + '</div>';
-    h += '<div class="dim-item"><span class="dim-label">🗣️ 口语表达 (Speaking)</span>' + starHTML(r.score_speaking || 5) + '</div>';
-    h += '<div class="dim-item"><span class="dim-label">🌟 课堂互动 (Engagement)</span>' + starHTML(r.score_interaction || 5) + '</div>';
-    h += '<div class="dim-item"><span class="dim-label">🔤 自然拼读 (Phonics)</span>' + starHTML(r.score_pronunciation || 5) + '</div>';
+    h += '<div class="dim-item"><span class="dim-label">🎧 听力理解 (Listening)</span>' + starHTML(r.score_listening) + '</div>';
+    h += '<div class="dim-item"><span class="dim-label">🗣️ 口语表达 (Speaking)</span>' + starHTML(r.score_speaking) + '</div>';
+    h += '<div class="dim-item"><span class="dim-label">🌟 课堂互动 (Engagement)</span>' + starHTML(r.score_interaction) + '</div>';
+    h += '<div class="dim-item"><span class="dim-label">🔤 自然拼读 (Phonics)</span>' + starHTML(r.score_pronunciation) + '</div>';
     h += '</div></div></div>';
   }
 
@@ -6179,6 +6283,7 @@ function viewAssessmentReport(assessmentId) {
 
 function buildReportHTML(a) {
   function starHTML(val) {
+    if (!(val > 0)) return '<span style="color:var(--sb-muted);">未评级</span>';
     var h = '<span class="stars-readonly">';
     for (var i = 1; i <= 5; i++) h += '<span class="star ' + (i <= val ? 'active' : '') + '">★</span>';
     return h + '</span>';
@@ -6204,7 +6309,7 @@ function buildReportHTML(a) {
   h += '<div class="info-item"><div class="info-label">学生姓名 / Student Name</div><div class="info-value">' + escapeHtml(sName) + (enName ? ' (' + escapeHtml(enName) + ')' : '') + '</div></div>';
   h += '<div class="info-item"><div class="info-label">授课教师 / Teacher</div><div class="info-value">' + escapeHtml(a.teacher_name || '-') + '</div></div>';
   h += '<div class="info-item"><div class="info-label">上课日期 / Date & Time</div><div class="info-value">' + (a.class_date || '') + ' ' + formatTime(a.start_time) + '-' + formatTime(a.end_time) + '</div></div>';
-  h += '<div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">' + escapeHtml(a.subject || '英语') + '</div></div>';
+  h += '<div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">' + escapeHtml(a.subject || '未填写') + '</div></div>';
   h += '</div>';
 
   // Dimensions (精简后: 3个维度, 4项)

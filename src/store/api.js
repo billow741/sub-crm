@@ -200,7 +200,7 @@ export async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?
   let page = 1;
   let firstResult = null;
   for (;;) {
-    const query = new URLSearchParams({ ...params, page, page_size: pageSize }).toString();
+    const query = new URLSearchParams({ ...params, page, pageSize, page_size: pageSize }).toString();
     const result = await request(`${endpoint}?${query}`);
     if (!firstResult) firstResult = result;
     const rows = pick(result);
@@ -334,8 +334,11 @@ export const classOps = {
     return rows;
   },
   // Returns full response including pagination meta
+  // 分页/搜索契约（与后端协调）：page / pageSize / search；同时带 page_size 兼容旧后端。
+  // extraParams 可含 org_id/status/teacher/date_from/date_to/feedback/sort，后端不支持时由调用方兜底。
   getPage: async (page = 1, pageSize = 20, extraParams = {}) => {
-    const queryParams = { page, page_size: pageSize, ...extraParams };
+    const clean = Object.fromEntries(Object.entries(extraParams).filter(([, v]) => v !== '' && v != null));
+    const queryParams = { page, pageSize, page_size: pageSize, ...clean };
     const query = new URLSearchParams(queryParams).toString();
     const result = await request(`/classes?${query}`);
     return result.data || { data: [], pagination: { total: 0, pages: 0 } };

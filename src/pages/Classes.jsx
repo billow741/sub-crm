@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Calendar, Plus, Trash2, Clock, Search, CheckCircle, XCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, UserX, AlertTriangle } from 'lucide-react';
+import { Calendar, Plus, Trash2, Clock, Search, CheckCircle, X, XCircle, MessageSquare, FileText, ChevronLeft, ChevronRight, Filter, UserX, AlertTriangle } from 'lucide-react';
 import { classOps, studentOps, packageOps, teacherOps } from '../store';
 import { useSearchParams } from 'react-router-dom';
 import { organizationOps, API_BASE_URL } from '../store/api';
@@ -12,7 +12,17 @@ import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { fetchAllPages } from '../store/api';
 import { showToast } from '../components/toast';
-import { hasFeedbackBody, feedbackState } from '../utils/feedback';
+import { hasFeedback, hasFeedbackBody, hasAnyScore, scoreList, feedbackState } from '../utils/feedback';
+
+// 查找高亮：命中片段用 <mark> 标出（纯文本切分，不拼 HTML）
+function Highlight({ text, kw }) {
+  const t = String(text ?? '');
+  const k = String(kw || '').trim();
+  if (!k) return t;
+  const i = t.toLowerCase().indexOf(k.toLowerCase());
+  if (i < 0) return t;
+  return <>{t.slice(0, i)}<mark className="bg-yellow-200 text-inherit rounded-sm px-0.5">{t.slice(i, i + k.length)}</mark>{t.slice(i + k.length)}</>;
+}
 import { ALLOWED_DURATIONS, isActionableStatus, localDateKey, validateScheduleWindow, endTimeOf, extractConflictError, extractWarning, classActionErrorMessage } from '../utils/schedule';
 import { loadAlertIgnores } from '../utils/alertIgnores';
 
@@ -33,6 +43,15 @@ function Classes({ forceOrgId } = {}) {
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [loadWarnings, setLoadWarnings] = useState([]); // 非致命加载失败显式提示，不静默伪装无数据
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [serverTotal, setServerTotal] = useState(null); // 后端分页 total（默认浏览模式）
+  const [serverMissingCount, setServerMissingCount] = useState(null);
+  const [sortBy, setSortBy] = useState('date_desc');
+  const [knownTeachers, setKnownTeachers] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null); // 删课预检弹窗
+  const [deleteAck, setDeleteAck] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const pageSize = 20;
   const [newClass, setNewClass] = useState({
     studentId: '',
@@ -52,7 +71,8 @@ function Classes({ forceOrgId } = {}) {
   const [addForceReason, setAddForceReason] = useState('');
   const [actionBusyId, setActionBusyId] = useState(null);
   const [addClassKey, setAddClassKey] = useState('');
-  useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
+  useEffect(() => { teacherOps.getAll().then((l) => setTeachers(Array.isArray(l) ? l : [])).catch((e) => setLoadWarnings((w) => [...w, `教师列表加载失败，补录选老师可能不全：${e.message || '未知错误'}`])); }, []);
+  useEffect(() => { const t = setTimeout(() => { setDebouncedSearch(searchTerm.trim()); setCurrentPage(1); }, 300); return () => clearTimeout(t); }, [searchTerm]);
   useEffect(() => {
     if (forceOrgId) { setSelectedOrgState(String(forceOrgId)); setSelectedOrg(String(forceOrgId)); }
   }, [forceOrgId]);
@@ -60,27 +80,47 @@ function Classes({ forceOrgId } = {}) {
   const [assessments, setAssessments] = useState([]);
   const [ignoredFeedbackIds, setIgnoredFeedbackIds] = useState(new Set());
 
+  const hasQuickFilter = !!(quickFilter.teacher || quickFilter.status || quickFilter.dateRange || quickFilter.feedback);
+  // 数据流（C 分页/搜索接后端）：默认浏览走后端分页 page/pageSize/search；
+  // 搜索或快捷筛选时把 search 交后端并拉全命中集再本地筛选/分页——
+  // 旧后端若忽略 search，本地再过滤一遍，不产生假阴性；后端实现后命中集自动变小。
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setLoadError('');
+      const warnings = [];
       const classParams = {};
       if (selectedOrg) classParams.org_id = selectedOrg;
-      const [classesData, studentsData, packagesData, ignores] = await Promise.all([
-        classOps.getAll(classParams),
+      if (debouncedSearch) classParams.search = debouncedSearch;
+      const fullSet = hasQuickFilter || !!debouncedSearch;
+      let classesData;
+      let total = null;
+      const [studentsData, packagesData, ignores] = await Promise.all([
         studentOps.getAll(),
         packageOps.getAll(),
         loadAlertIgnores()
       ]);
       setIgnoredFeedbackIds(ignores.overdueFeedback);
+      if (fullSet) {
+        classesData = await classOps.getAll(classParams);
+      } else {
+        const res = await classOps.getPage(currentPage, pageSize, { ...classParams, sort: sortBy });
+        classesData = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        total = res?.pagination?.total ?? null;
+        // 欠反馈计数走后端 feedback=missing 的 total；后端未支持时不编数，按钮不显数字
+        try {
+          const miss = await classOps.getPage(1, 1, { ...(selectedOrg ? { org_id: selectedOrg } : {}), feedback: 'missing' });
+          setServerMissingCount(miss?.pagination?.total ?? null);
+        } catch { setServerMissingCount(null); }
+      }
+      if (!fullSet && Array.isArray(classesData) && classesData.length === 0 && currentPage > 1 && total > 0) { setCurrentPage(currentPage - 1); return; }
+      setServerTotal(total);
 
-      // 加载评估报告
       try {
         const { rows: aData } = await fetchAllPages('/assessments', { page_size: 1000 });
         setAssessments(Array.isArray(aData) ? aData : []);
-      } catch(e) { console.error('Load assessments:', e); }
+      } catch(e) { warnings.push(`评估报告加载失败，欠反馈/报告口径可能不准：${e.message || '未知错误'}`); }
 
-      // 转换字段名 snake_case -> camelCase
       const normalizedClasses = (Array.isArray(classesData) ? classesData : []).map(cls => ({
         ...cls,
         studentId: cls.student_id ?? cls.studentId,
@@ -93,23 +133,31 @@ function Classes({ forceOrgId } = {}) {
         startTime: cls.start_time,
         endTime: cls.end_time,
       }));
+      const sorters = {
+        date_desc: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.startTime || '').localeCompare(String(a.startTime || '')),
+        date_asc: (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.startTime || '').localeCompare(String(b.startTime || '')),
+        teacher: (a, b) => String(a.teacherName || a.teacher || '').localeCompare(String(b.teacherName || b.teacher || ''), 'zh') || String(b.date || '').localeCompare(String(a.date || '')),
+        student: (a, b) => String(a.studentName || '').localeCompare(String(b.studentName || ''), 'zh') || String(b.date || '').localeCompare(String(a.date || '')),
+      };
+      normalizedClasses.sort(sorters[sortBy] || sorters.date_desc);
 
-      const normalizedStudents = (Array.isArray(studentsData) ? studentsData : []).map(s => ({
-        ...s,
-        teacherId: s.teacher_id ?? s.teacherId,
+      const normalizedStudents = (Array.isArray(studentsData) ? studentsData : []).map(st => ({
+        ...st,
+        teacherId: st.teacher_id ?? st.teacherId,
       }));
 
-      setClasses(normalizedClasses.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      setClasses(normalizedClasses);
+      setKnownTeachers((prev) => [...new Set([...prev, ...normalizedClasses.map(c => (c.teacherName || c.teacher || '').trim()).filter(Boolean)])].sort());
       setStudents(normalizedStudents);
       setPackages(Array.isArray(packagesData) ? packagesData : []);
 
-      // 加载机构列表
       try {
         const orgsData = await organizationOps.getAll();
         setOrgs(Array.isArray(orgsData) ? orgsData : []);
-      } catch {
-        setOrgs([]);
+      } catch (e) {
+        warnings.push(`机构列表加载失败，所属机构可能显示为未知：${e.message || '未知错误'}`);
       }
+      setLoadWarnings(warnings);
     } catch (err) {
       console.error('Load error:', err);
       setClasses([]);
@@ -119,34 +167,21 @@ function Classes({ forceOrgId } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [selectedOrg]);
+  }, [selectedOrg, debouncedSearch, currentPage, hasQuickFilter, sortBy]);
 
   useEffect(() => {
     loadData();
-    if (orgs.length === 0) {
-      organizationOps.getAll().then(data => setOrgs(data)).catch(() => {});
-    }
-  }, [loadData, orgs.length]);
+  }, [loadData]);
 
   // orgId → orgName 映射
   const getOrgName = (orgId) => {
     if (!orgId) return '总部';
     const org = orgs.find(o => String(o.id) === String(orgId));
-    return org ? org.name : '总部';
+    return org ? org.name : `未知机构（#${orgId}）`; // 查不到不伪装总部
   };
 
   // 去重老师列表（不区分大小写，全大写保留，其他首字母大写）
-  const uniqueTeachers = useMemo(() => {
-    const seen = new Map();
-    classes.forEach(c => {
-      const t = (c.teacherName || c.teacher || '').trim();
-      if (t && !seen.has(t.toLowerCase())) {
-        // 保留原名用于匹配/显示（改大小写会让筛选对不上 teacherName，假阴性）
-        seen.set(t.toLowerCase(), t);
-      }
-    });
-    return [...seen.values()].sort();
-  }, [classes]);
+  const uniqueTeachers = knownTeachers;
 
   // 快捷日期范围
   const getDateRange = (range) => {
@@ -232,7 +267,7 @@ function Classes({ forceOrgId } = {}) {
     const matchesFeedback = !quickFilter.feedback || isMissingFeedback(cls);
     return matchesSearch && matchesTeacher && matchesStatus && matchesDate && matchesFeedback;
   });
-  const missingFeedbackCount = classes.filter(isMissingFeedback).length;
+  const missingFeedbackCount = (hasQuickFilter || debouncedSearch) ? classes.filter(isMissingFeedback).length : serverMissingCount;
 
   // 包A：原「添加上课记录」建幽灵课（无教师/时间、不扣时）。改为补录已完课：
   // 必选真教师+开始时间，complete_now 建课即完课原子扣时；in-flight+幂等键防重复提交。
@@ -284,16 +319,23 @@ function Classes({ forceOrgId } = {}) {
     }
   };
 
-  const handleDelete = async (id) => {
+  // 删课预检：先展示影响面（状态/课时/反馈/报告/录播），高影响须勾选确认才删
+  const handleDelete = (cls) => {
     if (isOrg) return;
-    if (!confirm('确定要删除这条上课记录吗？')) return;
+    setDeleteAck(false);
+    setDeleteTarget(cls);
+  };
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await classOps.delete(id);
+      await classOps.delete(deleteTarget.id);
       showToast('已删除上课记录', 'success');
+      setDeleteTarget(null);
       loadData();
     } catch (e) {
       showToast('删除失败：' + e.message, 'error');
-    }
+    } finally { setDeleting(false); }
   };
 
   // 状态快捷动作：取消 / 缺课（不扣时）/ 完课（扣时，仅管理员）；终态无动作
@@ -322,16 +364,12 @@ function Classes({ forceOrgId } = {}) {
   };
 
   // 分页计算
-  const totalPages = Math.ceil(filteredClasses.length / pageSize);
+  const fullSetMode = hasQuickFilter || !!debouncedSearch;
+  const totalCount = fullSetMode ? filteredClasses.length : (serverTotal ?? filteredClasses.length);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = startIndex + pageSize;
-  const paginatedClasses = filteredClasses.slice(startIndex, endIndex);
-
-  // 搜索时重置页码
-  useEffect(() => {
-    setCurrentPage(1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm]);
+  const paginatedClasses = fullSetMode ? filteredClasses.slice(startIndex, endIndex) : filteredClasses;
 
   const getStudentPackages = (studentId) => {
     return packages.filter(p => (p.student_id ?? p.studentId) === studentId);
@@ -342,7 +380,8 @@ function Classes({ forceOrgId } = {}) {
     scheduled: '待上课',
     cancelled: '已取消',
     absent: '缺课',
-    pending: '待确认'
+    pending: '待确认',
+    in_progress: '上课中'
   };
 
   const STATUS_VARIANTS = {
@@ -350,7 +389,8 @@ function Classes({ forceOrgId } = {}) {
     scheduled: 'primary',
     cancelled: 'default',
     absent: 'danger',
-    pending: 'warning'
+    pending: 'warning',
+    in_progress: 'primary'
   };
 
   return (
@@ -358,7 +398,7 @@ function Classes({ forceOrgId } = {}) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">上课记录</h1>
-          <p className="text-gray-500 mt-1">共 {classes.length} 条记录</p>
+          <p className="text-gray-500 mt-1">共 {totalCount} 条记录</p>
         </div>
         {!isOrg && (
           <Button onClick={() => { setAddClassKey(newIdempotencyKey('class-record')); setAddError(''); setAddConflicts(null); setAddForce(false); setAddForceReason(''); setShowAddModal(true); }} className="w-full sm:w-auto">
@@ -368,6 +408,13 @@ function Classes({ forceOrgId } = {}) {
         )}
       </div>
 
+{loadWarnings.length > 0 && (
+        <div role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-start justify-between gap-3">
+          <span>{loadWarnings.join('；')}</span>
+          <button type="button" onClick={loadData} className="shrink-0 font-medium underline min-h-[32px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded px-1">重试</button>
+        </div>
+      )}
+
       {/* 搜索 */}
       <Card className="mb-6">
         <CardContent className="p-4 md:p-6">
@@ -375,7 +422,7 @@ function Classes({ forceOrgId } = {}) {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
               <input
-                type="text"
+                type="search"
                 placeholder="搜索学生姓名、老师或日期..." aria-label="搜索上课记录"
                 value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
@@ -402,8 +449,8 @@ function Classes({ forceOrgId } = {}) {
                 {uniqueTeachers.map(t => (
                   <button
                     key={t}
-                    onClick={() => handleQuickFilter('teacher', t)}
-                    className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                    onClick={() => handleQuickFilter('teacher', t)} aria-pressed={quickFilter.teacher === t}
+                    className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                       quickFilter.teacher === t
                         ? 'bg-primary-600 text-white border-primary-600'
                         : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
@@ -419,8 +466,8 @@ function Classes({ forceOrgId } = {}) {
               {[...new Set(classes.map(c => c.status).filter(Boolean))].sort().map(s => ({ key: s, label: STATUS_LABELS[s] || s })).map(s => (
                 <button
                   key={s.key}
-                  onClick={() => handleQuickFilter('status', s.key)}
-                  className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                  onClick={() => handleQuickFilter('status', s.key)} aria-pressed={quickFilter.status === s.key}
+                  className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                     quickFilter.status === s.key
                       ? 'bg-primary-600 text-white border-primary-600'
                       : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
@@ -435,8 +482,8 @@ function Classes({ forceOrgId } = {}) {
               {[{ key: 'today', label: '今天' }, { key: 'thisWeek', label: '本周' }, { key: 'lastWeek', label: '上周' }, { key: 'thisMonth', label: '本月' }].map(d => (
                 <button
                   key={d.key}
-                  onClick={() => handleQuickFilter('dateRange', d.key)}
-                  className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                  onClick={() => handleQuickFilter('dateRange', d.key)} aria-pressed={quickFilter.dateRange === d.key}
+                  className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                     quickFilter.dateRange === d.key
                       ? 'bg-primary-600 text-white border-primary-600'
                       : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-primary-300 hover:text-primary-600'
@@ -450,9 +497,22 @@ function Classes({ forceOrgId } = {}) {
               <span className="text-xs font-medium text-gray-500 min-w-[40px]">反馈</span>
               <button onClick={() => handleQuickFilter('feedback', 'missing')} aria-pressed={quickFilter.feedback === 'missing'}
                 title="昨日及更早已完课未填反馈（口径同仪表盘待办）"
-                className={`px-3 py-1 text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${quickFilter.feedback === 'missing' ? 'bg-danger-500 text-white border-danger-500' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-danger-300 hover:text-danger-600'}`}>
-                欠反馈 {missingFeedbackCount}
+                className={`px-3 py-2 min-h-[40px] text-xs rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${quickFilter.feedback === 'missing' ? 'bg-danger-500 text-white border-danger-500' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-danger-300 hover:text-danger-600'}`}>
+                欠反馈{missingFeedbackCount == null ? '' : ` ${missingFeedbackCount}`}
               </button>
+            </div>
+
+            {/* 排序 */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-medium text-gray-500 min-w-[40px]">排序</span>
+              <select aria-label="排序方式" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
+                className="px-3 py-2 min-h-[40px] text-xs rounded-full border border-gray-200 bg-gray-50 text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                <option value="date_desc">日期新→旧</option>
+                <option value="date_asc">日期旧→新</option>
+                <option value="teacher">按老师</option>
+                <option value="student">按学生</option>
+              </select>
+              <span aria-live="polite" className="text-xs text-gray-400">{debouncedSearch ? `「${debouncedSearch}」命中 ${filteredClasses.length} 条` : ''}</span>
             </div>
           </div>
 
@@ -490,16 +550,17 @@ function Classes({ forceOrgId } = {}) {
           )}>
           <div className="overflow-x-auto">
               <table className="w-full text-sm sm:text-base whitespace-nowrap">
+                <caption className="sr-only">上课记录列表</caption>
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">日期</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">学生</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">课时</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden sm:table-cell">老师</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden lg:table-cell">所属机构</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">状态</th>
-                    <th className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">反馈</th>
-                    <th className="px-4 md:px-6 py-4 text-right font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">日期</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">学生</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">课时</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden sm:table-cell">老师</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500 hidden lg:table-cell">所属机构</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">状态</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-left font-medium text-gray-500">反馈</th>
+                    <th scope="col" className="px-4 md:px-6 py-4 text-right font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -521,7 +582,7 @@ function Classes({ forceOrgId } = {}) {
                         <td className="px-4 md:px-6 py-4">
                           <div className="flex items-center gap-2">
                             <Calendar size={16} className="text-gray-400" aria-hidden="true" />
-                            <span className="text-gray-800">{cls.date}</span>
+                            <span className="text-gray-800"><Highlight text={cls.date} kw={debouncedSearch} /></span>
                           </div>
                           <div className="text-xs text-gray-500 ml-6">{cls.startTime ? `${cls.startTime}${cls.endTime ? '-' + cls.endTime : ''}` : '无时间'}</div>
                         </td>
@@ -532,7 +593,7 @@ function Classes({ forceOrgId } = {}) {
                                 {displayName.charAt(0) || '学'}
                               </span>
                             </div>
-                            <span className="font-medium text-gray-800">{displayName}</span>
+                            <span className="font-medium text-gray-800"><Highlight text={displayName} kw={debouncedSearch} /></span>
                           </div>
                         </td>
                         <td className="px-4 md:px-6 py-4">
@@ -542,7 +603,7 @@ function Classes({ forceOrgId } = {}) {
                           </div>
                         </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600 hidden sm:table-cell">
-                          {cls.teacherName || cls.teacher || '-'}
+                          <Highlight text={cls.teacherName || cls.teacher || '-'} kw={debouncedSearch} />
                         </td>
                         <td className="px-4 md:px-6 py-4 hidden lg:table-cell">
                           <Badge variant="primary" className="bg-indigo-50 text-indigo-700">
@@ -563,7 +624,7 @@ function Classes({ forceOrgId } = {}) {
                             const title = st === 'done' ? '已反馈' : st === 'missing' ? '欠反馈' : st === 'ignored' ? '已忽略欠反馈' : '反馈待填';
                             return <span title={title} aria-label={title} className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />;
                           })()}
-                          {hasFeedbackBody(cls) ? (
+                          {hasFeedback(cls, assessmentClassIds.has(String(cls.id))) && (hasFeedbackBody(cls) || hasAnyScore(cls)) ? (
                             <button
                               onClick={() => setShowFeedbackModal(cls)}
                               className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded p-1 -ml-1"
@@ -594,24 +655,24 @@ function Classes({ forceOrgId } = {}) {
                               <>
                                 {!isOrg && (
                                   <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'completed')}
-                                    className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50" title="完课（扣时）" aria-label="完课">
+                                    className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50" title="完课（扣时）" aria-label="完课">
                                     <CheckCircle size={18} aria-hidden="true" />
                                   </button>
                                 )}
                                 <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'absent')}
-                                  className="p-2 text-violet-600 hover:bg-violet-50 rounded-lg disabled:opacity-50" title="缺课（不扣时）" aria-label="缺课">
+                                  className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-violet-600 hover:bg-violet-50 rounded-lg disabled:opacity-50" title="缺课（不扣时）" aria-label="缺课">
                                   <UserX size={18} aria-hidden="true" />
                                 </button>
                                 <button type="button" disabled={actionBusyId === cls.id} onClick={() => handleQuickAction(cls, 'cancelled')}
-                                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50" title="取消课程" aria-label="取消课程">
+                                  className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50" title="取消课程" aria-label="取消课程">
                                   <XCircle size={18} aria-hidden="true" />
                                 </button>
                               </>
                             )}
                             {!isOrg && (
                               <button
-                                onClick={() => handleDelete(cls.id)}
-                                className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
+                                onClick={() => handleDelete(cls)}
+                                className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
                                 aria-label="删除记录" title="删除记录"
                               >
                                 <Trash2 size={18} aria-hidden="true" />
@@ -632,7 +693,7 @@ function Classes({ forceOrgId } = {}) {
       {totalPages > 1 && (
         <div className="flex items-center justify-between mt-4 px-4">
           <div className="text-sm text-gray-500">
-            显示 {startIndex + 1}-{Math.min(endIndex, filteredClasses.length)} 条，共 {filteredClasses.length} 条
+            显示 {totalCount === 0 ? 0 : startIndex + 1}-{Math.min(endIndex, totalCount)} 条，共 {totalCount} 条
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -858,7 +919,7 @@ function Classes({ forceOrgId } = {}) {
                         <div key={item[0]} className="flex items-center justify-between py-1">
                           <span className="text-sm text-gray-600">{item[1]}</span>
                           <span className="text-lg tracking-tight">
-                            {[1,2,3,4,5].map(i => <span key={i} className={i <= (a[item[0]]||0) ? 'text-amber-400' : 'text-gray-300'}>★</span>)}
+                            {a[item[0]] ? [1,2,3,4,5].map(i => <span key={i} className={i <= a[item[0]] ? 'text-amber-400' : 'text-gray-300'}>★</span>) : <span className="text-sm text-gray-400">未评级</span>}
                           </span>
                         </div>
                       ))}
@@ -1042,6 +1103,20 @@ function Classes({ forceOrgId } = {}) {
                   </div>
                 );
               })() : null}
+              {/* 五维评分（未评显未评级，不编星） */}
+              {hasAnyScore(showFeedbackModal) && (
+                <div className="border rounded-lg p-3">
+                  <div className="font-medium text-gray-700 text-sm mb-2">⭐ 五维评分</div>
+                  {scoreList(showFeedbackModal).map((d) => (
+                    <div key={d.key} className="flex items-center justify-between py-1 text-sm">
+                      <span className="text-gray-600">{d.icon} {d.label}</span>
+                      {d.value == null ? <span className="text-gray-400">未评级</span> : (
+                        <span aria-label={`${d.label} ${d.value} 星`}>{[1,2,3,4,5].map(i => <span key={i} aria-hidden="true" className={i <= d.value ? 'text-amber-400' : 'text-gray-300'}>★</span>)}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               {/* 旧格式兼容：content/homework/notes */}
               {(showFeedbackModal.content || showFeedbackModal.homework || showFeedbackModal.notes) && !showFeedbackModal.fb_teacher_message && !showFeedbackModal.fb_vocab && (
                 <div className="border rounded-lg p-3">
@@ -1055,7 +1130,12 @@ function Classes({ forceOrgId } = {}) {
             )}
             </div>
 
-            <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3 justify-end shrink-0">
+            <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3 justify-end shrink-0 flex-wrap">
+              <Button variant="outline" className="mr-auto min-h-[44px]" onClick={async () => {
+                const text = `【反馈纠错申请】${showFeedbackModal.date || ''} ${showFeedbackModal.studentName || showFeedbackModal.student_name || ''} ${showFeedbackModal.teacherName || showFeedbackModal.teacher_name || showFeedbackModal.teacher || ''} 老师的课（记录#${showFeedbackModal.id}）反馈有误，请核对更正。`;
+                try { await navigator.clipboard.writeText(text); showToast('纠错申请已复制，可粘贴到家校沟通发送', 'success'); }
+                catch { showToast(text, 'info'); }
+              }}>反馈有误？申请纠错</Button>
               {isTrialReport && a && (
                 <Button
                   onClick={() => {
@@ -1064,7 +1144,7 @@ function Classes({ forceOrgId } = {}) {
                       {icon:'🎧',title:'理解能力 Comprehension',items:[['listening_conversation','理解与反应 Comprehension & Response']]},
                       {icon:'🌟',title:'课堂表现 Classroom Performance',items:[['classroom_interaction','参与度与互动 Engagement & Interaction']]},
                     ];
-                    const stars = (n) => [1,2,3,4,5].map(i => `<span class="star${i<=(n||0)?' active':''}">★</span>`).join('');
+                    const stars = (n) => n ? [1,2,3,4,5].map(i => `<span class="star${i<=n?' active':''}">★</span>`).join('') : '<span>未评级</span>';
                     const win = window.open('', '_blank');
                     if (!win) { showToast('浏览器拦截了打印窗口，请允许本站弹窗后重试', 'error'); return; }
                     win.opener = null; // 打印窗与管理端隔离，防同源脚本回读 token
@@ -1135,7 +1215,7 @@ body { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif
     <div class="info-item"><div class="info-label">学生姓名 / Student Name</div><div class="info-value">${esc(showFeedbackModal.studentName||'未知')}</div></div>
     <div class="info-item"><div class="info-label">授课教师 / Teacher</div><div class="info-value">${esc(showFeedbackModal.teacherName||showFeedbackModal.teacher||'-')}</div></div>
     <div class="info-item"><div class="info-label">上课日期 / Date</div><div class="info-value">${esc(showFeedbackModal.date||'-')}</div></div>
-    <div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">${esc(a.subject||'英语')}</div></div>
+    <div class="info-item"><div class="info-label">课程科目 / Subject</div><div class="info-value">${esc(a.subject||'未填写')}</div></div>
   </div>
   <div class="dimensions">
   ${dims.map(dim => `
@@ -1180,6 +1260,47 @@ body { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif
       })()}
 
       {/* 📹 视频悬浮播放模态框 (Floating Video Lightbox) */}
+{deleteTarget && (() => {
+        const hasFb = hasFeedback(deleteTarget, assessmentClassIds.has(String(deleteTarget.id)));
+        const hasReport = assessmentClassIds.has(String(deleteTarget.id));
+        const hasRec = !!(deleteTarget.fb_recording_r2_key || deleteTarget.fb_recording);
+        const highImpact = deleteTarget.status === 'completed' || hasFb || hasReport || hasRec;
+        const rows = [
+          ['日期', `${deleteTarget.date || '-'} ${deleteTarget.startTime || ''}`],
+          ['学生', deleteTarget.studentName || deleteTarget.student_name || '-'],
+          ['老师', deleteTarget.teacherName || deleteTarget.teacher || '-'],
+          ['状态', STATUS_LABELS[deleteTarget.status] || deleteTarget.status || '-'],
+          ['课时', `${deleteTarget.hours ?? '-'} 节${deleteTarget.status === 'completed' ? '（已完课，删除后须核对课时流水与余额是否回滚）' : ''}`],
+          ['课堂反馈', hasFb ? '已录入，删除后一并消失' : '未录入'],
+          ['评估报告', hasReport ? '有关联报告，删除后报告将成孤儿，请先确认处置' : '无'],
+          ['录播', hasRec ? '有录播记录，删除后家长将无法回放' : '无'],
+        ];
+        return (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="删除上课记录预检">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
+            <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2"><AlertTriangle className="text-danger-500" size={20} aria-hidden="true" />删除前预检</h2>
+            <dl className="mt-4 space-y-2 text-sm">
+              {rows.map(([k, v]) => (
+                <div key={k} className="flex gap-3"><dt className="w-20 shrink-0 text-gray-500">{k}</dt><dd className="text-gray-800">{v}</dd></div>
+              ))}
+            </dl>
+            {highImpact && (
+              <label className="mt-4 flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+                <input type="checkbox" checked={deleteAck} onChange={(e) => setDeleteAck(e.target.checked)} className="mt-1 w-5 h-5" />
+                我已核对以上影响，确认删除且不可恢复
+              </label>
+            )}
+            <div className="mt-6 flex gap-3 justify-end">
+              <Button variant="outline" className="min-h-[44px]" onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button variant="danger" className="min-h-[44px]" disabled={deleting || (highImpact && !deleteAck)} onClick={confirmDelete}>
+                {deleting ? '删除中…' : '确认删除'}
+              </Button>
+            </div>
+          </div>
+        </div>
+        );
+      })()}
+
       {videoModal && (
         <div
           className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-[100] p-4 animate-in fade-in duration-200"
