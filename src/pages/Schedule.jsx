@@ -37,15 +37,15 @@ const getStatusStyle = (status) => {
         bg: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/80', 
         text: 'text-emerald-800', 
         subtext: 'text-emerald-600',
-        icon: <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" /> 
+        icon: <CheckCircle size={14} strokeWidth={2} className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" /> 
       };
     case 'scheduled':
-      // 待上课用饱和暖橙/琥珀，与已完成的浅绿拉开色相+明度双重对比（Roger 不要蓝色）
+      // 待上课用淡黄底，与已完成的浅绿同明度；靠色相区分，不靠饱和度抢眼
       return {
-        bg: 'bg-amber-200 border-amber-500 border-l-4 border-l-amber-600 hover:bg-amber-300/70',
-        text: 'text-amber-950',
-        subtext: 'text-amber-800',
-        icon: <Clock className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
+        bg: 'bg-amber-50 border-amber-200 border-l-4 border-l-amber-400 hover:bg-amber-100/80',
+        text: 'text-amber-900',
+        subtext: 'text-amber-700',
+        icon: <Clock size={14} strokeWidth={1.75} className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
       };
     case 'cancelled':
       return {
