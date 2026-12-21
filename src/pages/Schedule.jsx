@@ -159,12 +159,12 @@ export default function Schedule({ forceOrgId } = {}) {
     }
   }, [teachers, selectedOrg]);
 
-  // 一周 7 列（Roger 定版，翻周看下周）
+  // 两周 14 列（Roger 定版，翻页 ±14 天）
   const getWeek = () => {
     const startOfWeek = new Date(currentDate);
     const dayOfWeek = currentDate.getDay() === 0 ? 6 : currentDate.getDay() - 1;
     startOfWeek.setDate(currentDate.getDate() - dayOfWeek);
-    return Array.from({ length: 7 }, (_, d) => {
+    return Array.from({ length: 14 }, (_, d) => {
       const date = new Date(startOfWeek);
       date.setDate(startOfWeek.getDate() + d);
       return date;
@@ -189,16 +189,16 @@ export default function Schedule({ forceOrgId } = {}) {
   };
   const handlePrevWeek = () => {
     const newDate = new Date(currentDate);
-    newDate.setDate(currentDate.getDate() - 7);
+    newDate.setDate(currentDate.getDate() - 14);
     setCurrentDate(newDate);
-    shiftMobileDay(-7);
+    shiftMobileDay(-14);
   };
 
   const handleNextWeek = () => {
     const newDate = new Date(currentDate);
-    newDate.setDate(currentDate.getDate() + 7);
+    newDate.setDate(currentDate.getDate() + 14);
     setCurrentDate(newDate);
-    shiftMobileDay(7);
+    shiftMobileDay(14);
   };
 
   const handleToday = () => {
@@ -615,7 +615,7 @@ export default function Schedule({ forceOrgId } = {}) {
 
   const week = getWeek();
   const rangeStartKey = formatDateKey(week[0]);
-  const rangeEndKey = formatDateKey(week[6]);
+  const rangeEndKey = formatDateKey(week[13]);
   const weekSchedules = schedules.filter(sc => sc.date >= rangeStartKey && sc.date <= rangeEndKey && selectedTeacherIds.has(sc.teacher_id));
   const kpi = {
     total: weekSchedules.length,
@@ -626,6 +626,7 @@ export default function Schedule({ forceOrgId } = {}) {
   const dayCount = (date) => weekSchedules.filter(sc => sc.date === formatDateKey(date)).length;
   const nowHour = new Date().getHours();
   const weekHasToday = week.some(d => isToday(d));
+  const mobileWeek = week.slice(week.findIndex(d => formatDateKey(d) === mobileDayKey) >= 7 ? 7 : 0, week.findIndex(d => formatDateKey(d) === mobileDayKey) >= 7 ? 14 : 7);
   // 冲突标红：展示范围内同教师/同学生区间重叠
   const conflictIds = conflictClassIds(schedules.filter(sc => sc.date >= rangeStartKey && sc.date <= rangeEndKey));
   // 窗口外异常区：无日期/无时间/08:00 前/21:00 后开始的课不再在周历里消失
@@ -739,13 +740,13 @@ export default function Schedule({ forceOrgId } = {}) {
             <TeacherFilter teachers={teachers} selectedIds={selectedTeacherIds} onChange={setSelectedTeacherIds} />
             <div className="flex-1" />
             <div className="inline-flex items-center border border-gray-200 rounded-full overflow-hidden bg-white">
-              <button onClick={handlePrevWeek} className="px-3 py-1.5 hover:bg-gray-50 text-gray-600" title="上一周" aria-label="上一周"><ChevronLeft className="w-4 h-4" /></button>
+              <button onClick={handlePrevWeek} className="px-3 py-1.5 hover:bg-gray-50 text-gray-600" title="上两周" aria-label="上两周"><ChevronLeft className="w-4 h-4" /></button>
               <button onClick={handleToday} className="px-3 py-1.5 bg-primary-600 text-white text-xs font-semibold">今天</button>
-              <button onClick={handleNextWeek} className="px-3 py-1.5 hover:bg-gray-50 text-gray-600" title="下一周" aria-label="下一周"><ChevronRight className="w-4 h-4" /></button>
+              <button onClick={handleNextWeek} className="px-3 py-1.5 hover:bg-gray-50 text-gray-600" title="下两周" aria-label="下两周"><ChevronRight className="w-4 h-4" /></button>
             </div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 rounded-full text-xs font-semibold text-gray-700 bg-white">
               <CalendarIcon className="w-3.5 h-3.5 text-primary-500" />
-              {week[0].getMonth() + 1}月{week[0].getDate()}日 – {week[6].getMonth() + 1}月{week[6].getDate()}日
+              {week[0].getMonth() + 1}月{week[0].getDate()}日 – {week[13].getMonth() + 1}月{week[13].getDate()}日
             </span>
             {!isOrg && <Button size="sm" variant="outline" onClick={handleOpenCopyModal} className="h-8 gap-1.5 rounded-full text-primary-700 bg-primary-50/50 border-primary-200 hover:bg-primary-100 text-xs" title="复制上周排课到本周"><Copy className="w-3.5 h-3.5" />复制上周</Button>}
             <Button size="sm" className="h-8 gap-1 rounded-full text-xs" onClick={() => handleSlotClick(weekHasToday ? new Date() : week[0], '10:00')}><Plus className="w-3.5 h-3.5" />排课</Button>
@@ -754,9 +755,9 @@ export default function Schedule({ forceOrgId } = {}) {
       </div>
 
       {/* KPI 带：可点筛选 */}
-      <div className="flex bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm" role="group" aria-label="本周概览">
+      <div className="flex bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm" role="group" aria-label="两周概览">
         {[
-          { key: 'all', n: kpi.total, label: '本周课', cls: 'text-gray-900' },
+          { key: 'all', n: kpi.total, label: '两周课', cls: 'text-gray-900' },
           { key: 'pending', n: kpi.pending, label: '待上', cls: 'text-amber-600' },
           { key: 'completed', n: kpi.completed, label: '已完成', cls: 'text-emerald-600' },
           { key: 'missing', n: kpi.missing, label: '欠反馈', cls: 'text-red-600' },
@@ -764,9 +765,11 @@ export default function Schedule({ forceOrgId } = {}) {
         ].map((it, i) => (
           <button key={it.key} type="button" aria-pressed={kpiFilter === it.key}
             onClick={() => { setKpiFilter(kpiFilter === it.key ? 'all' : it.key); if (it.key === 'anomaly') setAnomalyExpanded(true); }}
-            className={`flex-1 text-left px-3.5 py-2.5 min-h-[44px] ${i > 0 ? 'border-l border-gray-100' : ''} ${kpiFilter === it.key ? 'bg-primary-50' : 'hover:bg-gray-50'}`}>
-            <div className={`text-[22px] font-bold leading-tight ${it.cls}`}>{it.n}</div>
-            <div className="text-xs text-gray-400">{it.label}</div>
+            className={`flex-1 text-left px-2.5 md:px-3.5 py-1 ${i > 0 ? 'border-l border-gray-100' : ''} ${kpiFilter === it.key ? 'bg-primary-50' : 'hover:bg-gray-50'}`}>
+            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+              <span className={`text-base md:text-lg font-bold leading-none ${it.cls}`}>{it.n}</span>
+              <span className="text-[11px] text-gray-400">{it.label}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -817,7 +820,7 @@ export default function Schedule({ forceOrgId } = {}) {
       {/* 手机单日视图 */}
       <div className="md:hidden">
         <div className="flex gap-1.5 pb-2">
-          {week.map(date => {
+          {mobileWeek.map(date => {
             const key = formatDateKey(date);
             const active = key === mobileDayKey;
             return (
@@ -846,11 +849,11 @@ export default function Schedule({ forceOrgId } = {}) {
         </Card>
       </div>
 
-      {/* 周历主网格（桌面，一周 7 列） */}
+      {/* 周历主网格（桌面，两周 14 列） */}
       <Card className="overflow-hidden border-gray-200 shadow-sm hidden md:flex flex-col" style={{ maxHeight: 'calc(100vh - 170px)' }}>
         <div className="overflow-auto flex-1">
-          <div className="min-w-[980px]">
-            <div className="grid grid-cols-[56px_repeat(7,minmax(128px,1fr))] border-b border-gray-200 sticky top-0 z-20 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          <div className="min-w-[1400px]">
+            <div className="grid grid-cols-[56px_repeat(14,minmax(90px,1fr))] border-b border-gray-200 sticky top-0 z-20 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
               <div className="p-2.5 border-r border-gray-200 bg-gray-50 sticky left-0 z-10" />
               {week.map(date => {
                 const today = isToday(date);
@@ -866,7 +869,7 @@ export default function Schedule({ forceOrgId } = {}) {
             {TIME_SLOTS.map(time => {
               const isNowRow = weekHasToday && parseInt(time) === nowHour;
               return (
-              <div key={time} className={`grid grid-cols-[56px_repeat(7,minmax(128px,1fr))] border-b border-gray-100 hover:bg-gray-50/40 ${isNowRow ? 'border-t-2 border-t-primary-600' : ''}`}>
+              <div key={time} className={`grid grid-cols-[56px_repeat(14,minmax(90px,1fr))] border-b border-gray-100 hover:bg-gray-50/40 ${isNowRow ? 'border-t-2 border-t-primary-600' : ''}`}>
                 <div className="py-1 px-1 text-right text-[11px] text-gray-400 border-r border-gray-200 bg-gray-50 sticky left-0 z-10 select-none relative">
                   {isNowRow && <span className="absolute left-0.5 -top-2 bg-primary-600 text-white text-[10px] rounded px-1 leading-tight">现在</span>}
                   {time}
