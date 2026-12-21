@@ -6,11 +6,12 @@ import {
   X, Calculator, FileCheck, FileSignature, BookOpen, Copy, ExternalLink, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { studentOps, packageOps, classOps, paymentOps, hourChangeOps, teacherOps, API_BASE_URL } from '../store';
-import { request, textbookOps, fetchAllPages, getUserRole } from '../store/api';
+import { request, textbookOps, fetchAllPages, getUserRole, organizationOps } from '../store/api';
 import {
   GENDER_OPTIONS, STUDENT_STATUS_OPTIONS, normalizeGender, genderLabel,
   studentStatusLabel, isKnownStudentStatus, validateStudentForm,
   personalRemaining, orgRemaining, totalRemainingHours, LOW_HOURS_THRESHOLD,
+  TIMEZONE_OPTIONS, resolveTimezone, timezoneFormFields, isVersionConflictError, parsePositiveHours,
 } from '../utils/studentForm';
 // 状态流转 409 强制确认与列表页共用口径：admin force_status+status_reason，org 显式报错
 import AdjustHoursModal from '../components/AdjustHoursModal';
@@ -38,7 +39,14 @@ export default function StudentDetail() {
   const [editForm, setEditForm] = useState({
     name: '', english_name: '', gender: '', phone: '', email: '',
     age: '', grade: '', parentName: '', notes: '', status: 'active',
+    birth_date: '', parent_phone: '', parent_relation: '', timezone: '', timezone_custom: '',
   });
+  const [versionConflict, setVersionConflict] = useState(false);
+  const [orgs, setOrgs] = useState([]);
+  const [classConfirm, setClassConfirm] = useState(null); // 补录确认（含未来日期强确认）
+  const [allocConfirm, setAllocConfirm] = useState(null); // 分配确认（>100 强确认）
+  const [unbindConfirm, setUnbindConfirm] = useState(null); // 解绑确认（预览名单/影响）
+  const [unbinding, setUnbinding] = useState(false);
   const [submittingEdit, setSubmittingEdit] = useState(false);
   const [editError, setEditError] = useState(''); // 编辑保存失败在弹窗内显式展示
   const [statusForce, setStatusForce] = useState(null); // {apiData, fromStatus, toStatus, message, reason}
@@ -49,7 +57,7 @@ export default function StudentDetail() {
   const [textbookProgress, setTextbookProgress] = useState([]);
   const [showAssessmentFeedback, setShowAssessmentFeedback] = useState(null);
   const [showProgressReportModal, setShowProgressReportModal] = useState(null);
-  const [classForm, setClassForm] = useState({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '', hourSource: '' });
+  const [classForm, setClassForm] = useState({ date: '', startTime: '10:00', teacherId: '', hours: '1', notes: '', hourSource: '' });
   const [showOrgAllocModal, setShowOrgAllocModal] = useState(false);
   const [orgAllocForm, setOrgAllocForm] = useState({ hours: '', note: '' });
   const [allocatingOrg, setAllocatingOrg] = useState(false);
@@ -64,8 +72,13 @@ export default function StudentDetail() {
   const [addClassKey, setAddClassKey] = useState('');
   useEffect(() => {
     teacherOps.getAll()
-      .then((l) => setTeachers(Array.isArray(l) ? l : []))
+      .then((l) => setTeachers((Array.isArray(l) ? l : []).filter((t) => t.status === 'active' || !t.status)))
       .catch((e) => setSectionErrors((prev) => ({ ...prev, teachers: e.message || '教师列表加载失败' })));
+  }, [reloadKey]);
+  useEffect(() => {
+    organizationOps.getAll()
+      .then((l) => setOrgs(Array.isArray(l) ? l : []))
+      .catch((e) => setSectionErrors((prev) => ({ ...prev, orgs: `机构列表加载失败：${e.message || '未知错误'}` })));
   }, [reloadKey]);
   const [classPage, setClassPage] = useState(1);
   const [parentBindCode, setParentBindCode] = useState(null); // { code } 绑定码弹窗（12 位统一码：家长端/RN App/网站学伴通用）
@@ -135,7 +148,9 @@ export default function StudentDetail() {
 
   const handleAddClass = async (e) => {
     e.preventDefault();
-    const hoursToConsume = classForm.hours || 1;
+    const hoursToConsume = parsePositiveHours(classForm.hours);
+    if (hoursToConsume == null) { showToast('消耗课时须为大于 0 的数字', 'error'); return; }
+    if (!classForm.date) { showToast('补录已完课须填写上课日期', 'error'); return; }
     // 包B按轨验余额：机构轨看机构分配池，个人轨看预付池，未选按后端默认（有机构余额走机构）
     const orgRemaining = student?.org_remaining_hours ?? 0;
     const useOrg = classForm.hourSource === 'org' || (!classForm.hourSource && orgRemaining > 0);
@@ -154,6 +169,17 @@ export default function StudentDetail() {
       return;
     }
     if (!classForm.teacherId || !classForm.startTime) { showToast('补录已完课须选择教师并填写开始时间', 'error'); return; }
+    // 先确认影响再扣时；未来日期强确认（勾选才放行）
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    if (!classConfirm) {
+      setClassConfirm({
+        hours: hoursToConsume, useOrg, remaining: totalRemaining,
+        future: classForm.date > todayStr, futureAck: false,
+        teacherName: teachers.find((t) => String(t.id) === String(classForm.teacherId))?.name || '',
+      });
+      return;
+    }
+    if (classConfirm.future && !classConfirm.futureAck) { showToast('未来日期补录须勾选强确认', 'error'); return; }
     if (addingClass) return;
     setAddingClass(true);
     try {
@@ -166,16 +192,10 @@ export default function StudentDetail() {
         idempotency_key: addClassKey || newIdempotencyKey('class-record'),
       });
       setShowClassModal(false);
-      setClassForm({ date: '', startTime: '10:00', teacherId: '', hours: 1, notes: '', hourSource: '' });
-      const [packagesData, classesData] = await Promise.all([
-        packageOps.getByStudent(id),
-        classOps.getByStudent(id)
-      ]);
-      setPackages(Array.isArray(packagesData) ? packagesData : []);
-      setClasses(Array.isArray(classesData) ? classesData : []);
-      
-      const s = await studentOps.getById(id);
-      if (s) setStudent(s);
+      setClassConfirm(null);
+      setClassForm({ date: '', startTime: '10:00', teacherId: '', hours: '1', notes: '', hourSource: '' });
+      showToast('已补录并扣时', 'success');
+      loadStudent(); // 刷新学生/课时包/上课记录/流水等相关区
     } catch (err) {
       showToast((err.status === 403 ? '无权限（403，机构账号不能动个人池）：' : '添加失败：') + err.message, 'error');
     } finally {
@@ -218,8 +238,11 @@ export default function StudentDetail() {
 
   const handleOrgAllocate = async (e) => {
     e.preventDefault();
-    const hours = parseFloat(orgAllocForm.hours);
-    if (!(hours > 0) || allocatingOrg) return;
+    const hours = parsePositiveHours(orgAllocForm.hours);
+    if (hours == null) { showToast('分配课时须为大于 0 的数字', 'error'); return; }
+    if (allocatingOrg) return;
+    if (!allocConfirm) { setAllocConfirm({ hours, largeAck: false }); return; }
+    if (hours > 100 && !allocConfirm.largeAck) { showToast('大额分配（>100 节）须勾选强确认', 'error'); return; }
     setAllocatingOrg(true);
     try {
       await request(`/students/${id}/org-allocate-hours`, {
@@ -227,9 +250,9 @@ export default function StudentDetail() {
       });
       showToast('机构课时已分配（后付结算）', 'success');
       setShowOrgAllocModal(false);
+      setAllocConfirm(null);
       setOrgAllocForm({ hours: '', note: '' });
-      const s = await studentOps.getById(id);
-      if (s) setStudent(s);
+      loadStudent(); // 刷新余额与流水
     } catch (err) {
       showToast((err.status === 403 ? '无权限（403）：' : '分配失败：') + err.message, 'error');
     } finally { setAllocatingOrg(false); }
@@ -285,7 +308,7 @@ export default function StudentDetail() {
 
   const handleOpenEdit = () => {
     if (!student) return;
-    setEditError(''); setStatusForce(null);
+    setEditError(''); setStatusForce(null); setVersionConflict(false);
     setEditForm({
       name: student.name || '',
       english_name: student.english_name || '',
@@ -297,6 +320,10 @@ export default function StudentDetail() {
       parentName: student.parent_name || student.parentName || '',
       notes: student.notes || '',
       status: student.status || 'active',
+      birth_date: student.birth_date ? String(student.birth_date).slice(0, 10) : '',
+      parent_phone: student.parent_phone || '',
+      parent_relation: student.parent_relation || '',
+      ...timezoneFormFields(student.timezone),
     });
     setShowEditModal(true);
   };
@@ -313,6 +340,13 @@ export default function StudentDetail() {
       setShowEditModal(false);
       showToast('学员资料已保存', 'success');
     } catch (err) {
+      if (isVersionConflictError(err)) {
+        setVersionConflict(true);
+        const msg = '资料已被他人修改（409），请刷新后重新打开编辑，避免覆盖最新资料。';
+        setEditError(msg);
+        showToast(msg, 'error');
+        return;
+      }
       // 状态流转 409：仅状态确有变更时进入强制确认；org 无强制权限
       if (err.status === 409 && !apiData.force_status && apiData.status !== (student?.status || 'active')) {
         if (isAdmin) {
@@ -351,6 +385,11 @@ export default function StudentDetail() {
       parent_name: editForm.parentName || null,
       notes: editForm.notes || null,
       status: editForm.status || 'active',
+      birth_date: editForm.birth_date || null,
+      parent_phone: editForm.parent_phone?.trim() || null,
+      parent_relation: editForm.parent_relation?.trim() || null,
+      timezone: resolveTimezone(editForm) || null,
+      ...(student?.version != null ? { version: student.version } : {}),
     });
   };
 
@@ -400,19 +439,37 @@ export default function StudentDetail() {
 
   const handleOpenParentPortal = () => { window.open('https://parent.sunnybridge.qzz.io/', '_blank', 'noopener'); };
 
+  // 绑定名单：后端学生对象若带名单字段则预览；未返回则明说未知，不编名单
+  const boundAccounts = (() => {
+    const raw = student?.bound_accounts || student?.accounts || student?.bindings || student?.parent_accounts;
+    return Array.isArray(raw) ? raw : null;
+  })();
+  const bindingLabel = (() => {
+    if (boundAccounts) return boundAccounts.length ? `已绑定 ${boundAccounts.length} 个账号` : '未绑定';
+    const n = student?.bound_account_count ?? student?.binding_count ?? student?.account_count;
+    if (n != null) return Number(n) > 0 ? `已绑定 ${n} 个账号` : '未绑定';
+    if (student?.is_bound != null) return student.is_bound ? '已绑定' : '未绑定';
+    return '未知（后端未返回）';
+  })();
+
   const handleRemoveParentBindings = async () => {
-    if (!student) return;
-    if (!window.confirm(`确定解除全部账号对「${student.name}」的绑定吗？\n解除后相关账号将看不到该学员的学习情况（退课/更换绑定账号时使用）；之后可用绑定码重新绑定。`)) return;
+    if (!student || unbinding) return;
+    if (unbindConfirm && !boundAccounts && !unbindConfirm.ack) {
+      showToast('绑定名单未知，须勾选确认后才能解绑', 'error'); return;
+    }
+    setUnbinding(true);
     try {
-      const { request } = await import('../store/api');
       const r = await request('/accounts/parent-bindings/remove', { method: 'POST', body: { student_id: student.id } });
       const n = (r.data || r).removed_accounts;
       showToast(n > 0 ? `已解除 ${n} 个账号对该学员的绑定。` : '该学员当前没有账号绑定，无需解除。', 'success');
+      setUnbindConfirm(null);
+      loadStudent(); // 刷新绑定状态等相关区
     } catch (e) { showToast('解除账号绑定失败：' + e.message, 'error'); }
+    finally { setUnbinding(false); }
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center">
         <button onClick={() => navigate('/students')} className="flex items-center gap-2 text-gray-500 hover:text-gray-900 transition-colors">
           <ArrowLeft size={18} />
@@ -428,7 +485,7 @@ export default function StudentDetail() {
       )}
 
       {/* 学生基本信息 */}
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
           <div className="flex items-center gap-5">
             <div className="w-20 h-20 bg-gradient-to-br from-primary-100 to-primary-200 rounded-2xl flex items-center justify-center shadow-inner border border-primary-100">
@@ -446,10 +503,10 @@ export default function StudentDetail() {
               {student.english_name && <div className="text-sm font-medium text-gray-500 mt-1">{student.english_name}</div>}
               <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-gray-600">
                 {student.phone && (
-                  <span className="flex items-center gap-1.5"><Phone size={14} /> {student.phone}</span>
+                  <a href={`tel:${student.phone}`} className="flex items-center gap-1.5 text-primary-600 underline"><Phone size={14} aria-hidden="true" /> {student.phone}</a>
                 )}
                 {student.email && (
-                  <span className="flex items-center gap-1.5"><Mail size={14} /> {student.email}</span>
+                  <a href={`mailto:${student.email}`} className="flex items-center gap-1.5 text-primary-600 underline break-all"><Mail size={14} aria-hidden="true" /> {student.email}</a>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -464,6 +521,39 @@ export default function StudentDetail() {
                   <Badge variant="default" className="bg-gray-100 border-0">家长: {student.parent_name || student.parentName}</Badge>
                 )}
               </div>
+              {(() => {
+                const orgId = student.organization_id ?? student.org_id;
+                const orgName = student.organization_name || student.org_name
+                  || orgs.find((o) => String(o.id) === String(orgId))?.name
+                  || (orgId ? `未知机构（#${orgId}）` : '未分配机构');
+                const nowStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).format(new Date()).slice(0, 16);
+                const next = classes
+                  .filter((c) => c.status === 'scheduled' && (!c.start_time || `${c.date} ${String(c.start_time).slice(0, 5)}` > nowStr))
+                  .sort((a, b) => `${a.date} ${a.start_time || ''}`.localeCompare(`${b.date} ${b.start_time || ''}`))[0];
+                const rows = [
+                  ['学员ID', `#${student.id}`],
+                  ['机构', orgName],
+                  ['绑定状态', bindingLabel],
+                  ['下节课', next ? `${next.date}${next.start_time ? ` ${String(next.start_time).slice(0, 5)}` : ''}${next.teacher_name || next.teacher ? ` · ${next.teacher_name || next.teacher}` : ''}` : (sectionErrors.classes ? '加载失败' : '暂无排课')],
+                  ['时区', student.timezone || '未填写'],
+                  ['出生日期', student.birth_date ? String(student.birth_date).slice(0, 10) : '未填写'],
+                  ['家长电话', student.parent_phone
+                    ? <a key="pp" href={`tel:${student.parent_phone}`} className="text-primary-600 underline">{student.parent_phone}</a>
+                    : '未填写'],
+                  ['家长关系', student.parent_relation || '未填写'],
+                  ['备注', student.notes || '无'],
+                ];
+                return (
+                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 mt-4 text-sm" aria-label="学员概览">
+                    {rows.map(([k, v]) => (
+                      <div key={k} className={k === '备注' ? 'col-span-2 sm:col-span-3' : ''}>
+                        <dt className="text-xs text-gray-400">{k}</dt>
+                        <dd className="text-gray-700 break-words">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                );
+              })()}
             </div>
           </div>
           <div className="flex flex-col gap-2 shrink-0 items-end">
@@ -483,7 +573,7 @@ export default function StudentDetail() {
               )}
             </div>
             {isAdmin && (
-            <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={handleRemoveParentBindings}>
+            <Button variant="outline" className="w-full justify-start border-red-200 text-red-600 bg-red-50 hover:bg-red-100" onClick={() => setUnbindConfirm({ ack: false })}>
               解除账号绑定
             </Button>
             )}
@@ -1220,13 +1310,13 @@ export default function StudentDetail() {
       {/* 记录上课 */}
       {showClassModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <Card className="w-full max-w-md shadow-2xl border-0 overflow-hidden">
+          <Card role="dialog" aria-modal="true" aria-label="补录上课" className="w-full max-w-md shadow-2xl border-0 overflow-hidden max-h-[90vh] overflow-y-auto">
             <CardHeader className="flex items-center justify-between border-b border-gray-100 bg-white">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <Plus className="w-5 h-5 text-primary-600" />
                 记录上课
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => setShowClassModal(false)} className="w-8 h-8 p-0 rounded-full">
+              <Button variant="ghost" size="sm" aria-label="关闭补录弹窗" onClick={() => { setShowClassModal(false); setClassConfirm(null); }} className="w-11 h-11 p-0 rounded-full">
                 <X className="w-5 h-5 text-gray-400" />
               </Button>
             </CardHeader>
@@ -1235,7 +1325,7 @@ export default function StudentDetail() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">上课日期 *</label>
                   <input
-                    type="date" required value={classForm.date} onChange={(e) => setClassForm({ ...classForm, date: e.target.value })}
+                    type="date" required value={classForm.date} onChange={(e) => { setClassForm({ ...classForm, date: e.target.value }); setClassConfirm(null); }}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                 </div>
@@ -1243,7 +1333,7 @@ export default function StudentDetail() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">授课教师 *</label>
                   <select
                     required value={classForm.teacherId}
-                    onChange={(e) => setClassForm({ ...classForm, teacherId: e.target.value })}
+                    onChange={(e) => { setClassForm({ ...classForm, teacherId: e.target.value }); setClassConfirm(null); }}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                   >
                     <option value="">选择授课老师</option>
@@ -1262,15 +1352,15 @@ export default function StudentDetail() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">消耗课时 *</label>
-                  <input
-                    type="number" required min="0.1" step="0.01" value={classForm.hours} onChange={(e) => setClassForm({ ...classForm, hours: parseFloat(e.target.value) })}
+                  <input aria-label="消耗课时"
+                    type="number" required min="0.01" step="0.01" value={classForm.hours} onChange={(e) => { setClassForm({ ...classForm, hours: e.target.value }); setClassConfirm(null); }}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">课时来源</label>
                   <select value={classForm.hourSource}
-                    onChange={(e) => setClassForm({ ...classForm, hourSource: e.target.value })}
+                    onChange={(e) => { setClassForm({ ...classForm, hourSource: e.target.value }); setClassConfirm(null); }}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
                     <option value="">自动（有机构分配余额走机构后付，否则个人预付）</option>
                     <option value="personal" disabled={role === 'org'}>个人预付（扣个人池，不进机构结算）{role === 'org' ? '— 机构账号不可用' : ''}</option>
@@ -1287,9 +1377,23 @@ export default function StudentDetail() {
                   />
                 </div>
               </div>
+              {classConfirm && (
+                <div role="alert" className="mx-5 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 space-y-2">
+                  <p>确认补录：{classForm.date} {classForm.startTime} · {classConfirm.teacherName} · 扣{classConfirm.useOrg ? '机构池' : '个人池'} {classConfirm.hours} 节（剩余 {classConfirm.remaining} → {Math.round((classConfirm.remaining - classConfirm.hours) * 100) / 100} 节），记为已完成。</p>
+                  {classConfirm.future && (
+                    <label className="flex items-start gap-2 font-medium">
+                      <input type="checkbox" checked={classConfirm.futureAck} className="mt-1"
+                        onChange={(e) => setClassConfirm({ ...classConfirm, futureAck: e.target.checked })} />
+                      这是未来日期，确认仍要补录并立即扣时
+                    </label>
+                  )}
+                </div>
+              )}
               <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
-                <Button variant="outline" type="button" onClick={() => setShowClassModal(false)}>取消</Button>
-                <Button type="submit" disabled={addingClass}>{addingClass ? '提交中…' : '补录并扣时'}</Button>
+                <Button variant="outline" type="button" onClick={() => { setShowClassModal(false); setClassConfirm(null); }}>取消</Button>
+                <Button type="submit" disabled={addingClass || (classConfirm?.future && !classConfirm.futureAck)}>
+                  {addingClass ? '提交中…' : classConfirm ? '确认补录并扣时' : '核对影响'}
+                </Button>
               </div>
             </form>
           </Card>
@@ -1815,12 +1919,12 @@ export default function StudentDetail() {
       {/* 分配机构课时弹窗（包B后付授信） */}
       {showOrgAllocModal && student && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <Card className="w-full max-w-sm shadow-2xl border-0 overflow-hidden">
+          <Card role="dialog" aria-modal="true" aria-label="分配机构课时" className="w-full max-w-sm shadow-2xl border-0 overflow-hidden max-h-[90vh] overflow-y-auto">
             <CardHeader className="flex items-center justify-between border-b border-gray-100 bg-white">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <Plus className="w-5 h-5 text-primary-600" /> 分配机构课时
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => setShowOrgAllocModal(false)} className="w-8 h-8 p-0 rounded-full">
+              <Button variant="ghost" size="sm" aria-label="关闭分配弹窗" onClick={() => { setShowOrgAllocModal(false); setAllocConfirm(null); }} className="w-11 h-11 p-0 rounded-full">
                 <X className="w-5 h-5 text-gray-400" />
               </Button>
             </CardHeader>
@@ -1832,7 +1936,7 @@ export default function StudentDetail() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">分配课时 *</label>
                   <input type="number" required min="0.01" step="0.01" value={orgAllocForm.hours}
-                    onChange={(e) => setOrgAllocForm({ ...orgAllocForm, hours: e.target.value })}
+                    onChange={(e) => { setOrgAllocForm({ ...orgAllocForm, hours: e.target.value }); setAllocConfirm(null); }}
                     className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                     placeholder="如 10" autoFocus />
                 </div>
@@ -1844,10 +1948,22 @@ export default function StudentDetail() {
                     placeholder="如：月初配课" />
                 </div>
               </div>
+              {allocConfirm && (
+                <div role="alert" className="mx-5 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 space-y-2">
+                  <p>确认分配 {allocConfirm.hours} 节到机构池（当前 {orgPool ?? '未知'} → {orgPool == null ? '未知' : Math.round((orgPool + allocConfirm.hours) * 100) / 100} 节），完课后付结算。</p>
+                  {allocConfirm.hours > 100 && (
+                    <label className="flex items-start gap-2 font-medium">
+                      <input type="checkbox" checked={allocConfirm.largeAck} className="mt-1"
+                        onChange={(e) => setAllocConfirm({ ...allocConfirm, largeAck: e.target.checked })} />
+                      大额分配（&gt;100 节），已核对无误
+                    </label>
+                  )}
+                </div>
+              )}
               <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50 justify-end">
-                <Button variant="outline" type="button" onClick={() => setShowOrgAllocModal(false)}>取消</Button>
-                <Button type="submit" disabled={allocatingOrg || !orgAllocForm.hours}>
-                  {allocatingOrg ? '分配中…' : '确认分配'}
+                <Button variant="outline" type="button" onClick={() => { setShowOrgAllocModal(false); setAllocConfirm(null); }}>取消</Button>
+                <Button type="submit" disabled={allocatingOrg || !orgAllocForm.hours || (allocConfirm?.hours > 100 && !allocConfirm.largeAck)}>
+                  {allocatingOrg ? '分配中…' : allocConfirm ? '确认分配' : '核对影响'}
                 </Button>
               </div>
             </form>
@@ -1867,20 +1983,28 @@ export default function StudentDetail() {
       {/* 编辑学生资料 */}
       {showEditModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <Card className="w-full max-w-lg shadow-2xl border-0 overflow-hidden flex flex-col max-h-[90vh]">
+          <Card role="dialog" aria-modal="true" aria-label="编辑学员资料" className="w-full max-w-lg shadow-2xl border-0 overflow-hidden flex flex-col max-h-[90vh]">
             <CardHeader className="shrink-0 flex items-center justify-between border-b border-gray-100 bg-white">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <Edit className="w-5 h-5 text-primary-600" />
                 编辑学员资料
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => setShowEditModal(false)} className="w-8 h-8 p-0 rounded-full">
+              <Button variant="ghost" size="sm" aria-label="关闭编辑弹窗" onClick={() => setShowEditModal(false)} className="w-11 h-11 p-0 rounded-full">
                 <X className="w-5 h-5 text-gray-400" />
               </Button>
             </CardHeader>
             <form onSubmit={handleSaveStudent} className="flex flex-col overflow-hidden">
               <div className="p-5 overflow-y-auto space-y-4">
                 {editError && (
-                  <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">{editError}</p>
+                  <div role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+                    <p>{editError}</p>
+                    {versionConflict && (
+                      <button type="button" className="mt-2 min-h-[44px] font-medium underline"
+                        onClick={() => { setShowEditModal(false); setVersionConflict(false); loadStudent(); }}>
+                        刷新资料
+                      </button>
+                    )}
+                  </div>
                 )}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2 md:col-span-1">
@@ -1933,6 +2057,31 @@ export default function StudentDetail() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">电子邮箱</label>
                     <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
                   </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">出生日期</label>
+                    <input type="date" aria-label="出生日期" value={editForm.birth_date} onChange={(e) => setEditForm({ ...editForm, birth_date: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">时区</label>
+                    <select aria-label="时区" value={editForm.timezone} onChange={(e) => setEditForm({ ...editForm, timezone: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
+                      <option value="">未填写</option>
+                      {TIMEZONE_OPTIONS.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+                      <option value="__custom">自定义…</option>
+                    </select>
+                    {editForm.timezone === '__custom' && (
+                      <input type="text" aria-label="自定义时区（IANA 名称）" placeholder="如 Europe/Paris" value={editForm.timezone_custom}
+                        onChange={(e) => setEditForm({ ...editForm, timezone_custom: e.target.value })}
+                        className="mt-2 w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">家长电话</label>
+                    <input type="tel" aria-label="家长电话" value={editForm.parent_phone} onChange={(e) => setEditForm({ ...editForm, parent_phone: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">与学员关系</label>
+                    <input type="text" aria-label="与学员关系" placeholder="如：母亲" value={editForm.parent_relation} onChange={(e) => setEditForm({ ...editForm, parent_relation: e.target.value })} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
                   <div className="col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">备注说明</label>
                     <textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} rows={3} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
@@ -1947,6 +2096,42 @@ export default function StudentDetail() {
               </div>
             </form>
           </Card>
+        </div>
+      )}
+
+      {unbindConfirm && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div role="alertdialog" aria-modal="true" aria-label="解除账号绑定确认" className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <h2 className="text-lg font-semibold text-red-700">解除「{student.name}」的全部账号绑定？</h2>
+            <div className="text-sm text-gray-700 space-y-2">
+              <p>当前绑定状态：{bindingLabel}。解除后相关账号将看不到该学员的学习情况，之后可用绑定码重新绑定。</p>
+              {boundAccounts ? (
+                boundAccounts.length ? (
+                  <ul className="list-disc pl-5 space-y-1" aria-label="将被解除的账号名单">
+                    {boundAccounts.map((a, i) => (
+                      <li key={a.id ?? a.account_id ?? i}>{a.name || a.account_name || a.email || a.phone || `账号 #${a.id ?? a.account_id ?? i + 1}`}</li>
+                    ))}
+                  </ul>
+                ) : <p>名单为空：当前没有账号绑定。</p>
+              ) : (
+                <>
+                  <p role="alert" className="text-amber-700">后端未返回绑定名单，无法预览将被解除的账号。</p>
+                  <label className="flex items-start gap-2 font-medium">
+                    <input type="checkbox" checked={unbindConfirm.ack} className="mt-1"
+                      onChange={(e) => setUnbindConfirm({ ack: e.target.checked })} />
+                    已知名单未知，确认解除全部绑定
+                  </label>
+                </>
+              )}
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1" disabled={unbinding} onClick={() => setUnbindConfirm(null)}>取消</Button>
+              <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white" disabled={unbinding || (!boundAccounts && !unbindConfirm.ack)}
+                onClick={handleRemoveParentBindings}>
+                {unbinding ? '解除中…' : '确认解除全部绑定'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -47,6 +47,19 @@ export function validateStudentForm(form) {
   }
   if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(form.email).trim())) return '邮箱格式不正确';
   if (form.phone && !/^[+\d][\d\s-]{4,19}$/.test(String(form.phone).trim())) return '电话格式不正确';
+  if (form.parent_phone && !/^[+\d][\d\s-]{4,19}$/.test(String(form.parent_phone).trim())) return '家长电话格式不正确';
+  if (form.birth_date) {
+    const bd = String(form.birth_date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bd) || Number.isNaN(Date.parse(bd))) return '出生日期格式不正确';
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    if (bd > today) return '出生日期不能是未来日期';
+  }
+  const tz = form.timezone === '__custom' ? String(form.timezone_custom || '').trim() : String(form.timezone || '').trim();
+  if (form.timezone === '__custom' && !tz) return '请填写自定义时区';
+  if (tz) {
+    try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); }
+    catch { return `时区「${tz}」无效，请用 IANA 名称（如 Asia/Shanghai）`; }
+  }
   if (form.status && !isKnownStudentStatus(form.status)) return `状态「${form.status}」不在已知枚举内，请先确认后再保存`;
   const g = normalizeGender(form.gender);
   if (g && !GENDER_OPTIONS.some((o) => o.value === g)) return `性别「${form.gender}」不在已知编码内，请重新选择`;
@@ -131,4 +144,40 @@ export function duplicateExistingStudentId(err) {
 
 export function isDuplicateStudentError(err) {
   return err?.status === 409 && (err?.code === 'DUPLICATE_STUDENT' || duplicateExistingStudentId(err) != null);
+}
+
+// 包C新字段：时区常用下拉（自定义走 timezone_custom 自由填写 IANA 名称）
+export const TIMEZONE_OPTIONS = [
+  'Asia/Shanghai', 'Asia/Manila', 'Asia/Singapore', 'Asia/Hong_Kong', 'Asia/Taipei',
+  'Asia/Tokyo', 'Australia/Sydney', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC',
+];
+
+export function resolveTimezone(form) {
+  if (!form) return '';
+  return form.timezone === '__custom'
+    ? String(form.timezone_custom || '').trim()
+    : String(form.timezone || '').trim();
+}
+
+// 编辑表单时区回填：常用值进下拉，非常用值进自定义框，不静默丢弃
+export function timezoneFormFields(timezone) {
+  const tz = String(timezone || '').trim();
+  if (!tz) return { timezone: '', timezone_custom: '' };
+  return TIMEZONE_OPTIONS.includes(tz)
+    ? { timezone: tz, timezone_custom: '' }
+    : { timezone: '__custom', timezone_custom: tz };
+}
+
+// 乐观锁 409 与状态流转 409 区分：版本冲突提示刷新，不进 force_status
+export function isVersionConflictError(err) {
+  if (err?.status !== 409) return false;
+  const code = String(err?.code || err?.error?.code || '');
+  if (/VERSION|CONFLICT/i.test(code) && !/STATUS/i.test(code)) return true;
+  return /version|版本|已被(他人)?修改|数据已变更/i.test(String(err?.message || ''));
+}
+
+// 课时输入校验：NaN/空/≤0 一律拦截，不静默变 1
+export function parsePositiveHours(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }

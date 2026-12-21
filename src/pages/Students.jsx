@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Search, Plus, Edit, Trash2, Loader2, User } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { studentOps, classOps, leadOps, paymentOps } from '../store';
@@ -16,9 +16,13 @@ import {
   studentStatusLabel, isKnownStudentStatus, validateStudentForm,
   personalRemaining, orgRemaining, totalRemainingHours, isLowHours, LOW_HOURS_THRESHOLD,
   errorBlockers, formatBlocker, duplicateExistingStudentId, isDuplicateStudentError,
+  TIMEZONE_OPTIONS, resolveTimezone, timezoneFormFields, isVersionConflictError,
 } from '../utils/studentForm';
 
-const EMPTY_FORM = { name: '', english_name: '', gender: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '' };
+const PAGE_SIZE = 20;
+const STATUS_ORDER = { active: 0, inactive: 1, graduated: 2 };
+
+const EMPTY_FORM = { name: '', english_name: '', gender: '', phone: '', email: '', age: '', grade: '', parentName: '', notes: '', status: 'active', organization_id: '', birth_date: '', parent_phone: '', parent_relation: '', timezone: '', timezone_custom: '' };
 
 export default function Students() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,7 +30,16 @@ export default function Students() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
   const [statusFilter, setStatusFilter] = useState('active');
+  const [sortKey, setSortKey] = useState('name'); // name | remaining | status
+  const [sortDir, setSortDir] = useState('asc');
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter, sortKey, sortDir]);
   const [lowOnly, setLowOnly] = useState(searchParams.get('low') === '1');
   const [nextClass, setNextClass] = useState({}); // student_id -> {date,start_time,teacher_name}
   const [nextClassError, setNextClassError] = useState(false);
@@ -35,7 +48,9 @@ export default function Students() {
     classOps.getAll({ date_from: today, status: 'scheduled' })
       .then((rows) => {
         const map = {};
+        const nowStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }).format(new Date()).slice(0, 16);
         (Array.isArray(rows) ? rows : [])
+          .filter((c) => !c.start_time || `${c.date} ${String(c.start_time).slice(0, 5)}` > nowStr)
           .sort((a, b) => `${a.date} ${a.start_time || ''}`.localeCompare(`${b.date} ${b.start_time || ''}`))
           .forEach((c) => { if (!map[c.student_id]) map[c.student_id] = c; });
         setNextClass(map); setNextClassError(false);
@@ -59,6 +74,7 @@ export default function Students() {
   const [submitError, setSubmitError] = useState(''); // 保存失败在弹窗内显式展示，不只靠 toast
   const [duplicateConfirm, setDuplicateConfirm] = useState(null); // {apiData, existingId, message} 软查重确认后 confirm_duplicate 重发
   const [statusForce, setStatusForce] = useState(null); // {apiData, fromStatus, toStatus, message, reason} 状态流转 409 后 admin force 确认
+  const [versionConflict, setVersionConflict] = useState(false); // 乐观锁 409：提示刷新，不覆盖他人修改
   const [formData, setFormData] = useState({
     name: searchParams.get('name') || '',
     english_name: searchParams.get('english_name') || '',
@@ -71,6 +87,7 @@ export default function Students() {
     notes: searchParams.get('notes') || '',
     status: 'active',
     organization_id: '',
+    birth_date: '', parent_phone: '', parent_relation: '', timezone: '', timezone_custom: '',
   });
 
   // 当路由参数带有 action=add 时（例如从线索一键转为学员），自动填入并弹出新增窗口
@@ -114,8 +131,8 @@ export default function Students() {
       setLoading(true);
       setLoadError('');
       const params = {};
-      if (searchTerm) params.search = searchTerm;
-      if (statusFilter !== 'all') params.status = statusFilter;
+      if (debouncedSearch) params.search = debouncedSearch;
+      // 状态改前端过滤：默认只看学习中时能准确提示暂停/结课人数，不再藏人
       if (selectedOrg) params.org_id = selectedOrg;
       // 分页拉全（原 getPaginated(1,100) 超 100 名静默截断）
       const result = await studentOps.getAll(params);
@@ -127,7 +144,7 @@ export default function Students() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, statusFilter, selectedOrg]);
+  }, [debouncedSearch, selectedOrg]);
 
   useEffect(() => {
     loadStudents();
@@ -164,6 +181,14 @@ export default function Students() {
       // 软查重 409：弹窗确认后带 confirm_duplicate:true 重发同一份数据
       if (!editingStudent && !apiData.confirm_duplicate && isDuplicateStudentError(error)) {
         setDuplicateConfirm({ apiData, existingId: duplicateExistingStudentId(error), message: error.message || '疑似与已有学员重复' });
+        return;
+      }
+      // 乐观锁 409：资料已被他人修改，提示刷新后重编，不盲写覆盖
+      if (editingStudent && isVersionConflictError(error)) {
+        setVersionConflict(true);
+        const msg = '资料已被他人修改（409），请刷新列表后重新打开编辑，避免覆盖最新资料。';
+        setSubmitError(msg);
+        showToast(msg, 'error');
         return;
       }
       // 状态流转 409：仅状态确有变更时进入强制确认；org 无强制权限，显式报错不给假入口
@@ -212,11 +237,16 @@ export default function Students() {
       notes: formData.notes || null,
       status: formData.status || 'active',
       organization_id: parseInt(orgId),
+      birth_date: formData.birth_date || null,
+      parent_phone: formData.parent_phone?.trim() || null,
+      parent_relation: formData.parent_relation?.trim() || null,
+      timezone: resolveTimezone(formData) || null,
+      ...(editingStudent && editingStudent.version != null ? { version: editingStudent.version } : {}),
     });
   };
 
   const openAdd = () => {
-    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null);
+    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null); setVersionConflict(false);
     setEditingStudent(null);
     // 新增默认机构只预填当前筛选机构（仍须确认），不兜底 1
     setFormData({ ...EMPTY_FORM, organization_id: role === 'org' ? (selectedOrg || '') : (selectedOrg || '') });
@@ -224,7 +254,7 @@ export default function Students() {
   };
 
   const handleEdit = (student) => {
-    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null);
+    setSubmitError(''); setDuplicateConfirm(null); setStatusForce(null); setVersionConflict(false);
     setEditingStudent(student);
     setFormData({
       name: student.name || '',
@@ -238,6 +268,10 @@ export default function Students() {
       notes: student.notes || '',
       status: student.status || 'active',
       organization_id: student.organization_id ? String(student.organization_id) : '',
+      birth_date: student.birth_date ? String(student.birth_date).slice(0, 10) : '',
+      parent_phone: student.parent_phone || '',
+      parent_relation: student.parent_relation || '',
+      ...timezoneFormFields(student.timezone),
     });
     setShowModal(true);
   };
@@ -280,14 +314,27 @@ export default function Students() {
     }
   };
 
-  const filteredStudents = students.filter(s => {
-    const matchesSearch = s.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.english_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.phone?.includes(searchTerm);
-    const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-    const matchesLow = !lowOnly || isLowHours(s); // 双池合计 ≤3，与标红边界一致
-    return matchesSearch && matchesStatus && matchesLow;
-  });
+  // 搜索只走后端（防抖后），前端不再二次过滤，避免双重过滤计数错
+  const filteredStudents = useMemo(() => {
+    const rows = students.filter((st) => {
+      const matchesStatus = statusFilter === 'all' || st.status === statusFilter;
+      const matchesLow = !lowOnly || isLowHours(st); // 双池合计 ≤3，与标红边界一致
+      return matchesStatus && matchesLow;
+    });
+    const dir = sortDir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      if (sortKey === 'remaining') return dir * (totalRemainingHours(a) - totalRemainingHours(b));
+      if (sortKey === 'status') return dir * ((STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9))
+        || String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN');
+      return dir * String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN');
+    });
+    return rows;
+  }, [students, statusFilter, lowOnly, sortKey, sortDir]);
+  const pausedCount = students.filter((st) => st.status === 'inactive').length;
+  const graduatedCount = students.filter((st) => st.status === 'graduated').length;
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedStudents = filteredStudents.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const getStudentRemaining = (student) => totalRemainingHours(student); // 个人池 + 机构池
 
@@ -303,7 +350,7 @@ export default function Students() {
     <PageShell>
       <PageHeader
         title="学生管理"
-        subtitle={`共 ${students.length} 名学生`}
+        subtitle={`筛选后 ${filteredStudents.length} 名（当前范围共 ${students.length} 名）`}
         actions={canWrite ? (
           <Button onClick={openAdd} className="w-full sm:w-auto">
             <Plus size={20} className="mr-2" aria-hidden="true" />
@@ -340,10 +387,10 @@ export default function Students() {
         <div className="flex flex-col sm:flex-row gap-3">
           <OrgFilter 
             selectedOrg={selectedOrg} 
-            onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); }} 
+            onChange={(orgId) => { setSelectedOrgState(orgId); setSelectedOrg(orgId); setPage(1); }} 
             className="w-full sm:w-auto focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
           />
-          <button type="button" onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly}
+          <button type="button" onClick={() => { setLowOnly((v) => !v); setPage(1); }} aria-pressed={lowOnly}
             title={`双池剩余合计 ≤${LOW_HOURS_THRESHOLD}（含 ≤0）`}
             className={`px-4 py-2 rounded-lg border text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${lowOnly ? 'bg-danger-500 text-white border-danger-500' : 'bg-white text-gray-600 border-gray-200 hover:border-danger-300'}`}>
             低课时 ≤{LOW_HOURS_THRESHOLD}
@@ -358,12 +405,32 @@ export default function Students() {
             <option value="inactive">已暂停</option>
             <option value="graduated">已结课</option>
           </select>
+          <div className="flex gap-2">
+            <select aria-label="排序方式" value={sortKey} onChange={(e) => setSortKey(e.target.value)}
+              className="flex-1 sm:flex-none px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
+              <option value="name">按姓名</option>
+              <option value="remaining">按剩余课时</option>
+              <option value="status">按状态</option>
+            </select>
+            <button type="button" aria-label={sortDir === 'asc' ? '升序，点按切换降序' : '降序，点按切换升序'}
+              onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              className="min-h-[44px] px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+              {sortDir === 'asc' ? '↑' : '↓'}
+            </button>
+          </div>
         </div>
       </div>
 
+      {statusFilter === 'active' && (pausedCount > 0 || graduatedCount > 0) && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-600">
+          <span>当前只看学习中，另有已暂停 {pausedCount} 名、已结课 {graduatedCount} 名未显示。</span>
+          <button type="button" onClick={() => setStatusFilter('all')} className="min-h-[44px] font-medium text-primary-600 underline">查看全部</button>
+        </div>
+      )}
+
       <Card className="overflow-hidden">
         <ListState loading={loading} error={loadError} empty={filteredStudents.length === 0}
-          emptyText={searchTerm ? '未找到匹配的学生' : '暂无学生数据'} onRetry={loadStudents}
+          emptyText={debouncedSearch ? '未找到匹配的学生' : '暂无学生数据'} onRetry={loadStudents}
           skeleton={(
           <div className="p-8 space-y-4">
             {[...Array(5)].map((_, i) => (
@@ -377,7 +444,51 @@ export default function Students() {
             ))}
           </div>
           )}>
-          <div className="overflow-x-auto">
+          {/* 移动端卡片：关键列一屏看全，不横滑，下节课保留 */}
+          <ul className="md:hidden divide-y divide-gray-100" aria-label="学生列表">
+            {pagedStudents.map((student) => {
+              const remaining = getStudentRemaining(student);
+              const nc = nextClass[student.id];
+              return (
+                <li key={student.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link to={`/students/${student.id}`} className="min-w-0 font-medium text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">
+                      <span className="truncate block">{student.name}{student.english_name ? ` · ${student.english_name}` : ''}</span>
+                      <span className="text-xs font-normal text-gray-500">{getOrgName(student.organization_id)}{student.grade ? ` · ${student.grade}` : ''}</span>
+                    </Link>
+                    <Badge variant={student.status === 'active' ? 'success' : student.status === 'inactive' ? 'default' : student.status === 'graduated' ? 'primary' : 'danger'}>
+                      {studentStatusLabel(student.status)}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600">
+                    <span>剩余 <strong className={remaining <= LOW_HOURS_THRESHOLD ? 'text-danger-500' : 'text-gray-800'}>{remaining} 节</strong>
+                      <span className="text-xs text-gray-500">（个人 {personalRemaining(student)} · 机构 {orgRemaining(student) ?? '未知'}）</span></span>
+                    <span>下节课 {nc ? `${nc.date}${nc.start_time ? ` ${String(nc.start_time).slice(0, 5)}` : ''}${nc.teacher_name ? ` · ${nc.teacher_name}` : ''}` : '—'}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    {student.phone
+                      ? <a href={`tel:${student.phone}`} className="min-h-[44px] inline-flex items-center text-sm text-primary-600 underline">{student.phone}</a>
+                      : <span className="text-sm text-gray-400">无电话</span>}
+                    <span className="flex gap-1">
+                      {canWrite && (
+                        <button type="button" onClick={() => handleEdit(student)} aria-label={`编辑 ${student.name}`}
+                          className="min-h-[44px] min-w-[44px] p-2 text-gray-500 hover:text-primary-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                          <Edit size={18} aria-hidden="true" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button type="button" onClick={() => handleDelete(student)} aria-label={`删除 ${student.name}`}
+                          className="min-h-[44px] min-w-[44px] p-2 text-gray-500 hover:text-danger-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500">
+                          <Trash2 size={18} aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm sm:text-base whitespace-nowrap">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
@@ -385,13 +496,13 @@ export default function Students() {
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500 hidden md:table-cell">所属机构</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">联系方式</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">剩余课时</th>
-                  <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500 hidden lg:table-cell">下节课</th>
+                  <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">下节课</th>
                   <th className="text-left px-4 md:px-6 py-4 font-medium text-gray-500">状态</th>
                   <th className="text-right px-4 md:px-6 py-4 font-medium text-gray-500 sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filteredStudents.map((student) => {
+                {pagedStudents.map((student) => {
                     const remaining = getStudentRemaining(student);
                     return (
                       <tr key={student.id} className="hover:bg-gray-50/50 transition-colors">
@@ -424,8 +535,10 @@ export default function Students() {
                           </Badge>
                         </td>
                         <td className="px-4 md:px-6 py-4">
-                          <div className="text-gray-600">{student.phone}</div>
-                          {student.email && <div className="text-xs text-gray-500 truncate max-w-[150px]" title={student.email}>{student.email}</div>}
+                          {student.phone
+                            ? <a href={`tel:${student.phone}`} className="text-primary-600 underline">{student.phone}</a>
+                            : <span className="text-gray-400">—</span>}
+                          {student.email && <a href={`mailto:${student.email}`} className="block text-xs text-primary-600 underline truncate max-w-[150px]" title={student.email}>{student.email}</a>}
                           {(student.parent_name || student.parentName) && (
                             <div className="text-xs text-gray-500 mt-0.5">家长: {student.parent_name || student.parentName}</div>
                           )}
@@ -440,7 +553,7 @@ export default function Students() {
                             个人 {personalRemaining(student)} · 机构 {orgRemaining(student) ?? '未知'}
                           </div>
                         </td>
-                        <td className="px-4 md:px-6 py-4 hidden lg:table-cell">
+                        <td className="px-4 md:px-6 py-4">
                           {nextClass[student.id] ? (
                             <span className="text-gray-700">{nextClass[student.id].date}
                               {nextClass[student.id].start_time ? ` ${String(nextClass[student.id].start_time).slice(0, 5)}` : ''}
@@ -465,7 +578,7 @@ export default function Students() {
                             <button
                               onClick={() => handleEdit(student)}
                               className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                              aria-label="编辑学生"
+                              aria-label={`编辑 ${student.name}`}
                             >
                               <Edit size={18} aria-hidden="true" />
                             </button>
@@ -474,7 +587,7 @@ export default function Students() {
                             <button
                               onClick={() => handleDelete(student)}
                               className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
-                              aria-label="删除学生"
+                              aria-label={`删除 ${student.name}`}
                             >
                               <Trash2 size={18} aria-hidden="true" />
                             </button>
@@ -487,6 +600,17 @@ export default function Students() {
               </tbody>
             </table>
           </div>
+          {filteredStudents.length > 0 && (
+            <nav aria-label="学生列表分页" className="flex items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 text-sm text-gray-600">
+              <span>第 {currentPage} / {totalPages} 页 · 共 {filteredStudents.length} 名</span>
+              <span className="flex gap-2">
+                <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}
+                  className="min-h-[44px] px-4 rounded-lg border border-gray-200 bg-white disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">上一页</button>
+                <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}
+                  className="min-h-[44px] px-4 rounded-lg border border-gray-200 bg-white disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">下一页</button>
+              </span>
+            </nav>
+          )}
         </ListState>
       </Card>
 
@@ -508,7 +632,15 @@ export default function Students() {
             
             <div className="p-6 overflow-y-auto">
               {submitError && (
-                <p role="alert" className="mb-4 rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">{submitError}</p>
+                <div role="alert" className="mb-4 rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+                  <p>{submitError}</p>
+                  {versionConflict && (
+                    <button type="button" className="mt-2 min-h-[44px] font-medium underline"
+                      onClick={() => { setShowModal(false); setEditingStudent(null); setVersionConflict(false); loadStudents(); }}>
+                      刷新列表
+                    </button>
+                  )}
+                </div>
               )}
               <form id="student-form" onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -614,6 +746,42 @@ export default function Students() {
                     onChange={(e) => setFormData({ ...formData, parentName: e.target.value })}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div>
+                    <label htmlFor="student-birth-date" className="block text-sm font-medium text-gray-700 mb-1">出生日期</label>
+                    <input id="student-birth-date" type="date" value={formData.birth_date}
+                      onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
+                  <div>
+                    <label htmlFor="student-timezone" className="block text-sm font-medium text-gray-700 mb-1">时区</label>
+                    <select id="student-timezone" value={formData.timezone}
+                      onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
+                      <option value="">未填写</option>
+                      {TIMEZONE_OPTIONS.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+                      <option value="__custom">自定义…</option>
+                    </select>
+                    {formData.timezone === '__custom' && (
+                      <input type="text" aria-label="自定义时区（IANA 名称）" placeholder="如 Europe/Paris"
+                        value={formData.timezone_custom}
+                        onChange={(e) => setFormData({ ...formData, timezone_custom: e.target.value })}
+                        className="mt-2 w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                    )}
+                  </div>
+                  <div>
+                    <label htmlFor="student-parent-phone" className="block text-sm font-medium text-gray-700 mb-1">家长电话</label>
+                    <input id="student-parent-phone" type="tel" value={formData.parent_phone}
+                      onChange={(e) => setFormData({ ...formData, parent_phone: e.target.value })}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
+                  <div>
+                    <label htmlFor="student-parent-relation" className="block text-sm font-medium text-gray-700 mb-1">与学员关系</label>
+                    <input id="student-parent-relation" type="text" placeholder="如：母亲" value={formData.parent_relation}
+                      onChange={(e) => setFormData({ ...formData, parent_relation: e.target.value })}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="student-field-9" className="block text-sm font-medium text-gray-700 mb-1">备注</label>
