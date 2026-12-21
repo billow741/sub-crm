@@ -4,7 +4,7 @@ import { request } from '../store/api';
 export async function loadAlertIgnores() {
   try {
     const r = await request('/dashboard/alert-ignores');
-    const rows = Array.isArray(r?.data) ? r.data : [];
+    const rows = Array.isArray(r?.data?.data) ? r.data.data : (Array.isArray(r?.data) ? r.data : []); // 后端 ok({data:rows}) 双层包装，兼容单层
     return {
       missingLink: new Set(rows.filter(x => x.alert_type === 'missing_link').map(x => Number(x.class_id))),
       overdueFeedback: new Set(rows.filter(x => x.alert_type === 'overdue_feedback').map(x => Number(x.class_id))),

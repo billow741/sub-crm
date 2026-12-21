@@ -89,7 +89,7 @@ export default function Teachers() {
         request('/dashboard/alert-ignores').catch(() => ({ data: [] })),
       ]);
       // 报错忽略（服务端持久化）：已忽略的课不计未填链接/待反馈，不删课不改状态
-      const ignoreRows = Array.isArray(ignoresRes?.data) ? ignoresRes.data : [];
+      const ignoreRows = Array.isArray(ignoresRes?.data?.data) ? ignoresRes.data.data : (Array.isArray(ignoresRes?.data) ? ignoresRes.data : []);
       const ignoredLink = new Set(ignoreRows.filter(r => r.alert_type === 'missing_link').map(r => Number(r.class_id)));
       const ignoredFb = new Set(ignoreRows.filter(r => r.alert_type === 'overdue_feedback').map(r => Number(r.class_id)));
       const today = localDateStr();
