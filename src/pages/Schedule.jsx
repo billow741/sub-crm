@@ -643,7 +643,7 @@ export default function Schedule({ forceOrgId } = {}) {
       <div
         key={schedule.id}
         onClick={(e) => { e.stopPropagation(); handleEditSchedule(schedule); }}
-        className={`${statusStyle.bg} border text-xs p-1.5 rounded-md mb-0.5 shadow-xs hover:shadow-sm transition-all group relative cursor-pointer ${isConflict ? 'ring-2 ring-red-500 border-red-500' : schedule.is_trial ? 'ring-1 ring-amber-400' : ''}`}
+        className={`${statusStyle.bg} border text-xs p-1.5 h-[41px] rounded-md mb-0.5 shadow-xs hover:shadow-sm transition-all group relative cursor-pointer ${isConflict ? 'ring-2 ring-red-500 border-red-500' : schedule.is_trial ? 'ring-1 ring-amber-400' : ''}`}
         title={isConflict ? '时间冲突' : undefined}
       >
         {schedule.is_trial === 1 && (
@@ -663,7 +663,7 @@ export default function Schedule({ forceOrgId } = {}) {
         </div>
         {/* 快捷动作条：完课(管理员)/缺课/取消；终态与机构高危不显示 */}
         {actionable && (
-          <div className="flex gap-1 mt-1 ml-4 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <div className="absolute right-1 bottom-1 z-10 flex gap-1 p-0.5 rounded-md bg-white/85 shadow-sm opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             {!isOrg && (
               <button type="button" disabled={actionBusyId === schedule.id} title="完课（扣时）" aria-label="完课"
                 onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'completed'); }}
