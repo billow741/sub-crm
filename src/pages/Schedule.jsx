@@ -616,11 +616,20 @@ export default function Schedule({ forceOrgId } = {}) {
   const rangeStartKey = formatDateKey(week[0]);
   const rangeEndKey = formatDateKey(week[9]);
   const weekSchedules = schedules.filter(sc => sc.date >= rangeStartKey && sc.date <= rangeEndKey && selectedTeacherIds.has(sc.teacher_id));
+  // KPI 只算当周（今天所在自然周，周一至周日），与 10 天展示窗口解耦，翻页不漂移
+  const todayDate = new Date();
+  const mondayOffset = (todayDate.getDay() + 6) % 7;
+  const currentMonday = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - mondayOffset);
+  const currentSunday = new Date(currentMonday);
+  currentSunday.setDate(currentMonday.getDate() + 6);
+  const currentWeekStartKey = formatDateKey(currentMonday);
+  const currentWeekEndKey = formatDateKey(currentSunday);
+  const currentWeekSchedules = schedules.filter(sc => sc.date >= currentWeekStartKey && sc.date <= currentWeekEndKey && selectedTeacherIds.has(sc.teacher_id));
   const kpi = {
-    total: weekSchedules.length,
-    pending: weekSchedules.filter(sc => ['scheduled', 'pending', 'in_progress'].includes(sc.status)).length,
-    completed: weekSchedules.filter(sc => sc.status === 'completed').length,
-    missing: weekSchedules.filter(sc => feedbackState(sc, { ignored: ignoredFeedbackIds.has(Number(sc.id)) }) === 'missing').length,
+    total: currentWeekSchedules.length,
+    pending: currentWeekSchedules.filter(sc => ['scheduled', 'pending', 'in_progress'].includes(sc.status)).length,
+    completed: currentWeekSchedules.filter(sc => sc.status === 'completed').length,
+    missing: currentWeekSchedules.filter(sc => feedbackState(sc, { ignored: ignoredFeedbackIds.has(Number(sc.id)) }) === 'missing').length,
   };
   const dayCount = (date) => weekSchedules.filter(sc => sc.date === formatDateKey(date)).length;
   const nowHour = new Date().getHours();
@@ -754,9 +763,9 @@ export default function Schedule({ forceOrgId } = {}) {
       </div>
 
       {/* KPI 带：可点筛选 */}
-      <div className="flex bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm" role="group" aria-label="10天概览">
+      <div className="flex bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm" role="group" aria-label="本周概览">
         {[
-          { key: 'all', n: kpi.total, label: '10天课', cls: 'text-gray-900' },
+          { key: 'all', n: kpi.total, label: '本周课', cls: 'text-gray-900' },
           { key: 'pending', n: kpi.pending, label: '待上', cls: 'text-amber-600' },
           { key: 'completed', n: kpi.completed, label: '已完成', cls: 'text-emerald-600' },
           { key: 'missing', n: kpi.missing, label: '欠反馈', cls: 'text-red-600' },
