@@ -30,6 +30,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { showToast } from '../components/toast';
 import { stageReportOps, studentOps, teacherOps, classOps, aiSettingsOps } from '../store/api';
+import { renderStageReportHtml } from '../shared/stageReportRender.js';
 
 const MILESTONES = [8, 30, 60, 100];
 const NEAR_THRESHOLD = 3;
@@ -65,12 +66,12 @@ const FILTERS = [
 
 const TEXT_FIELDS = [
   { key: 'summary', label: '阶段总结', rows: 4 },
-  { key: 'strengths', label: '优势亮点', rows: 3 },
-  { key: 'improvements', label: '待提升', rows: 3 },
-  { key: 'recommendation', label: '学习建议', rows: 3 },
-  { key: 'teacher_message', label: '教师寄语', rows: 3 },
-  { key: 'stage_growth_insights', label: '阶段洞察', rows: 3 },
-  { key: 'next_phase_strategy', label: '下阶段策略', rows: 3 },
+  { key: 'strengths', label: '亮点优势', rows: 3 },
+  { key: 'improvements', label: '还在练习中', rows: 3 },
+  { key: 'recommendation', label: '在家可以这样陪', rows: 3 },
+  { key: 'teacher_message', label: '老师寄语', rows: 3 },
+  { key: 'stage_growth_insights', label: '看得见的进步', rows: 3 },
+  { key: 'next_phase_strategy', label: '下一阶段目标', rows: 3 },
 ];
 
 const SCORE_FIELDS = [
@@ -159,17 +160,6 @@ function isAlreadyPublishedError(e) {
 
 function bodyPresent(obj) {
   return BODY_KEYS.some((k) => String(obj?.[k] || '').trim().length > 0);
-}
-
-function radarText(v) {
-  if (!v) return '';
-  try {
-    const parsed = typeof v === 'string' ? JSON.parse(v) : v;
-    if (parsed && typeof parsed === 'object') {
-      return Object.entries(parsed).map(([k, val]) => `${k}: ${val}`).join(' · ');
-    }
-  } catch { /* 非 JSON 原样显示 */ }
-  return String(v);
 }
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500';
@@ -797,7 +787,7 @@ export default function StageReports() {
       )}
 
       <p className="text-[13px] text-gray-400 leading-relaxed">
-        点报告进详情：总结 / 优势 / 待提升 / 建议 / 教师寄语 / 阶段洞察 / 下阶段策略 / 四维评分；
+        点报告进详情先看家长端完整报告预览（与家长看到的一模一样），下方可编辑各字段；
         管理员可纠错（须填原因、留审计），已发布不可撤回。家长只见已发布，机构同口径。
       </p>
 
@@ -1024,6 +1014,20 @@ function NearTable({ rows, onGenerate }) {
   );
 }
 
+// 家长端报告预览：与家长端共用同一渲染源（src/shared/stageReportRender.js，
+// 家长端由 scripts/sync-stage-report-render.mjs 内联同一文件），保证
+// 智能教研里看到的与家长看到的一模一样（按钮区除外）。
+function ParentReportPreview({ report, isNew = false }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-gray-500 mb-1.5">
+        家长端预览（与家长看到的一模一样）
+      </p>
+      <div dangerouslySetInnerHTML={{ __html: renderStageReportHtml(report, { isNew }) }} />
+    </div>
+  );
+}
+
 function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, onPublish, onDelete, aiConfigured, onRegenPreview, onRegenApply }) {
   const panelRef = useRef(null);
   const close = useCallback(() => setDrawer(null), [setDrawer]);
@@ -1048,7 +1052,7 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
         aria-modal="true"
         aria-label="阶段报告详情"
         tabIndex={-1}
-        className="absolute inset-y-0 right-0 w-full sm:w-[560px] bg-white shadow-2xl flex flex-col outline-none"
+        className="absolute inset-y-0 right-0 w-full sm:w-[640px] bg-white shadow-2xl flex flex-col outline-none"
       >
         <div className="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -1140,22 +1144,12 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
             </div>
           )}
           {regenPreview && (
-            <div className="border border-primary-100 bg-primary-50/60 rounded-xl px-3.5 py-3 space-y-2">
+            <div className="border border-primary-100 bg-primary-50/60 rounded-xl px-3.5 py-3 space-y-3">
               <p className="text-sm font-semibold text-primary-700 flex items-center gap-1.5">
                 <Sparkles size={15} aria-hidden="true" /> AI 重新生成预览（尚未保存）
-              </p>
-              {TEXT_FIELDS.filter((f) => String(regenPreview[f.key] || '').trim()).map((f) => (
-                <div key={f.key}>
-                  <span className={labelCls}>{f.label}</span>
-                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap bg-white/80 rounded-lg px-3 py-2">
-                    {regenPreview[f.key]}
-                  </p>
-                </div>
-              ))}
-              <p className="text-xs text-gray-500">
-                四维评分：{SCORE_FIELDS.map((f) => `${f.label} ${regenPreview[f.key] ?? '—'}`).join(' · ')}
                 {r.status === 'scheduled' ? '；覆盖后自动发送时间不变。' : ''}
               </p>
+              <ParentReportPreview report={{ ...r, ...regenPreview }} />
               {r.status === 'published' && (
                 <div>
                   <span className={labelCls}>纠错原因（必填，留审计）</span>
@@ -1191,7 +1185,12 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
             </div>
           )}
 
-          {/* 四维评分 */}
+          {/* 家长端完整报告预览（待发布/已发布同源；编辑时随表单实时更新） */}
+          {!regenPreview && (
+            <ParentReportPreview report={editing ? { ...r, ...form } : r} />
+          )}
+
+          {/* 四维评分（编辑字段，家长端五维在上方预览） */}
           <div className="grid grid-cols-4 gap-2">
             {SCORE_FIELDS.map((f) => (
               <div key={f.key} className="bg-gray-50 rounded-xl px-2 py-3 text-center">
@@ -1215,10 +1214,6 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
               </div>
             ))}
           </div>
-          {radarText(r.radar_scores) && (
-            <p className="text-xs text-gray-500">雷达分：{radarText(r.radar_scores)}</p>
-          )}
-
           {TEXT_FIELDS.map((f) => (
             <div key={f.key}>
               <span className={labelCls}>{f.label}</span>
@@ -1555,6 +1550,15 @@ function GenerateDialog({ preset, students, teachers, inputsError, onClose, onDo
                 <span>AI 生成失败，已回落事实统计模板（无评分编造）。请补全正文后再保存为待发布，或先存草稿。</span>
               </p>
             )}
+
+            <ParentReportPreview
+              report={{
+                ...draft,
+                report_type: reportType,
+                teacher_name: teachers.find((t) => String(t.id) === teacherId)?.name
+                  || teachers.find((t) => String(t.id) === teacherId)?.english_name || null,
+              }}
+            />
 
             <div className="grid grid-cols-4 gap-2">
               {SCORE_FIELDS.map((f) => (
