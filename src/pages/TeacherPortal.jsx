@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Clock, User, BookOpen, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2, ChevronLeft, ChevronRight, Copy, AlertTriangle, Link2 } from 'lucide-react';
-import { teacherOps, classOps, packageOps, API_BASE_URL, notifyUnauthorized } from '../store';
+import { teacherOps, classOps, API_BASE_URL, notifyUnauthorized } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { showToast } from '../components/toast';
-import { hasFeedback } from '../utils/feedback';
+import { feedbackComplete, isMissingFeedback } from '../utils/feedback';
 import { loadAlertIgnores } from '../utils/alertIgnores';
 
 const STATUS_LABELS = {
@@ -42,11 +42,17 @@ const classEnded = (cls) => {
   const end = cls.end_time ? `${cls.date}T${String(cls.end_time).substring(0,5)}:00` : `${cls.date}T23:59:59`;
   return new Date(end).getTime() < Date.now();
 };
-// 反馈状态: done 已反馈 / pending 待反馈(已下课未填) / upcoming 未开始 / other 取消缺席
+// 反馈状态（2026-12-22 教师审核 A 严格口径，与教师卡/报错中心/角标一致）:
+// done 五维+正文完整 / pending 待反馈(completed+昨日及更早+未完整) /
+// incomplete 已完课但反馈未完整(今天及以后，不计欠反馈) /
+// unconfirmed 已过时未确认完课(scheduled/in_progress，不计欠反馈) /
+// upcoming 未开始 / other 取消缺席
 const feedbackState = (cls) => {
-  if (hasFeedback(cls)) return 'done';
   if (cls.status === 'cancelled' || cls.status === 'absent') return 'other';
-  if (classEnded(cls)) return 'pending';
+  if (feedbackComplete(cls)) return 'done';
+  if (isMissingFeedback(cls, { today: localDateStr() })) return 'pending';
+  if (cls.status === 'completed') return 'incomplete';
+  if (classEnded(cls)) return 'unconfirmed';
   return 'upcoming';
 };
 const durationLabel = (cls) => {
@@ -64,6 +70,8 @@ function FeedbackBadge({ cls, ignored }) {
   if (st==='pending' && ignored) return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-400 whitespace-nowrap" title="已忽略欠反馈报错">已忽略待反馈</span>;
   if (st==='done') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 whitespace-nowrap"><CheckCircle className="w-3.5 h-3.5" />已反馈</span>;
   if (st==='pending') return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700 whitespace-nowrap"><AlertTriangle className="w-3.5 h-3.5" />待反馈</span>;
+  if (st==='incomplete') return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 whitespace-nowrap">反馈未完整</span>;
+  if (st==='unconfirmed') return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 whitespace-nowrap">未确认完课</span>;
   if (st==='other') return <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]||cls.status}</Badge>;
   return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 whitespace-nowrap">未开始</span>;
 }
@@ -88,9 +96,9 @@ export default function TeacherPortal() {
   const [gramErrors, setGramErrors] = useState([]);
   const [vocabList, setVocabList] = useState([]);
   const [textbooksList, setTextbooksList] = useState([]);
-  const [suggestData, setSuggestData] = useState(null);
-  const [loadingSuggest, setLoadingSuggest] = useState(false);
   const [alertIgnores, setAlertIgnores] = useState({ missingLink: new Set(), overdueFeedback: new Set() });
+  const [ignoresError, setIgnoresError] = useState('');
+  const [textbooksError, setTextbooksError] = useState('');
 
   useEffect(() => {
     loadTeacherData();
@@ -99,40 +107,17 @@ export default function TeacherPortal() {
 
   const loadTextbooks = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/textbooks`, { credentials:'include', headers: JSON.parse(localStorage.getItem('crm_token')||'null')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{} });
+      // crm_token 是裸字符串存储，不能 JSON.parse（旧写法必抛被吞、教材恒空，审核 A8）
+      const token = localStorage.getItem('crm_token') || '';
+      const res = await fetch(`${API_BASE_URL}/textbooks`, { credentials:'include', headers: token ? { Authorization: 'Bearer ' + token } : {} });
       if (res.status === 401) notifyUnauthorized();
-      const json = await res.json();
-      if (json.data) setTextbooksList(json.data);
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || json?.message || `HTTP ${res.status}`);
+      setTextbooksList(Array.isArray(json?.data) ? json.data : []);
+      setTextbooksError('');
     } catch (e) {
-      console.warn('Failed to load textbooks in TeacherPortal:', e);
+      setTextbooksError(e.message || '教材列表加载失败');
     }
-  };
-
-  useEffect(() => {
-    if (feedbackForm.textbook_code && feedbackForm.unit_number) {
-      fetchSuggestions(feedbackForm.textbook_code, feedbackForm.unit_number);
-    } else {
-      setSuggestData(null);
-    }
-  }, [feedbackForm.textbook_code, feedbackForm.unit_number]);
-
-  const fetchSuggestions = async (code, unit) => {
-    setLoadingSuggest(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/textbooks/suggest?textbook_code=${encodeURIComponent(code)}&unit_number=${encodeURIComponent(unit)}`, {
-        credentials:'include', headers: localStorage.getItem('crm_token')?{Authorization:'Bearer '+localStorage.getItem('crm_token')}:{}
-      });
-      if (res.status === 401) notifyUnauthorized();
-      const json = await res.json();
-      if (json.data && json.data.has_content) {
-        setSuggestData(json.data);
-      } else {
-        setSuggestData(null);
-      }
-    } catch (e) {
-      setSuggestData(null);
-    }
-    setLoadingSuggest(false);
   };
 
   const loadTeacherData = async () => {
@@ -143,7 +128,15 @@ export default function TeacherPortal() {
       setTeacher(teacherData);
 
       // 门户只拉本教师课程（后端 teacher_id 过滤 + 分页拉全），不再拉全校前端过滤
-      const [teacherClasses, ignores] = await Promise.all([classOps.getAll({ teacher_id: teacherId }), loadAlertIgnores()]);
+      // 忽略名单失败显式提示（计数可能含已忽略），不静默当空名单
+      setIgnoresError('');
+      const [teacherClasses, ignores] = await Promise.all([
+        classOps.getAll({ teacher_id: teacherId }),
+        loadAlertIgnores({ throwOnError: true }).catch((err) => {
+          setIgnoresError(err.message || '忽略名单加载失败');
+          return { missingLink: new Set(), overdueFeedback: new Set() };
+        }),
+      ]);
       setAlertIgnores(ignores);
       setAllTeacherClasses(teacherClasses);
 
@@ -202,11 +195,13 @@ export default function TeacherPortal() {
     e.preventDefault();
     if (submittingFeedback) return;
     // 真闭环校验：五维必点、评语必填（已反馈口径）、scheduled 必须选完课状态
-    if (SCORE_KEYS.some(k => !feedbackForm[k])) {
-      setFeedbackError('五维评分须逐项点选，未评分不能提交（不默认造分）。');
+    // 缺席免五维与评语（审核 D）：学生没来上课不打分、不编评语
+    const isAbsent = feedbackForm.status === 'absent';
+    if (!isAbsent && SCORE_KEYS.some(k => !feedbackForm[k])) {
+      setFeedbackError('五维评分须逐项点选，未评分不能提交（不默认造分）。学生缺席请在完课确认选「学生缺席」，可免填五维。');
       return;
     }
-    if (!String(feedbackForm.fb_teacher_message || '').trim()) {
+    if (!isAbsent && !String(feedbackForm.fb_teacher_message || '').trim()) {
       setFeedbackError('综合评语不能为空：已反馈以评语为准，空评语不算已反馈。');
       return;
     }
@@ -266,8 +261,10 @@ export default function TeacherPortal() {
   const summary = {
     total: dayClasses.length,
     done: dayClasses.filter(c=>feedbackState(c)==='done').length,
-    pending: dayClasses.filter(c=>feedbackState(c)==='pending' && !alertIgnores.overdueFeedback.has(Number(c.id))).length,
-    noLink: dayClasses.filter(c=>c.status!=='cancelled'&&c.status!=='absent'&&!String(c.class_link||'').trim()&&!alertIgnores.missingLink.has(Number(c.id))).length,
+    // 待反馈严格口径全量计数（completed+昨日及更早+未完整，扣已忽略），不随所选日期变
+    pending: allTeacherClasses.filter(c=>feedbackState(c)==='pending' && !alertIgnores.overdueFeedback.has(Number(c.id))).length,
+    // 未填链接只算 scheduled/in_progress（已完成/取消/缺席不算）
+    noLink: dayClasses.filter(c=>(c.status==='scheduled'||c.status==='in_progress')&&!String(c.class_link||'').trim()&&!alertIgnores.missingLink.has(Number(c.id))).length,
   };
   const copyLink = async (cls) => {
     const url = extractUrl(cls.class_link) || String(cls.class_link||'').trim();
@@ -342,11 +339,23 @@ export default function TeacherPortal() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        {ignoresError && (
+          <Card className="p-4 border-amber-200 bg-amber-50/60 text-sm text-amber-700 flex items-center justify-between gap-3">
+            <span>忽略名单加载失败：{ignoresError}（待反馈/未填链接计数可能包含已忽略项）</span>
+            <Button variant="outline" size="sm" onClick={loadTeacherData} className="bg-white shrink-0">重试</Button>
+          </Card>
+        )}
+        {textbooksError && (
+          <Card className="p-4 border-amber-200 bg-amber-50/60 text-sm text-amber-700 flex items-center justify-between gap-3">
+            <span>教材列表加载失败：{textbooksError}</span>
+            <Button variant="outline" size="sm" onClick={loadTextbooks} className="bg-white shrink-0">重试</Button>
+          </Card>
+        )}
         <section>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <Card className="p-4"><div className="text-2xl font-bold text-blue-700">{summary.total} 节</div><div className="text-sm text-gray-500 mt-1">{selectedDate===todayStr?'今日课程':'当日课程'}</div></Card>
             <Card className="p-4"><div className="text-2xl font-bold text-green-600">{summary.done} 节</div><div className="text-sm text-gray-500 mt-1">已完成反馈</div></Card>
-            <Card className={`p-4 ${summary.pending>0?'border-red-200 bg-red-50/60':''}`}><div className="text-2xl font-bold text-red-600">{summary.pending} 节</div><div className="text-sm text-gray-500 mt-1">待反馈（已下课未填）</div></Card>
+            <Card className={`p-4 ${summary.pending>0?'border-red-200 bg-red-50/60':''}`}><div className="text-2xl font-bold text-red-600">{summary.pending} 节</div><div className="text-sm text-gray-500 mt-1">待反馈（昨日及更早已完课未完整）</div></Card>
             <Card className="p-4"><div className="text-2xl font-bold text-amber-600">{summary.noLink} 节</div><div className="text-sm text-gray-500 mt-1">未填上课链接</div></Card>
           </div>
           <div className="flex items-center gap-2 mb-4">
@@ -385,6 +394,8 @@ export default function TeacherPortal() {
                         <button type="button" onClick={()=>copyLink(cls)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Copy className="w-3 h-3" />{copiedId===cls.id?'已复制':'复制'}</button>
                       </>) : (cls.status==='cancelled'||cls.status==='absent'
                         ? <span className="text-sm text-gray-400">{STATUS_LABELS[cls.status]}</span>
+                        : cls.status==='completed'
+                        ? <span className="text-sm text-gray-400">无链接记录</span>
                         : alertIgnores.missingLink.has(Number(cls.id))
                         ? <span className="text-sm text-gray-400" title="已忽略未填链接报错">已忽略未填链接</span>
                         : <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600"><AlertTriangle className="w-4 h-4" />未填上课链接</span>)}
@@ -550,6 +561,16 @@ export default function TeacherPortal() {
                     <div className="flex flex-col items-center justify-center h-full text-gray-400">
                       <BookOpen className="w-8 h-8 mb-2 opacity-50" />
                       <span className="text-sm">本节课未关联教材</span>
+                      {textbooksError ? (
+                        <span className="text-xs text-amber-600 mt-2">教材列表加载失败：{textbooksError}</span>
+                      ) : textbooksList.length > 0 ? (
+                        <span className="text-xs mt-2 text-center">
+                          可用教材 {textbooksList.length} 套：{textbooksList.slice(0, 5).map(t => t.name || t.title || t.textbook_name || t.code || t.textbook_code || `教材 ${t.id}`).join('、')}
+                          {textbooksList.length > 5 ? '…' : ''}
+                        </span>
+                      ) : (
+                        <span className="text-xs mt-2">教材库暂无教材</span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -687,7 +708,10 @@ export default function TeacherPortal() {
                       </div>
                       <span className="text-[10px] text-purple-700 bg-purple-100 font-bold px-2 py-0.5 rounded-full">用于里程碑雷达图</span>
                     </div>
-                    <p className="text-xs text-gray-500 mb-3">为本节课学生表现快速打分 (1-5星)，五维须逐项点选、不默认造分，数据将直接聚合计算为里程碑能力雷达图。</p>
+                    <p className="text-xs text-gray-500 mb-3">为本节课学生表现快速打分 (1-5星)，五维须逐项点选、不默认造分，数据将直接聚合计算为里程碑能力雷达图。学生缺席时在下方完课确认选「学生缺席」，五维与综合评语可免填。</p>
+                    {feedbackForm.status === 'absent' && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">已选学生缺席：五维评分与综合评语免填，可直接提交。</p>
+                    )}
                     <div className="space-y-2">
                       {[
                         { key: 'fb_score_phonics', icon: '🔤', label: '自然拼读与发音 (Phonics & Pronunciation)' },

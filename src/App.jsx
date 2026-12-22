@@ -41,7 +41,7 @@ const NAV_GROUPS = [
   { label: '教学运营', items: [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
-    { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt' },
+    { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt', teachersOnly: true },
     { to: '/teacher-share', label: '教师分享', icon: Share2 },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
@@ -73,7 +73,7 @@ function Sidebar({ isOpen, setIsOpen }) {
       setBadges({
         ...(d.badges || {}),
         payments: d.badges?.teachers || 0,
-        teachersMgmt: (items.overdue_feedback?.count || 0) + (items.today_missing_link?.count || items.missing_link?.count || 0),
+        teachersMgmt: (items.overdue_feedback?.count ?? 0) + (items.today_missing_link?.count ?? items.missing_link?.count ?? 0),
       });
     })
       .catch(() => { if (alive) setBadges(null); });
@@ -81,6 +81,7 @@ function Sidebar({ isOpen, setIsOpen }) {
   }, [location.pathname]);
   const userRole = getUserRole() || '';
   const canViewReports = userRole === 'admin' || userRole === 'org';
+  const canViewTeachers = userRole === 'admin' || userRole === 'org';
 
   // Close sidebar on route change on mobile
   useEffect(() => {
@@ -119,7 +120,7 @@ function Sidebar({ isOpen, setIsOpen }) {
 
         <nav className="flex-1 px-3 py-3 overflow-y-auto" aria-label="主导航">
           {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((item) => !item.reportsOnly || canViewReports);
+            const items = group.items.filter((item) => (!item.reportsOnly || canViewReports) && (!item.teachersOnly || canViewTeachers));
             if (items.length === 0) return null;
             return (
               <div key={group.label} className="mb-3 last:mb-0">
@@ -206,6 +207,21 @@ function ReportsRoute() {
   return <Reports />;
 }
 
+// 教师管理路由守卫（2026-12-22 教师审核 B）：admin 全通、org 只读，
+// parent/teacher 直达 URL 弹回仪表盘（页面内写操作再按 admin 显隐）。
+function TeachersRoute() {
+  const role = getUserRole() || '';
+  if (role !== 'admin' && role !== 'org') return <Navigate to="/" replace />;
+  return <Teachers />;
+}
+
+// 教师门户巡检仅 admin（教师本人走独立教师端，不经管理端路由）
+function TeacherPortalRoute() {
+  const role = getUserRole() || '';
+  if (role !== 'admin') return <Navigate to="/" replace />;
+  return <TeacherPortal />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -231,10 +247,10 @@ function App() {
                   <Route path="/students/:id" element={<StudentDetail />} />
                   <Route path="/payments" element={<Payments />} />
                   <Route path="/classes" element={<Classes />} />
-                  <Route path="/teachers" element={<Teachers />} />
+                  <Route path="/teachers" element={<TeachersRoute />} />
                   <Route path="/teacher-share" element={<TeacherShare />} />
                   <Route path="/schedule" element={<Schedule />} />
-                  <Route path="/teacher/:teacherId" element={<TeacherPortal />} />
+                  <Route path="/teacher/:teacherId" element={<TeacherPortalRoute />} />
                   <Route path="/organizations" element={<Organizations />} />
                   <Route path="/org-settlements" element={<OrgSettlements />} />
                   <Route path="/org-packages" element={<OrgPackages />} />

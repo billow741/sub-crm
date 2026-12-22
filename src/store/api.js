@@ -178,6 +178,8 @@ export async function request(endpoint, options = {}) {
     err.blockers = rawDetails.flatMap(d => (Array.isArray(d?.blockers) ? d.blockers : []));
     err.existing_student_id = data?.error?.existing_student_id ?? data?.existing_student_id
       ?? rawDetails.find(d => d?.existing_student_id != null)?.existing_student_id ?? null;
+    err.existing_teacher_id = data?.error?.existing_teacher_id ?? data?.existing_teacher_id
+      ?? rawDetails.find(d => d?.existing_teacher_id != null)?.existing_teacher_id ?? null;
     // 409 排课冲突契约：冲突课列表原样透传（页面展示 + force 确认）
     err.conflicts = data?.error?.conflicts ?? data?.conflicts
       ?? rawDetails.flatMap(d => (Array.isArray(d?.conflicts) ? d.conflicts : []));

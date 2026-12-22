@@ -3,9 +3,10 @@ import { User, Plus, Edit2, Trash2, Phone, Mail, BookOpen, Search, ExternalLink 
 import { Link } from 'react-router-dom';
 import { teacherOps, classOps } from '../store';
 import { showToast } from '../components/toast';
-import { hasFeedback } from '../utils/feedback';
+import { isMissingFeedback } from '../utils/feedback';
+import { errorBlockers, formatBlocker, isVersionConflictError, versionConflictCurrentVersion } from '../utils/studentForm';
 import OrgFilter from '../components/OrgFilter';
-import { setSelectedOrg, organizationOps, API_BASE_URL, request } from '../store/api';
+import { setSelectedOrg, organizationOps, request, getUserRole } from '../store/api';
 import { PageShell, PageHeader } from '../components/PageShell';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -15,14 +16,31 @@ import AccountManager from '../components/AccountManager';
 import ListState from '../components/ListState';
 
 const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-// 已反馈统一口径见 utils/feedback（历史字段/评分/报告任一有内容即已反馈）
-const classEnded = (cls) => {
-  if (cls.status === 'completed') return true;
-  if (!cls.date) return false;
-  const end = cls.end_time ? `${cls.date}T${String(cls.end_time).substring(0,5)}:00` : `${cls.date}T23:59:59`;
-  return new Date(end).getTime() < Date.now();
+// 待反馈严格口径（2026-12-22 教师审核 A）：completed + 日期<今天 + 五维/正文未完整，扣已忽略。
+// 与 utils/feedback.isMissingFeedback、报错中心、侧栏角标同一口径，不再含今天/过期未完课。
+// 未填链接只算 scheduled/in_progress（已完成/取消/缺席不算）。
+const PAGE_SIZE = 20;
+const DEFAULT_RATE_50 = 150;
+const DEFAULT_RATE_25 = 70;
+// 软查重 409：code=DUPLICATE_TEACHER 或 existing_teacher_id（位置兼容 error/details/顶层）
+const duplicateExistingTeacherId = (err) => {
+  if (err?.existing_teacher_id != null) return err.existing_teacher_id;
+  if (err?.error?.existing_teacher_id != null) return err.error.existing_teacher_id;
+  if (err?.data?.existing_teacher_id != null) return err.data.existing_teacher_id;
+  const details = Array.isArray(err?.details) ? err.details : [];
+  const hit = details.find((d) => d?.existing_teacher_id != null);
+  return hit ? hit.existing_teacher_id : null;
 };
-const isOverdueFeedback = (cls) => !hasFeedback(cls) && cls.status !== 'cancelled' && cls.status !== 'absent' && classEnded(cls);
+const isDuplicateTeacherError = (err) =>
+  err?.status === 409 && (String(err?.code || '').toUpperCase() === 'DUPLICATE_TEACHER' || duplicateExistingTeacherId(err) != null);
+// 课酬校验：留空=未设（后端默认 50m ₱150 / 25m ₱70）；填了须 >0、≤10000、最多 2 位小数
+const parseRate = (v) => {
+  const t = String(v ?? '').trim();
+  if (t === '') return { value: null };
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0 || n > 10000 || Math.round(n * 100) !== n * 100) return { error: true };
+  return { value: Math.round(n * 100) / 100 };
+};
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState([]);
@@ -35,9 +53,24 @@ export default function Teachers() {
   const [loadError, setLoadError] = useState('');
   const [summaryByTeacher, setSummaryByTeacher] = useState({});
   const [summaryError, setSummaryError] = useState('');
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
+  const [ignoresError, setIgnoresError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteBlockers, setDeleteBlockers] = useState([]);
+  const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [accounts, setAccounts] = useState([]);
+  const [accountsError, setAccountsError] = useState('');
+  const [orgsError, setOrgsError] = useState('');
+  const [orgsLoading, setOrgsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [duplicateConfirm, setDuplicateConfirm] = useState(null); // {teacherData, existingId, message}
+  const [versionConflict, setVersionConflict] = useState(null); // {currentVersion}
+  const [page, setPage] = useState(1);
+  // 角色显隐（审核 B）：教师写操作仅 admin；org 只读列表，parent/teacher 由路由守卫挡在门外
+  const role = getUserRole() || '';
+  const canWrite = role === 'admin';
   const [accountForm, setAccountForm] = useState({ username: '', password: '' });
   const [formData, setFormData] = useState({
     name: '',
@@ -45,21 +78,42 @@ export default function Teachers() {
     email: '',
     subjects: '',
     hourly_rate: '',
+    hourly_rate_25: '',
     status: 'active',
     notes: '',
     organization_ids: []
   });
 
+  // 账号列表失败显式报错（审核 A）：不把失败伪装成「未开通账号」
   const loadAccounts = async () => {
-    try { const r = await request('/accounts'); setAccounts(Array.isArray(r.data) ? r.data : []); } catch { setAccounts([]); }
+    try {
+      const r = await request('/accounts');
+      setAccounts(Array.isArray(r.data) ? r.data : []);
+      setAccountsError('');
+    } catch (err) {
+      setAccounts([]);
+      setAccountsError(err.message || '账号列表加载失败');
+    }
+  };
+  // 机构列表失败显式报错+可重试，不让表单卡在「加载机构中」
+  const loadOrgs = async () => {
+    setOrgsLoading(true);
+    try {
+      const data = await organizationOps.getAll();
+      setOrgs(Array.isArray(data) ? data : []);
+      setOrgsError('');
+    } catch (err) {
+      setOrgsError(err.message || '机构列表加载失败');
+    } finally {
+      setOrgsLoading(false);
+    }
   };
   useEffect(() => {
     loadTeachers();
     loadClassSummary();
     loadAccounts();
-    if (orgs.length === 0) {
-      organizationOps.getAll().then(data => setOrgs(data)).catch(() => {});
-    }
+    loadOrgs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadTeachers = async (orgId = null) => {
@@ -80,36 +134,48 @@ export default function Teachers() {
     }
   };
 
-  // 卡片摘要：拉全课程按教师汇总（今日课/待反馈/未填链接）；欠反馈明细已迁报错中心
+  // 卡片摘要：拉全课程按教师汇总（今日课/待反馈严格口径/未填链接/未来课）；欠反馈明细已迁报错中心
   const loadClassSummary = async () => {
     try {
       setSummaryError('');
-      const [classes, ignoresRes] = await Promise.all([
-        classOps.getAll(),
-        request('/dashboard/alert-ignores').catch(() => ({ data: [] })),
-      ]);
-      // 报错忽略（服务端持久化）：已忽略的课不计未填链接/待反馈，不删课不改状态
-      const ignoreRows = Array.isArray(ignoresRes?.data?.data) ? ignoresRes.data.data : (Array.isArray(ignoresRes?.data) ? ignoresRes.data : []);
+      setIgnoresError('');
+      // 忽略名单单独取：失败显式提示（计数可能含已忽略），不静默当空名单重计
+      let ignoreRows = [];
+      try {
+        const ignoresRes = await request('/dashboard/alert-ignores');
+        ignoreRows = Array.isArray(ignoresRes?.data?.data) ? ignoresRes.data.data : (Array.isArray(ignoresRes?.data) ? ignoresRes.data : []);
+      } catch (err) {
+        setIgnoresError(err.message || '忽略名单加载失败');
+      }
+      const classes = await classOps.getAll();
       const ignoredLink = new Set(ignoreRows.filter(r => r.alert_type === 'missing_link').map(r => Number(r.class_id)));
       const ignoredFb = new Set(ignoreRows.filter(r => r.alert_type === 'overdue_feedback').map(r => Number(r.class_id)));
       const today = localDateStr();
       const byTeacher = {};
       (Array.isArray(classes) ? classes : []).forEach(cls => {
         const tid = String(cls.teacher_id ?? '');
-        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0 };
+        if (!byTeacher[tid]) byTeacher[tid] = { today: 0, pendingFeedback: 0, noLink: 0, future: 0 };
         const sum = byTeacher[tid];
+        const isUpcomingStatus = cls.status === 'scheduled' || cls.status === 'in_progress';
         if (cls.date === today && cls.status !== 'cancelled' && cls.status !== 'absent') {
           sum.today += 1;
-          if (!String(cls.class_link || '').trim() && !ignoredLink.has(Number(cls.id))) {
-            sum.noLink += 1;
-          }
         }
-        if (isOverdueFeedback(cls) && !ignoredFb.has(Number(cls.id))) sum.pendingFeedback += 1;
+        // 未填链接只算 scheduled/in_progress 的今日课（已完成课不算）
+        if (cls.date === today && isUpcomingStatus
+          && !String(cls.class_link || '').trim() && !ignoredLink.has(Number(cls.id))) {
+          sum.noLink += 1;
+        }
+        // 未来课：今天及以后仍待上的课（inactive 警告/删除预检展示用）
+        if (cls.date >= today && isUpcomingStatus) sum.future += 1;
+        // 待反馈严格口径：completed+昨日及更早+五维正文未完整，扣已忽略
+        if (isMissingFeedback(cls, { today, ignored: ignoredFb.has(Number(cls.id)) })) sum.pendingFeedback += 1;
       });
       setSummaryByTeacher(byTeacher);
+      setSummaryLoaded(true);
     } catch (err) {
       console.error('Load class summary error:', err);
       setSummaryError(err.message || '课程摘要加载失败');
+      setSummaryLoaded(false);
     }
   };
 
@@ -127,78 +193,160 @@ export default function Teachers() {
     });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (!formData.organization_ids || formData.organization_ids.length === 0) {
-        showToast('请至少选择一个所属机构', 'error');
-        return;
+  const emptyForm = () => ({
+    name: '', phone: '', email: '', subjects: '', hourly_rate: '', hourly_rate_25: '',
+    status: 'active', notes: '', organization_ids: []
+  });
+  // 关弹窗必清账号密码（审核 B）：密码不残留到下一次打开
+  const closeModal = () => {
+    if (submitting) return;
+    setShowModal(false);
+    setEditingTeacher(null);
+    setAccountForm({ username: '', password: '' });
+    setSubmitError('');
+    setDuplicateConfirm(null);
+    setVersionConflict(null);
+  };
+
+  // 表单校验（审核 B）：姓名/邮箱/电话/状态枚举/机构/双价关系/账号成对，失败弹窗内显式展示
+  const validateForm = () => {
+    if (!formData.name.trim()) return '教师姓名必填';
+    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) return '电子邮箱格式不正确';
+    if (formData.phone.trim() && !/^[+\d][\d\s-]{4,19}$/.test(formData.phone.trim())) return '联系电话格式不正确';
+    if (!['active', 'inactive'].includes(formData.status)) return `在职状态「${formData.status || '未填写'}」不在已知枚举内，请重新选择`;
+    if (!formData.organization_ids || formData.organization_ids.length === 0) return '请至少选择一个所属机构';
+    const r50 = parseRate(formData.hourly_rate);
+    if (r50.error) return '50 分钟课酬须为大于 0、最多 2 位小数的金额（留空=默认 ₱150）';
+    const r25 = parseRate(formData.hourly_rate_25);
+    if (r25.error) return '25 分钟课酬须为大于 0、最多 2 位小数的金额（留空=默认 ₱70）';
+    const eff50 = r50.value ?? DEFAULT_RATE_50;
+    const eff25 = r25.value ?? DEFAULT_RATE_25;
+    if (eff25 > eff50) return `25 分钟课酬（₱${eff25}）不能高于 50 分钟课酬（₱${eff50}）`;
+    if (!editingTeacher) {
+      const u = accountForm.username.trim();
+      if ((u && !accountForm.password) || (!u && accountForm.password)) return '登录账号用户名与初始密码须成对填写（都不填则不开通）';
+      if (u && !/^[A-Za-z0-9._-]{3,32}$/.test(u)) return '用户名须为 3-32 位字母数字 ._-';
+      if (accountForm.password && !(accountForm.password.length >= 10 && /[A-Za-z]/.test(accountForm.password) && /\d/.test(accountForm.password))) {
+        return '初始密码至少 10 位且含字母和数字';
       }
+    }
+    return '';
+  };
 
-      const teacherData = {
-        ...formData,
-        subjects: formData.subjects.split(',').map(s => s.trim()).filter(Boolean),
-        hourly_rate: formData.hourly_rate ? parseFloat(formData.hourly_rate) : null,
-        organization_ids: formData.organization_ids.map(id => parseInt(id))
-      };
-
-      teacherData.organization_id = teacherData.organization_ids[0];
-
+  const doSubmit = async (teacherData) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
       if (editingTeacher) {
         await teacherOps.update(editingTeacher.id, teacherData);
       } else {
         const created = await teacherOps.add(teacherData);
-        if (accountForm.username.trim() || accountForm.password) {
+        if (accountForm.username.trim() && accountForm.password) {
           try {
             await request('/accounts', { method: 'POST', body: { role: 'teacher', teacher_id: created.id, username: accountForm.username.trim(), password: accountForm.password } });
           } catch (accErr) {
             showToast('教师档案已创建，但登录账号开通失败：' + accErr.message + '\n可在教师卡片上点「开通账号」稍后开通。', 'error');
           }
         }
-        setAccountForm({ username: '', password: '' });
         loadAccounts();
       }
-
       showToast(editingTeacher ? '教师资料已保存' : '教师已添加', 'success');
       setShowModal(false);
       setEditingTeacher(null);
-      setFormData({
-        name: '', phone: '', email: '', subjects: '', hourly_rate: '',
-        status: 'active', notes: '', organization_ids: []
-      });
+      setFormData(emptyForm());
+      setAccountForm({ username: '', password: '' });
+      setDuplicateConfirm(null);
+      setVersionConflict(null);
       loadTeachers();
+      loadClassSummary();
     } catch (err) {
+      // 软查重 409：弹窗确认后带 confirm_duplicate:true 重发同一份数据，不直接失败
+      if (!editingTeacher && !teacherData.confirm_duplicate && isDuplicateTeacherError(err)) {
+        setDuplicateConfirm({ teacherData, existingId: duplicateExistingTeacherId(err), message: err.message || '' });
+        return;
+      }
+      // 版本冲突 409：提示刷新，不覆盖他人修改、不自动重发
+      if (isVersionConflictError(err)) {
+        setVersionConflict({ currentVersion: versionConflictCurrentVersion(err) });
+        setSubmitError('该教师资料已被他人修改（版本冲突），你的修改未保存。请刷新列表后重新编辑，避免覆盖。');
+        return;
+      }
+      setSubmitError('保存失败：' + err.message);
       showToast('保存失败：' + err.message, 'error');
+    } finally {
+      setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting || !canWrite) return;
+    const invalid = validateForm();
+    if (invalid) { setSubmitError(invalid); return; }
+    const teacherData = {
+      name: formData.name.trim(),
+      phone: formData.phone.trim(),
+      email: formData.email.trim(),
+      subjects: [...new Set(formData.subjects.split(',').map(x => x.trim()).filter(Boolean))],
+      hourly_rate: parseRate(formData.hourly_rate).value,
+      hourly_rate_25: parseRate(formData.hourly_rate_25).value,
+      status: formData.status,
+      notes: formData.notes,
+      organization_ids: formData.organization_ids.map(id => parseInt(id)),
+      // 乐观锁：后端提供 version 后原样回传，冲突走 409 提示（无 version 时不带，兼容旧后端）
+      ...(editingTeacher && editingTeacher.version != null ? { version: editingTeacher.version } : {}),
+    };
+    teacherData.organization_id = teacherData.organization_ids[0];
+    await doSubmit(teacherData);
   };
 
   const handleEdit = (teacher) => {
     setEditingTeacher(teacher);
+    setAccountForm({ username: '', password: '' });
+    setSubmitError('');
+    setDuplicateConfirm(null);
+    setVersionConflict(null);
     const orgIds = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : []);
     setFormData({
-      name: teacher.name,
+      name: teacher.name || '',
       phone: teacher.phone || '',
       email: teacher.email || '',
       subjects: (teacher.subjects || []).join(', '),
-      hourly_rate: teacher.hourly_rate || '',
-      status: teacher.status,
+      hourly_rate: teacher.hourly_rate ?? '',
+      hourly_rate_25: teacher.hourly_rate_25 ?? '',
+      status: teacher.status || '',
       notes: teacher.notes || '',
-      organization_ids: orgIds.map(id => parseInt(id))
+      organization_ids: orgIds.map(id => parseInt(id)).filter(id => Number.isFinite(id))
     });
     setShowModal(true);
   };
 
-  const handleDelete = (teacher) => setDeleteTarget(teacher);
+  const handleDelete = (teacher) => {
+    setDeleteTarget(teacher);
+    setDeleteBlockers([]);
+    setDeleteError('');
+  };
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || deleteBlockers.length > 0) return;
     setDeleting(true);
+    setDeleteError('');
     try {
       await teacherOps.delete(deleteTarget.id);
       showToast(`已删除教师「${deleteTarget.name}」`, 'success');
       setDeleteTarget(null);
       loadTeachers();
+      loadClassSummary();
     } catch (err) {
-      showToast('删除失败：' + err.message, 'error');
+      // 删除预检 409：blockers 明细留在弹窗内逐条展示，禁止再盲点删除
+      const blockers = errorBlockers(err);
+      if (err.status === 409 && blockers.length > 0) {
+        setDeleteBlockers(blockers);
+        setDeleteError(err.message || '该教师仍有关联数据，不能删除');
+      } else {
+        setDeleteError('删除失败：' + err.message);
+        showToast('删除失败：' + err.message, 'error');
+      }
     } finally {
       setDeleting(false);
     }
@@ -210,22 +358,39 @@ export default function Teachers() {
     t.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const activeTeachers = filteredTeachers.filter(t => t.status === 'active');
-  const inactiveTeachers = filteredTeachers.filter(t => t.status === 'inactive');
+  // 分页（审核 D）：20/页，页内再分在职/离职/状态异常；异常状态不从列表消失
+  const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageTeachers = filteredTeachers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const activeTeachers = pageTeachers.filter(t => t.status === 'active');
+  const inactiveTeachers = pageTeachers.filter(t => t.status === 'inactive');
+  const otherTeachers = pageTeachers.filter(t => t.status !== 'active' && t.status !== 'inactive');
+  const activeTotal = filteredTeachers.filter(t => t.status === 'active').length;
+  const inactiveTotal = filteredTeachers.filter(t => t.status === 'inactive').length;
+  const otherTotal = filteredTeachers.length - activeTotal - inactiveTotal;
+  const accountOf = (teacher) => accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null;
+  const cardProps = (teacher) => ({
+    teacher, onEdit: handleEdit, onDelete: handleDelete, orgs,
+    account: accountOf(teacher), accountsError, onRetryAccounts: loadAccounts,
+    onAccountChanged: loadAccounts,
+    summary: summaryLoaded ? (summaryByTeacher[String(teacher.id)] || { today: 0, pendingFeedback: 0, noLink: 0, future: 0 }) : null,
+    canWrite,
+  });
 
   return (
     <PageShell>
       <PageHeader
         title="教师管理"
         subtitle={`管理中外教教师信息与授课权限 · 共 ${teachers.length} 名教师`}
-        actions={(
+        actions={canWrite ? (
           <Button
             onClick={() => {
               setEditingTeacher(null);
-              setFormData({
-                name: '', phone: '', email: '', subjects: '', hourly_rate: '',
-                status: 'active', notes: '', organization_ids: []
-              });
+              setFormData(emptyForm());
+              setAccountForm({ username: '', password: '' });
+              setSubmitError('');
+              setDuplicateConfirm(null);
+              setVersionConflict(null);
               setShowModal(true);
             }}
             className="gap-2 shadow-sm"
@@ -233,13 +398,30 @@ export default function Teachers() {
             <Plus className="w-4 h-4" />
             添加教师
           </Button>
-        )}
+        ) : null}
       />
 
           {summaryError && (
             <Card className="p-4 border-rose-200 bg-rose-50/60 text-sm text-rose-700 flex items-center justify-between gap-3">
-              <span>课程摘要加载失败：{summaryError}（卡片摘要暂不可用）</span>
+              <span>课程摘要加载失败：{summaryError}（卡片摘要暂不可用，不显示假 0）</span>
               <Button variant="outline" size="sm" onClick={loadClassSummary} className="bg-white shrink-0">重试</Button>
+            </Card>
+          )}
+          {ignoresError && !summaryError && (
+            <Card className="p-4 border-amber-200 bg-amber-50/60 text-sm text-amber-700 flex items-center justify-between gap-3">
+              <span>忽略名单加载失败：{ignoresError}（待反馈/未填链接计数可能包含已忽略项）</span>
+              <Button variant="outline" size="sm" onClick={loadClassSummary} className="bg-white shrink-0">重试</Button>
+            </Card>
+          )}
+          {accountsError && canWrite && (
+            <Card className="p-4 border-amber-200 bg-amber-50/60 text-sm text-amber-700 flex items-center justify-between gap-3">
+              <span>登录账号列表加载失败：{accountsError}（卡片账号状态暂不可用，不代表未开通）</span>
+              <Button variant="outline" size="sm" onClick={loadAccounts} className="bg-white shrink-0">重试</Button>
+            </Card>
+          )}
+          {!canWrite && (
+            <Card className="p-4 border-gray-200 bg-gray-50 text-sm text-gray-500">
+              当前角色为只读：可查看教师列表，添加/编辑/删除/账号开通仅管理员可操作。
             </Card>
           )}
 
@@ -252,18 +434,19 @@ export default function Teachers() {
                   type="text"
                   placeholder="搜索教师姓名、电话、邮箱..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                   className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
               </div>
               <div className="shrink-0">
                 <OrgFilter 
                   selectedOrg={selectedOrg} 
-                  onChange={(orgId) => { 
-                    setSelectedOrgState(orgId); 
-                    setSelectedOrg(orgId); 
-                    loadTeachers(orgId); 
-                  }} 
+                  onChange={(orgId) => {
+                    setSelectedOrgState(orgId);
+                    setSelectedOrg(orgId);
+                    setPage(1);
+                    loadTeachers(orgId);
+                  }}
                 />
               </div>
             </div>
@@ -282,12 +465,12 @@ export default function Teachers() {
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-gray-900">在职教师</h2>
-                  <Badge variant="success">{activeTeachers.length}</Badge>
+                  <Badge variant="success">{activeTotal}</Badge>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {activeTeachers.map(teacher => (
-                    <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
+                    <TeacherCard key={teacher.id} {...cardProps(teacher)} />
                   ))}
                 </div>
                 {activeTeachers.length === 0 && (
@@ -298,23 +481,48 @@ export default function Teachers() {
               </div>
 
               {/* 离职教师 */}
-              {inactiveTeachers.length > 0 && (
+              {inactiveTotal > 0 && (
                 <div className="space-y-3 pt-4">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-gray-400">离职教师</h2>
-                    <Badge variant="default">{inactiveTeachers.length}</Badge>
+                    <Badge variant="default">{inactiveTotal}</Badge>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-75">
                     {inactiveTeachers.map(teacher => (
-                      <TeacherCard key={teacher.id} teacher={teacher} onEdit={handleEdit} onDelete={handleDelete} orgs={orgs} account={accounts.find(a => a.role === 'teacher' && String(a.teacher_id) === String(teacher.id)) || null} onAccountChanged={loadAccounts} summary={summaryByTeacher[String(teacher.id)]} />
+                      <TeacherCard key={teacher.id} {...cardProps(teacher)} />
                     ))}
                   </div>
+                </div>
+              )}
+              {/* 状态异常教师：不静默消失，单独列出便于发现脏数据 */}
+              {otherTotal > 0 && (
+                <div className="space-y-3 pt-4">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-rose-600">状态异常</h2>
+                    <Badge variant="default">{otherTotal}</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {otherTeachers.map(teacher => (
+                      <TeacherCard key={teacher.id} {...cardProps(teacher)} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 分页 */}
+              {filteredTeachers.length > PAGE_SIZE && (
+                <div className="flex items-center justify-between gap-3 pt-2 text-sm text-gray-500">
+                  <span>共 {filteredTeachers.length} 名 · 第 {safePage}/{totalPages} 页</span>
+                  <span className="flex gap-2">
+                    <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="bg-white">上一页</Button>
+                    <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} className="bg-white">下一页</Button>
+                  </span>
                 </div>
               )}
             </>
           </ListState>
 
-      {/* 删除教师确认（文案与实际一致：只删教师档案行） */}
+      {/* 删除教师确认：展示未来课/账号去留；预检 409 blockers 逐条展示并拦截 */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
@@ -323,11 +531,33 @@ export default function Teachers() {
               <p className="text-gray-500 text-sm mt-2">
                 只删除该教师档案本身；已排课程、历史反馈与薪资结算记录不会随之删除，会保留为无教师归属的历史数据。此操作不可撤销。
               </p>
+              {summaryLoaded && (summaryByTeacher[String(deleteTarget.id)]?.future || 0) > 0 && (
+                <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+                  该教师还有 {summaryByTeacher[String(deleteTarget.id)].future} 节今天及以后的待上课程，删除后这些课将无教师归属，请先改派或取消。
+                </p>
+              )}
+              <p className="text-sm text-gray-500 mt-3">
+                {accountsError
+                  ? '登录账号状态加载失败，无法确认该教师是否已开通账号。'
+                  : accountOf(deleteTarget)
+                    ? `该教师已开通登录账号「${accountOf(deleteTarget).username}」，删除档案后账号将一并停用。`
+                    : '该教师未开通登录账号。'}
+              </p>
+              {deleteError && (
+                <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 mt-3">
+                  <p>{deleteError}</p>
+                  {deleteBlockers.length > 0 && (
+                    <ul className="list-disc pl-5 mt-1 space-y-0.5">
+                      {deleteBlockers.map((b, i) => <li key={i}>{formatBlocker(b)}</li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3">
               <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting} className="flex-1 bg-white">取消</Button>
-              <Button onClick={confirmDelete} disabled={deleting} className="flex-1 bg-rose-600 hover:bg-rose-700 text-white">
-                {deleting ? '删除中...' : '确认删除'}
+              <Button onClick={confirmDelete} disabled={deleting || deleteBlockers.length > 0} className="flex-1 bg-rose-600 hover:bg-rose-700 text-white">
+                {deleting ? '删除中...' : deleteBlockers.length > 0 ? '已被预检拦截' : '确认删除'}
               </Button>
             </div>
           </div>
@@ -342,15 +572,26 @@ export default function Teachers() {
               <h2 className="text-xl font-bold text-gray-800">
                 {editingTeacher ? '编辑教师资料' : '添加新教师'}
               </h2>
-              <button 
-                onClick={() => setShowModal(false)}
-                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+              <button
+                onClick={closeModal}
+                disabled={submitting}
+                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
               >
                 关闭
               </button>
             </div>
 
             <form id="teacher-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+              {submitError && (
+                <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                  <p>{submitError}</p>
+                  {versionConflict && (
+                    <button type="button" className="mt-1 font-medium underline" onClick={() => { closeModal(); loadTeachers(); }}>
+                      刷新教师列表{versionConflict.currentVersion != null ? `（当前版本 ${versionConflict.currentVersion}）` : ''}
+                    </button>
+                  )}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">教师姓名 *</label>
                 <input
@@ -398,14 +639,30 @@ export default function Teachers() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">时薪（50 分钟课，₱）</label>
-                <input
-                  type="number" min="0" step="0.01" inputMode="decimal"
-                  value={formData.hourly_rate}
-                  onChange={(e) => setFormData({ ...formData, hourly_rate: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  placeholder="如：200（留空则结算时为 ₱0）"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">课酬（₱/节）</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">50 分钟课</label>
+                    <input
+                      type="number" min="0" step="0.01" inputMode="decimal"
+                      value={formData.hourly_rate}
+                      onChange={(e) => setFormData({ ...formData, hourly_rate: e.target.value })}
+                      className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="未设默认 ₱150"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">25 分钟课</label>
+                    <input
+                      type="number" min="0" step="0.01" inputMode="decimal"
+                      value={formData.hourly_rate_25}
+                      onChange={(e) => setFormData({ ...formData, hourly_rate_25: e.target.value })}
+                      className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="未设默认 ₱70"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-gray-400 mt-1">未设=按默认 50 分钟 ₱150 / 25 分钟 ₱70 结算；填写后按填写值，清空恢复默认。25 分钟价不能高于 50 分钟价。</p>
               </div>
 
               <div>
@@ -415,9 +672,18 @@ export default function Teachers() {
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   className="w-full px-3.5 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                 >
+                  {!['active', 'inactive'].includes(formData.status) && (
+                    <option value={formData.status}>未知状态（{formData.status || '未填写'}）— 请重新选择</option>
+                  )}
                   <option value="active">在职</option>
                   <option value="inactive">离职</option>
                 </select>
+                {formData.status === 'inactive' && editingTeacher && summaryLoaded
+                  && (summaryByTeacher[String(editingTeacher.id)]?.future || 0) > 0 && (
+                  <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+                    该教师还有 {summaryByTeacher[String(editingTeacher.id)].future} 节今天及以后的待上课程。设为离职后将不可再排新课、登录账号会被停用，已排课程请先改派或取消。
+                  </p>
+                )}
               </div>
 
               <div>
@@ -479,8 +745,17 @@ export default function Teachers() {
                       </label>
                     );
                   })}
-                  {orgs.length === 0 && (
+                  {orgs.length === 0 && orgsLoading && (
                     <span className="text-gray-400 text-xs">加载机构中...</span>
+                  )}
+                  {orgs.length === 0 && !orgsLoading && orgsError && (
+                    <span className="text-rose-600 text-xs">
+                      机构列表加载失败：{orgsError}
+                      <button type="button" onClick={loadOrgs} className="ml-2 font-medium underline">重试</button>
+                    </span>
+                  )}
+                  {orgs.length === 0 && !orgsLoading && !orgsError && (
+                    <span className="text-gray-400 text-xs">暂无机构，请先在机构管理中创建</span>
                   )}
                 </div>
               </div>
@@ -490,7 +765,8 @@ export default function Teachers() {
               <Button
                 variant="outline"
                 type="button"
-                onClick={() => setShowModal(false)}
+                onClick={closeModal}
+                disabled={submitting}
                 className="flex-1 bg-white"
               >
                 取消
@@ -498,9 +774,31 @@ export default function Teachers() {
               <Button
                 type="submit"
                 form="teacher-form"
+                disabled={submitting}
                 className="flex-1"
               >
-                保存教师
+                {submitting ? '保存中...' : '保存教师'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 软查重确认：疑似同一教师，确认后带 confirm_duplicate 重发 */}
+      {duplicateConfirm && (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+            <div className="p-6 pb-2">
+              <h2 className="text-lg font-bold text-gray-900">疑似重复教师</h2>
+              <p className="text-gray-500 text-sm mt-2">
+                {duplicateConfirm.message || '已存在同名/同联系方式的教师'}
+                {duplicateConfirm.existingId != null ? `（已有教师 ID ${duplicateConfirm.existingId}）` : ''}
+                。继续创建会把课程与薪资拆到两个教师档案，确认是不同人再继续。
+              </p>
+            </div>
+            <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3">
+              <Button variant="outline" disabled={submitting} onClick={() => setDuplicateConfirm(null)} className="flex-1 bg-white">取消</Button>
+              <Button disabled={submitting} onClick={() => doSubmit({ ...duplicateConfirm.teacherData, confirm_duplicate: true })} className="flex-1">
+                {submitting ? '创建中...' : '确认是不同人，继续创建'}
               </Button>
             </div>
           </div>
@@ -510,15 +808,21 @@ export default function Teachers() {
   );
 }
 
-function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChanged, summary: summaryProp }) {
-  const summary = summaryProp || { today: 0, pendingFeedback: 0, noLink: 0 };
+function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, onRetryAccounts, onAccountChanged, summary, canWrite }) {
+  // summary 为 null 表示摘要未加载/加载失败：显「—」不编 0
   const getOrgNames = () => {
-    const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : [1]);
+    const ids = teacher.organization_ids || (teacher.organization_id ? [teacher.organization_id] : []);
+    if (ids.length === 0) return ['未分配机构'];
     return ids.map(id => {
       const org = orgs?.find(o => String(o.id) === String(id));
-      return org ? org.name : '总部';
+      return org ? org.name : `机构 ${id}`;
     });
   };
+  const statusBadge = teacher.status === 'active'
+    ? { variant: 'success', label: '在职' }
+    : teacher.status === 'inactive'
+      ? { variant: 'default', label: '离职' }
+      : { variant: 'default', label: `未知状态（${teacher.status || '未填写'}）` };
 
 
   const orgNames = getOrgNames();
@@ -533,8 +837,8 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
           <div>
             <h3 className="font-bold text-gray-900 text-sm">{teacher.name}</h3>
             <div className="flex items-center gap-1.5 flex-wrap mt-1">
-              <Badge variant={teacher.status === 'active' ? 'success' : 'default'} size="sm">
-                {teacher.status === 'active' ? '在职' : '离职'}
+              <Badge variant={statusBadge.variant} size="sm">
+                {statusBadge.label}
               </Badge>
               {orgNames.map((name, i) => (
                 <Badge key={i} variant="primary" size="sm">
@@ -545,6 +849,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
           </div>
         </div>
 
+        {canWrite && (
         <div className="flex items-center gap-1">
           {/* 教师门户链接 */}
           <Link
@@ -573,6 +878,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
+        )}
       </div>
 
       <div className="space-y-1.5 text-xs text-gray-500 pt-2 border-t border-gray-100">
@@ -596,32 +902,51 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, onAccountChange
         )}
       </div>
 
-      {(
-        <div className="mt-3 pt-3 border-t border-gray-100 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg bg-gray-50 py-1.5">
-            <div className="text-sm font-bold text-gray-900">{summary.today}</div>
-            <div className="text-[11px] text-gray-500">今日课</div>
-          </div>
-          <div className={`rounded-lg py-1.5 ${summary.pendingFeedback > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
-            <div className={`text-sm font-bold ${summary.pendingFeedback > 0 ? 'text-red-600' : 'text-gray-900'}`}>{summary.pendingFeedback}</div>
-            <div className="text-[11px] text-gray-500">待反馈</div>
-          </div>
-          <div className={`rounded-lg py-1.5 ${summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
-            <div className={`text-sm font-bold ${summary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{summary.noLink}</div>
-            <div className="text-[11px] text-gray-500">未填链接</div>
-          </div>
+      <div className="mt-3 pt-3 border-t border-gray-100 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-gray-50 py-1.5">
+          <div className="text-sm font-bold text-gray-900">{summary ? summary.today : '—'}</div>
+          <div className="text-[11px] text-gray-500">今日课</div>
         </div>
+        <div className={`rounded-lg py-1.5 ${summary && summary.pendingFeedback > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
+          <div className={`text-sm font-bold ${summary && summary.pendingFeedback > 0 ? 'text-red-600' : 'text-gray-900'}`}>{summary ? summary.pendingFeedback : '—'}</div>
+          <div className="text-[11px] text-gray-500">待反馈</div>
+        </div>
+        <div className={`rounded-lg py-1.5 ${summary && summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
+          <div className={`text-sm font-bold ${summary && summary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{summary ? summary.noLink : '—'}</div>
+          <div className="text-[11px] text-gray-500">未填链接</div>
+        </div>
+      </div>
+
+      {teacher.status === 'inactive' && summary && summary.future > 0 && (
+        <p className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          离职教师仍有 {summary.future} 节今天及以后的待上课程，请改派或取消。
+        </p>
       )}
 
-      <Link
-        to={`/teacher/${teacher.id}`}
-        className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm font-semibold shadow-sm hover:from-primary-700 hover:to-primary-800 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
-      >
-        进入教师门户
-        <ExternalLink className="w-4 h-4" aria-hidden="true" />
-      </Link>
+      {canWrite && (
+        <p className="mt-2 text-xs text-gray-500">
+          课酬 50 分钟 ₱{teacher.hourly_rate ?? `${DEFAULT_RATE_50}（默认）`} · 25 分钟 ₱{teacher.hourly_rate_25 ?? `${DEFAULT_RATE_25}（默认）`}
+        </p>
+      )}
 
-      <AccountManager role="teacher" ownerId={teacher.id} ownerName={teacher.name} account={account} onChanged={onAccountChanged} />
+      {canWrite && (
+        <Link
+          to={`/teacher/${teacher.id}`}
+          className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm font-semibold shadow-sm hover:from-primary-700 hover:to-primary-800 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+        >
+          进入教师门户
+          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+        </Link>
+      )}
+
+      {canWrite && (accountsError ? (
+        <p className="mt-3 pt-3 border-t border-gray-100 text-xs text-amber-700">
+          账号状态加载失败（不代表未开通）
+          <button type="button" onClick={onRetryAccounts} className="ml-2 font-medium underline">重试</button>
+        </p>
+      ) : (
+        <AccountManager role="teacher" ownerId={teacher.id} ownerName={teacher.name} account={account} onChanged={onAccountChanged} />
+      ))}
 
       {teacher.notes && (
         <p className="mt-2 text-xs text-gray-400 bg-gray-50 p-2 rounded line-clamp-1">
