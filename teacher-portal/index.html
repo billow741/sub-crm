@@ -264,6 +264,7 @@
     .sb-tabs-wrap.sb-at-end::after{display:none}
     #teacher-tabs-nav{scrollbar-width:none}
     #teacher-tabs-nav::-webkit-scrollbar{display:none}
+    .sb-classgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:14px}
     .sb-avatar-menu{position:absolute;right:0;top:calc(100% + 8px);width:220px;background:#fff;border-radius:12px;box-shadow:0 12px 32px rgba(15,40,70,.16);padding:6px;z-index:60}
     .sb-avatar-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;min-height:44px;border:none;background:transparent;border-radius:8px;font-size:14px;color:#374151;cursor:pointer}
     .sb-avatar-menu button:hover{background:#F3F4F6}
@@ -455,7 +456,7 @@ window.copyText=async function(text,btn){
 <div id="app">
   <!-- Top Navigation -->
   <div class="bg-white border-b border-gray-200">
-    <div class="max-w-5xl mx-auto px-4 py-4">
+    <div class="max-w-6xl mx-auto px-4 py-3">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="w-11 h-11 sm:w-12 sm:h-12 bg-purple-100 rounded-full hidden sm:flex items-center justify-center shrink-0" aria-hidden="true">
@@ -492,7 +493,7 @@ window.copyText=async function(text,btn){
     </div>
   </div>
 
-  <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+  <div class="max-w-6xl mx-auto px-4 py-4 space-y-4">
     <!-- 🏆 Pending Milestone Reminder Banner (Mode A) -->
     <div id="milestone-reminder-banner" class="hidden bg-amber-800 text-white rounded-2xl shadow-lg p-5 relative overflow-hidden" role="region" aria-label="Pending milestone reports">
       <button type="button" id="milestone-banner-dismiss" class="sb-banner-dismiss" aria-label="Dismiss milestone reminder" onclick="document.getElementById('milestone-reminder-banner').classList.add('hidden')"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -549,7 +550,7 @@ window.copyText=async function(text,btn){
         <i data-lucide="calendar" class="w-5 h-5 text-purple-600"></i>
         Today's Classes (<span id="today-count">…</span>)
       </h2>
-      <div id="today-classes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div id="today-classes" class="sb-classgrid">
         <div class="col-span-full text-center py-8 text-gray-500">
           <div class="spinner mx-auto mb-3"></div>
           Loading...
@@ -2978,7 +2979,7 @@ async function loadAssignments(classes) {
 function assignmentBlockHtml(c, idx) {
   if (!window_assignmentsLoaded) return '';
   var list = window_assignmentsByStudent[c.student_id] || window_assignmentsByStudent[String(c.student_id)] || [];
-  var html = '<div class="mt-3 pt-3 border-t border-gray-100">';
+  var html = '<div class="mt-3 pt-3 border-t border-dashed border-gray-200">';
   html += '<div class="flex items-center justify-between">';
   html += '<label class="block text-xs text-gray-500">App Homework</label>';
   html += '<button onclick="toggleAssignmentForm(' + idx + ')" class="text-purple-600 hover:text-purple-700 text-xs font-medium">+ Assign</button>';
@@ -3201,7 +3202,7 @@ html += practiceLineHtml(c.student_id);
 html += assignmentBlockHtml(c, i);
 // Meeting Link / Conference Info: default one truncated line + Copy/Edit;
 // Edit swaps the row for textarea + Save/Cancel (display and input never both show).
-html += '<div class="mt-3 pt-3 border-t border-gray-100 sb-link-wrap" id="class-link-wrap-' + i + '">';
+html += '<div class="mt-3 pt-3 border-t border-dashed border-gray-200 sb-link-wrap" id="class-link-wrap-' + i + '">';
 html += '<label class="block text-xs text-gray-500 mb-1">Meeting Link / Conference Info</label>';
 if (c.class_link) {
  var __linkUrl = firstSafeUrl(c.class_link);
@@ -3250,7 +3251,7 @@ if (c.is_trial) {
 } else {
   // scheduled / in_progress / cancelled all allow feedback submission
   // Submit feedback = mark completed + deduct hours
-  html += '<button onclick="openTodayFeedback(' + i + ')" class="mt-4 w-full py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm"><i data-lucide="pen-line" class="w-4 h-4 inline-block align-[-2px]"></i> Submit feedback &amp; complete</button>';
+  html += '<button onclick="openTodayFeedback(' + i + ')" class="mt-4 w-full py-3 min-h-[44px] bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-semibold"><i data-lucide="pen-line" class="w-4 h-4 inline-block align-[-2px]"></i> Submit feedback &amp; complete</button>';
 }
 html += '</div>';
 }

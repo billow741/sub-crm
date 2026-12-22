@@ -368,12 +368,14 @@ export default function TeacherPortal() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <Card className="p-4 border-indigo-200 bg-indigo-50/60 text-sm text-indigo-800">
-          管理员观察模式：本页仅管理员巡检可见，教师本人走独立教师门户；在此提交反馈属于管理员代填。
-          薪资不进教师门户，内部备注（notes）仅管理员可见。反馈提交 {FEEDBACK_LOCK_DAYS} 天后锁定。
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+        <Card className="px-4 py-2.5 border-indigo-200 bg-indigo-50/60 text-[13px] text-indigo-800 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>👁 <b>管理员观察模式</b>：教师本人走独立教师门户，在此提交反馈属管理员代填</span>
+          <span>反馈 {FEEDBACK_LOCK_DAYS} 天后锁定</span>
+          <span>薪资不进门户</span>
+          <span>内部备注（notes）仅管理员可见</span>
           {(teacher.notes || teacher.internal_notes) && (
-            <span className="block mt-2 text-indigo-900">教师内部备注（仅管理员）：{teacher.internal_notes || teacher.notes}</span>
+            <span className="text-indigo-900">教师内部备注（仅管理员）：{teacher.internal_notes || teacher.notes}</span>
           )}
         </Card>
         {ignoresError && (
@@ -389,11 +391,11 @@ export default function TeacherPortal() {
           </Card>
         )}
         <section>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <Card className="p-4"><div className="text-2xl font-bold text-blue-700">{summary.total} 节</div><div className="text-sm text-gray-500 mt-1">{selectedDate===todayStr?'今日课程':'当日课程'}</div></Card>
-            <Card className="p-4"><div className="text-2xl font-bold text-green-600">{summary.done} 节</div><div className="text-sm text-gray-500 mt-1">已完成反馈</div></Card>
-            <Card className={`p-4 ${summary.pending>0?'border-red-200 bg-red-50/60':''}`}><div className="text-2xl font-bold text-red-600">{summary.pending} 节</div><div className="text-sm text-gray-500 mt-1">待反馈（昨日及更早已完课未完整）</div></Card>
-            <Card className="p-4"><div className="text-2xl font-bold text-amber-600">{summary.noLink} 节</div><div className="text-sm text-gray-500 mt-1">未填上课链接</div></Card>
+          <div className="grid grid-cols-4 gap-2 sm:gap-3 mb-5">
+            <Card className="px-2.5 py-2 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5"><div className="text-[11px] sm:text-[13px] text-gray-500">{selectedDate===todayStr?'今日课程':'当日课程'}</div><div className="text-lg sm:text-2xl font-bold text-blue-700 whitespace-nowrap">{summary.total} 节</div></Card>
+            <Card className="px-2.5 py-2 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5"><div className="text-[11px] sm:text-[13px] text-gray-500">已完成反馈</div><div className="text-lg sm:text-2xl font-bold text-green-600 whitespace-nowrap">{summary.done} 节</div></Card>
+            <Card className={`px-2.5 py-2 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 ${summary.pending>0?'border-red-200 bg-red-50/60':''}`}><div className="text-[11px] sm:text-[13px] text-gray-500" title="昨日及更早已完课未完整">待反馈</div><div className="text-lg sm:text-2xl font-bold text-red-600 whitespace-nowrap">{summary.pending} 节</div></Card>
+            <Card className="px-2.5 py-2 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5"><div className="text-[11px] sm:text-[13px] text-gray-500">未填上课链接</div><div className="text-lg sm:text-2xl font-bold text-amber-600 whitespace-nowrap">{summary.noLink} 节</div></Card>
           </div>
           <div className="flex items-center gap-2 mb-4">
             <div className="p-1.5 bg-primary-100 rounded-lg"><Calendar className="w-5 h-5 text-primary-600" /></div>
@@ -448,7 +450,7 @@ export default function TeacherPortal() {
           )}
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.4fr] gap-5">
           <section>
             <div className="flex items-center gap-2 mb-4">
               <div className="p-1.5 bg-blue-100 rounded-lg">
@@ -519,7 +521,7 @@ export default function TeacherPortal() {
                           </td>
                           <td className="px-5 py-3 text-gray-600">{cls.subject}</td>
                           <td className="px-5 py-3">
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <Badge variant={STATUS_VARIANTS[cls.status]}>{STATUS_LABELS[cls.status]}</Badge>
                               <FeedbackBadge cls={cls} ignored={alertIgnores.overdueFeedback.has(Number(cls.id))} />
                             </div>
