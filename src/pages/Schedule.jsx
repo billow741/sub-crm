@@ -682,20 +682,9 @@ export default function Schedule({ forceOrgId } = {}) {
           {showTime && schedule.start_time ? `${schedule.start_time}${schedule.end_time ? '-' + schedule.end_time : ''} · ` : ''}
           {schedule.teacher_name || getTeacherName(schedule.teacher_id)}
         </div>
-        {/* 快捷动作条：完课(管理员)/缺课/取消；终态与机构高危不显示 */}
-        {actionable && (
+        {/* 快捷动作条：只留删除，完课/缺课/取消在编辑弹窗；终态与机构不显示 */}
+        {actionable && !isOrg && (
           <div className="absolute right-0.5 bottom-0.5 z-20 flex gap-0.5 pointer-events-none p-0.5 rounded-md bg-white/85 shadow-sm opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-            {!isOrg && (
-              <button type="button" disabled={actionBusyId === schedule.id} title="完课（扣时）" aria-label="完课"
-                onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'completed'); }}
-                className="pointer-events-auto flex items-center justify-center w-6 h-6 md:w-5 md:h-5 shrink-0 bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50"><CheckCircle className="w-3 h-3 md:w-2.5 md:h-2.5" /></button>
-            )}
-            <button type="button" disabled={actionBusyId === schedule.id} title="缺课（不扣时）" aria-label="缺课"
-              onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'absent'); }}
-              className="pointer-events-auto flex items-center justify-center w-6 h-6 md:w-5 md:h-5 shrink-0 bg-violet-600 text-white rounded hover:bg-violet-700 disabled:opacity-50"><UserX className="w-3 h-3 md:w-2.5 md:h-2.5" /></button>
-            <button type="button" disabled={actionBusyId === schedule.id} title="取消" aria-label="取消课程"
-              onClick={(e) => { e.stopPropagation(); handleQuickAction(schedule, 'cancelled'); }}
-              className="pointer-events-auto flex items-center justify-center w-6 h-6 md:w-5 md:h-5 shrink-0 bg-rose-500 text-white rounded hover:bg-rose-600 disabled:opacity-50"><XCircle className="w-3 h-3 md:w-2.5 md:h-2.5" /></button>
             {!isOrg && (
               <button type="button" title="删除此排课" aria-label="删除此排课"
                 onClick={(e) => { e.stopPropagation(); handleDeleteSchedule(schedule.id); }}
