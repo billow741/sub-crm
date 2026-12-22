@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Clock, User, BookOpen, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2, ChevronLeft, ChevronRight, Copy, AlertTriangle, Link2 } from 'lucide-react';
+import { Clock, User, CheckCircle, XCircle, Calendar, Edit, Plus, X, Search, FileText, Trash2, ChevronLeft, ChevronRight, Copy, AlertTriangle, Link2 } from 'lucide-react';
 import { teacherOps, classOps, API_BASE_URL, notifyUnauthorized } from '../store';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -23,12 +23,6 @@ const STATUS_VARIANTS = {
   absent: 'danger'
 };
 
-const PRACTICE_TEMPLATES = [
-  '复习今天学的词汇，每个写5遍并造一个句子',
-  '听课本录音3遍，跟读重点句型',
-  '用今天学的句型和家长进行5分钟对话练习',
-  '预习下一课生词，查出发音和意思',
-];
 
 
 const localDateStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -104,7 +98,6 @@ export default function TeacherPortal() {
   const [feedbackForm, setFeedbackForm] = useState({});
   const [pronErrors, setPronErrors] = useState([]);
   const [gramErrors, setGramErrors] = useState([]);
-  const [vocabList, setVocabList] = useState([]);
   const [textbooksList, setTextbooksList] = useState([]);
   const [alertIgnores, setAlertIgnores] = useState({ missingLink: new Set(), overdueFeedback: new Set() });
   const [ignoresError, setIgnoresError] = useState('');
@@ -192,10 +185,6 @@ export default function TeacherPortal() {
     });
     try { setPronErrors(JSON.parse(cls.fb_pronunciation_errors || '[]')); } catch { setPronErrors([]); }
     try { setGramErrors(JSON.parse(cls.fb_grammar_errors || '[]')); } catch { setGramErrors([]); }
-    setVocabList((cls.fb_vocab || '').split(/[,，\n]/).map(s => s.trim()).filter(Boolean).map(item => {
-      const m = item.match(/^(\S+)\s+(.+)$/);
-      return m ? { word: m[1], meaning: m[2].trim() } : { word: item, meaning: '' };
-    }));
     setFeedbackError('');
     setShowFeedbackModal(true);
   };
@@ -236,7 +225,10 @@ export default function TeacherPortal() {
       const { status: _formStatus, ...feedbackOnly } = feedbackForm;
       await classOps.update(selectedClass.id, {
         ...feedbackOnly,
-        fb_vocab: vocabList.filter(v => v.word.trim()).map(v => v.meaning.trim() ? `${v.word.trim()} ${v.meaning.trim()}` : v.word.trim()).join(', '),
+        textbook_code: feedbackOnly.textbook_code || null,
+        unit_number: feedbackOnly.unit_number === '' || feedbackOnly.unit_number == null ? null : Number(feedbackOnly.unit_number),
+        page_from: feedbackOnly.page_from === '' || feedbackOnly.page_from == null ? null : Number(feedbackOnly.page_from),
+        page_to: feedbackOnly.page_to === '' || feedbackOnly.page_to == null ? null : Number(feedbackOnly.page_to),
         fb_pronunciation_errors: pronErrors.length ? JSON.stringify(pronErrors) : null,
         fb_grammar_errors: gramErrors.length ? JSON.stringify(gramErrors) : null,
       });
@@ -280,9 +272,6 @@ export default function TeacherPortal() {
   const removeGramError = (i) => setGramErrors(gramErrors.filter((_, idx) => idx !== i));
   const updateGramError = (i, field, val) => setGramErrors(gramErrors.map((e, idx) => idx === i ? { ...e, [field]: val } : e));
 
-  const addVocab = () => setVocabList([...vocabList, { word: '', meaning: '' }]);
-  const removeVocab = (i) => setVocabList(vocabList.filter((_, idx) => idx !== i));
-  const updateVocab = (i, field, val) => setVocabList(vocabList.map((v, idx) => idx === i ? { ...v, [field]: val } : v));
 
 
   const todayStr = localDateStr();
@@ -548,346 +537,168 @@ export default function TeacherPortal() {
         </div>
       </div>
 
-      {/* 📝 课堂反馈弹窗 (Refactored) */}
+      {/* 编辑反馈弹窗：对齐教师端简化（2026-12-22） */}
       {showFeedbackModal && selectedClass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
-          <Card className="w-full max-w-4xl max-h-[95vh] flex flex-col shadow-2xl border-0 overflow-hidden">
-            <CardHeader className="shrink-0 flex items-center justify-between border-b border-gray-100 bg-white">
-              <h2 className="text-xl font-bold flex items-center gap-2">
+          <Card className="w-full max-w-6xl max-h-[95vh] flex flex-col shadow-2xl border-0 overflow-hidden bg-slate-50">
+            <CardHeader className="shrink-0 flex items-center gap-3 border-b border-gray-100 bg-white flex-wrap">
+              <h2 className="text-lg font-bold flex items-center gap-2">
                 <FileText className="w-5 h-5 text-primary-600" />
-                课堂反馈 - {selectedClass.student_name}
+                {selectedClass.status === 'scheduled' ? '提交反馈' : '编辑反馈'}
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => setShowFeedbackModal(false)} className="w-8 h-8 p-0 rounded-full">
+              <span className="text-xs text-gray-500">{selectedClass.student_name} · {teacher?.name || ''} · {selectedClass.date} {formatTime(selectedClass.start_time)}{durationLabel(selectedClass) ? ` · ${durationLabel(selectedClass)}` : ''}</span>
+              <span className="text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">管理员代填</span>
+              <Button variant="ghost" size="sm" onClick={() => setShowFeedbackModal(false)} className="w-8 h-8 p-0 rounded-full ml-auto">
                 <XCircle className="w-5 h-5 text-gray-400" />
               </Button>
             </CardHeader>
-            
-            <div className="flex-1 overflow-hidden flex flex-col md:flex-row bg-gray-50/50">
-              {/* 左侧：课件预览区 */}
-              <div className="w-full md:w-5/12 border-r border-gray-100 bg-white flex flex-col">
-                <div className="p-3 border-b border-gray-50 bg-gray-50/50 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-gray-400" />
-                  <span className="text-sm font-medium text-gray-700">关联课件预览</span>
+            <div className="flex-1 overflow-y-auto p-4">
+              <form id="feedbackForm" onSubmit={handleSubmitFeedback} className="space-y-3">
+                <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                  <div className="font-bold text-gray-800 text-sm mb-2.5">课程信息 <span className="text-gray-400 font-medium text-xs">Lesson Info</span></div>
+                  <div className="grid grid-cols-2 md:grid-cols-[110px_1.6fr_110px_90px_90px] gap-3">
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Level</label>
+                      <select value={feedbackForm.fb_lesson_level || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_lesson_level: e.target.value })} className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-primary-500">
+                        <option value="">Select level</option>
+                        {feedbackForm.fb_lesson_level && !['Pre-A1','A1','A2','B1','B2'].includes(feedbackForm.fb_lesson_level) && <option value={feedbackForm.fb_lesson_level}>{feedbackForm.fb_lesson_level}</option>}
+                        {['Pre-A1','A1','A2','B1','B2'].map(l => <option key={l} value={l}>{l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">教材 Textbook</label>
+                      <select value={feedbackForm.textbook_code || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, textbook_code: e.target.value })} className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-primary-500">
+                        <option value="">未关联教材</option>
+                        {feedbackForm.textbook_code && !textbooksList.some(t => (t.code || t.textbook_code) === feedbackForm.textbook_code) && <option value={feedbackForm.textbook_code}>{selectedClass.textbook_name || feedbackForm.textbook_code}</option>}
+                        {textbooksList.map(t => { const code = t.code || t.textbook_code; if (!code) return null; return <option key={code} value={code}>{t.name || t.title || t.textbook_name || code}</option>; })}
+                      </select>
+                      {textbooksError && <p className="text-xs text-amber-600 mt-1">教材列表加载失败：{textbooksError}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Unit / Lesson</label>
+                      <input type="number" min="1" value={feedbackForm.unit_number ?? ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, unit_number: e.target.value })} placeholder="Unit" className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Page from</label>
+                      <input type="number" min="1" value={feedbackForm.page_from ?? ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, page_from: e.target.value })} className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">Page to</label>
+                      <input type="number" min="1" value={feedbackForm.page_to ?? ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, page_to: e.target.value })} className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4">
-                  {selectedClass.textbook_name ? (
-                    <div className="space-y-4">
-                      <div className="text-sm font-bold text-gray-800">{selectedClass.textbook_name}</div>
-                      <div className="text-xs text-gray-500 mb-2">进度: P.{selectedClass.progress_start_page} - P.{selectedClass.progress_end_page}</div>
-                      
-                      {selectedClass.pdf_url ? (
-                        <div className="aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden border border-gray-200 relative group flex items-center justify-center">
-                          <BookOpen className="w-8 h-8 text-gray-300" />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                            <a 
-                              href={`${selectedClass.pdf_url}#page=${selectedClass.progress_start_page || 1}`} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="px-3 py-1.5 bg-white text-gray-800 rounded-lg text-sm font-medium hover:bg-gray-50"
-                            >
-                              打开教材 PDF
-                            </a>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="aspect-[3/4] bg-gray-50 rounded-lg border border-dashed border-gray-200 flex flex-col items-center justify-center text-gray-400 p-4 text-center">
-                          <FileText className="w-8 h-8 mb-2 opacity-50" />
-                          <span className="text-xs">该教材暂未上传PDF</span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                      <BookOpen className="w-8 h-8 mb-2 opacity-50" />
-                      <span className="text-sm">本节课未关联教材</span>
-                      {textbooksError ? (
-                        <span className="text-xs text-amber-600 mt-2">教材列表加载失败：{textbooksError}</span>
-                      ) : textbooksList.length > 0 ? (
-                        <span className="text-xs mt-2 text-center">
-                          可用教材 {textbooksList.length} 套：{textbooksList.slice(0, 5).map(t => t.name || t.title || t.textbook_name || t.code || t.textbook_code || `教材 ${t.id}`).join('、')}
-                          {textbooksList.length > 5 ? '…' : ''}
-                        </span>
-                      ) : (
-                        <span className="text-xs mt-2">教材库暂无教材</span>
-                      )}
-                    </div>
-                  )}
+
+                <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                  <div className="font-bold text-gray-800 text-sm mb-2.5">课堂内容 <span className="text-gray-400 font-medium text-xs">Lesson Content</span></div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {[['fb_vocab','词汇 Vocabulary'],['fb_patterns','句型 Sentence Patterns'],['fb_grammar','语法重点 Grammar Focus']].map(([key,label]) => (
+                      <div key={key}>
+                        <label className="block text-xs text-gray-500 mb-1">{label}</label>
+                        <textarea value={feedbackForm[key] || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, [key]: e.target.value })} rows={2} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              {/* 右侧：反馈表单区 */}
-              <div className="w-full md:w-7/12 flex-1 overflow-y-auto p-5 space-y-5">
-                <form id="feedbackForm" onSubmit={handleSubmitFeedback} className="space-y-6">
-                  
-                  {/* Block 1: 新词汇 */}
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5">
-                        <span className="w-1.5 h-4 bg-primary-500 rounded-full"></span> 新词汇 (New Words)
-                      </div>
-                      <Button type="button" variant="outline" size="sm" onClick={addVocab} className="h-7 text-xs py-0">
-                        <Plus className="w-3 h-3 mr-1" /> 添加
-                      </Button>
-                    </div>
-                    {vocabList.length === 0 && <p className="text-xs text-gray-400 mb-2">点击右侧按钮添加新词汇记录</p>}
-                    <div className="space-y-2">
-                      {vocabList.map((v, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={v.word}
-                            onChange={(e) => updateVocab(i, 'word', e.target.value)}
-                            placeholder="单词 (e.g. Apple)"
-                            className="w-1/3 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500"
-                          />
-                          <input
-                            type="text"
-                            value={v.meaning}
-                            onChange={(e) => updateVocab(i, 'meaning', e.target.value)}
-                            placeholder="释义 (e.g. 苹果)"
-                            className="flex-1 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500"
-                          />
-                          <button type="button" onClick={() => removeVocab(i)} className="text-gray-400 hover:text-danger-500 p-1">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    { title: '发音纠正', en: 'Pronunciation', errors: pronErrors, add: addPronError, remove: removePronError, update: updatePronError, noErr: () => setPronErrors([{ wrong: 'No errors today', right: 'Perfect!' }]), wrongPh: '✗ 错误 (e.g. aple)', rightPh: '✓ 正确 (e.g. apple)' },
+                    { title: '语法纠正', en: 'Grammar', errors: gramErrors, add: addGramError, remove: removeGramError, update: updateGramError, noErr: () => setGramErrors([{ wrong: 'No errors today', right: 'Good grammar!' }]), wrongPh: '✗ 错误句子', rightPh: '✓ 正确句子' },
+                  ].map(block => (
+                    <div key={block.title} className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                      <div className="flex items-center justify-between mb-2.5">
+                        <div className="font-bold text-gray-800 text-sm">{block.title} <span className="text-gray-400 font-medium text-xs">{block.en}</span></div>
+                        <div className="flex gap-1.5">
+                          <Button type="button" variant="outline" size="sm" onClick={block.noErr} className="h-7 text-xs py-0 text-emerald-700 bg-emerald-50 border-emerald-200">今日无错误</Button>
+                          <Button type="button" variant="outline" size="sm" onClick={block.add} className="h-7 text-xs py-0"><Plus className="w-3 h-3 mr-1" />添加</Button>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Block 2: 发音纠正 */}
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5">
-                        <span className="w-1.5 h-4 bg-warning-400 rounded-full"></span> 发音纠正 (Pronunciation)
                       </div>
-                      <div className="flex gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => setPronErrors([{ wrong: 'No errors today', right: 'Perfect!' }])} className="h-7 text-xs py-0">
-                          今日无错误
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={addPronError} className="h-7 text-xs py-0">
-                          <Plus className="w-3 h-3 mr-1" /> 添加
-                        </Button>
-                      </div>
-                    </div>
-                    {pronErrors.length === 0 && <p className="text-xs text-gray-400 mb-2">记录学生读错的发音...</p>}
-                    <div className="space-y-2">
-                      {pronErrors.map((err, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={err.wrong}
-                            onChange={(e) => updatePronError(i, 'wrong', e.target.value)}
-                            placeholder="✗ 错误 (e.g. aple)"
-                            className="flex-1 px-3 py-1.5 text-sm border border-danger-200 bg-danger-50 text-danger-900 rounded-lg focus:ring-2 focus:ring-danger-500"
-                          />
-                          <span className="text-gray-400 text-sm">→</span>
-                          <input
-                            type="text"
-                            value={err.right}
-                            onChange={(e) => updatePronError(i, 'right', e.target.value)}
-                            placeholder="✓ 正确 (e.g. apple)"
-                            className="flex-1 px-3 py-1.5 text-sm border border-success-200 bg-success-50 text-success-900 rounded-lg focus:ring-2 focus:ring-success-500"
-                          />
-                          <button type="button" onClick={() => removePronError(i)} className="text-gray-400 hover:text-danger-500 p-1">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Block 3: 语法纠正 */}
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5">
-                        <span className="w-1.5 h-4 bg-purple-500 rounded-full"></span> 语法纠正 (Grammar)
-                      </div>
-                      <div className="flex gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => setGramErrors([{ wrong: 'No errors today', right: 'Good grammar!' }])} className="h-7 text-xs py-0">
-                          今日无错误
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={addGramError} className="h-7 text-xs py-0">
-                          <Plus className="w-3 h-3 mr-1" /> 添加
-                        </Button>
-                      </div>
-                    </div>
-                    {gramErrors.length === 0 && <p className="text-xs text-gray-400 mb-2">记录需要纠正的句子结构...</p>}
-                    <div className="space-y-2">
-                      {gramErrors.map((err, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={err.wrong}
-                            onChange={(e) => updateGramError(i, 'wrong', e.target.value)}
-                            placeholder="✗ 错误句子"
-                            className="flex-1 px-3 py-1.5 text-sm border border-danger-200 bg-danger-50 text-danger-900 rounded-lg focus:ring-2 focus:ring-danger-500"
-                          />
-                          <span className="text-gray-400 text-sm">→</span>
-                          <input
-                            type="text"
-                            value={err.right}
-                            onChange={(e) => updateGramError(i, 'right', e.target.value)}
-                            placeholder="✓ 正确句子"
-                            className="flex-1 px-3 py-1.5 text-sm border border-success-200 bg-success-50 text-success-900 rounded-lg focus:ring-2 focus:ring-success-500"
-                          />
-                          <button type="button" onClick={() => removeGramError(i)} className="text-gray-400 hover:text-danger-500 p-1">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 📊 5-Dimension Competency Rating (五维核心能力即时评级) */}
-                  <div className="bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 border border-purple-200 rounded-xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5">
-                        <span className="w-1.5 h-4 bg-purple-600 rounded-full"></span> 📊 五维核心能力即时评级 (5-Dimension Rating)
-                      </div>
-                      <span className="text-[10px] text-purple-700 bg-purple-100 font-bold px-2 py-0.5 rounded-full">用于里程碑雷达图</span>
-                    </div>
-                    <p className="text-xs text-gray-500 mb-3">为本节课学生表现快速打分 (1-5星)，五维须逐项点选、不默认造分，数据将直接聚合计算为里程碑能力雷达图。学生缺席时在下方完课确认选「学生缺席」，五维与综合评语可免填。</p>
-                    {feedbackForm.status === 'absent' && (
-                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">已选学生缺席：五维评分与综合评语免填，可直接提交。</p>
-                    )}
-                    <div className="space-y-2">
-                      {[
-                        { key: 'fb_score_phonics', icon: '🔤', label: '自然拼读与发音 (Phonics & Pronunciation)' },
-                        { key: 'fb_score_vocab', icon: '📚', label: '词汇掌握与留存 (Vocabulary Retention)' },
-                        { key: 'fb_score_speaking', icon: '🗣️', label: '自发表达与开口 (Spontaneous Speaking)' },
-                        { key: 'fb_score_listening', icon: '🎧', label: '听力理解与反应 (Listening Comprehension)' },
-                        { key: 'fb_score_engagement', icon: '🌟', label: '课堂参与专注度 (Classroom Engagement)' },
-                      ].map(dim => {
-                        const curScore = feedbackForm[dim.key] ?? 0;
-                        return (
-                          <div key={dim.key} className="bg-white p-2.5 px-3 rounded-lg border border-purple-100 flex items-center justify-between shadow-xs">
-                            <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-                              <span>{dim.icon}</span> {dim.label}
-                            </span>
-                            <div className="flex items-center gap-1 cursor-pointer select-none">
-                              {[1, 2, 3, 4, 5].map(star => (
-                                <button
-                                  key={star}
-                                  type="button"
-                                  onClick={() => setFeedbackForm({ ...feedbackForm, [dim.key]: star })}
-                                  className={`text-xl transition-colors ${star <= curScore ? 'text-amber-400 hover:text-amber-500' : 'text-gray-200 hover:text-gray-300'}`}
-                                >
-                                  ★
-                                </button>
-                              ))}
-                              <span className={`text-xs font-bold ml-1.5 w-10 ${curScore ? 'text-gray-500' : 'text-rose-500'}`}>{curScore || '未评'}</span>
-                            </div>
+                      <div className="space-y-2">
+                        {block.errors.map((err, i) => (
+                          <div key={i} className="flex items-center gap-1.5">
+                            <input type="text" value={err.wrong} onChange={(e) => block.update(i, 'wrong', e.target.value)} placeholder={block.wrongPh} className="flex-1 min-w-0 px-2.5 py-1.5 text-sm border border-danger-200 bg-danger-50 text-danger-900 rounded-lg focus:ring-2 focus:ring-danger-500" />
+                            <span className="text-gray-400 text-xs">→</span>
+                            <input type="text" value={err.right} onChange={(e) => block.update(i, 'right', e.target.value)} placeholder={block.rightPh} className="flex-1 min-w-0 px-2.5 py-1.5 text-sm border border-success-200 bg-success-50 text-success-900 rounded-lg focus:ring-2 focus:ring-success-500" />
+                            <button type="button" onClick={() => block.remove(i)} className="text-gray-400 hover:text-danger-500 p-1 shrink-0"><Trash2 className="w-4 h-4" /></button>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Block 4: 老师评语 */}
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                    <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5 mb-3">
-                      <span className="w-1.5 h-4 bg-blue-500 rounded-full"></span> 综合评语 (Overall Feedback)
-                    </div>
-                    <textarea
-                      value={feedbackForm.fb_teacher_message || ''}
-                      onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_teacher_message: e.target.value })}
-                      rows={4}
-                      placeholder="肯定表现 → 具体亮点 → 提升建议..."
-                      className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500"
-                    />
-                  </div>
-
-                  {/* Block 5 & 6: 作业与预告 */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5 mb-3">
-                        <span className="w-1.5 h-4 bg-indigo-500 rounded-full"></span> 课后作业
-                      </div>
-                      <textarea
-                        value={feedbackForm.fb_homework || ''}
-                        onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_homework: e.target.value })}
-                        rows={2}
-                        placeholder="选填..."
-                        className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 mb-2"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {PRACTICE_TEMPLATES.map((tpl, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => setFeedbackForm({ ...feedbackForm, fb_homework: (feedbackForm.fb_homework || '') + (feedbackForm.fb_homework ? '\n' : '') + tpl })}
-                            className="text-[10px] px-2 py-1 bg-gray-100 text-gray-600 rounded-full hover:bg-primary-50 hover:text-primary-700 transition-colors"
-                          >
-                            + {tpl}
-                          </button>
                         ))}
                       </div>
                     </div>
-                    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-                      <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5 mb-3">
-                        <span className="w-1.5 h-4 bg-teal-500 rounded-full"></span> 下节课预告
-                      </div>
-                      <textarea
-                        value={feedbackForm.fb_next_preview || ''}
-                        onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_next_preview: e.target.value })}
-                        rows={3}
-                        placeholder="选填..."
-                        className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500"
-                      />
+                  ))}
+                </div>
+
+                <div className="bg-white border border-purple-200 rounded-xl p-3.5 shadow-sm">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <div className="font-bold text-gray-800 text-sm">五维评级 <span className="text-gray-400 font-medium text-xs">5-Dimension Rating</span></div>
+                    <span className="text-[10px] text-purple-700 bg-purple-100 font-bold px-2 py-0.5 rounded-full">Internal Only · 家长不可见</span>
+                  </div>
+                  {feedbackForm.status === 'absent' && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-2.5">已选学生缺席：五维评分与综合评语免填，可直接提交。</p>}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                    {[
+                      { key: 'fb_score_phonics', label: '自然拼读与发音' },
+                      { key: 'fb_score_vocab', label: '词汇掌握' },
+                      { key: 'fb_score_speaking', label: '自发表达' },
+                      { key: 'fb_score_listening', label: '听力理解' },
+                      { key: 'fb_score_engagement', label: '课堂参与' },
+                    ].map(dim => {
+                      const curScore = feedbackForm[dim.key] ?? 0;
+                      return (
+                        <div key={dim.key} className="flex items-center justify-between px-2.5 py-1 border border-purple-100 rounded-lg">
+                          <span className="text-xs font-semibold text-gray-700">{dim.label}</span>
+                          <div className="flex items-center gap-0.5 select-none">
+                            {[1,2,3,4,5].map(star => (
+                              <button key={star} type="button" aria-label={`${dim.label} ${star}星`} onClick={() => setFeedbackForm({ ...feedbackForm, [dim.key]: star })} className={`text-lg leading-none transition-colors ${star <= curScore ? 'text-amber-400 hover:text-amber-500' : 'text-gray-200 hover:text-gray-300'}`}>★</button>
+                            ))}
+                            {!curScore && <span className="text-xs font-bold text-rose-500 ml-1">未评</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                  <div className="font-bold text-gray-800 text-sm mb-2.5">总结 <span className="text-gray-400 font-medium text-xs">Summary</span></div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">综合评语 Teacher's Feedback <span className="text-rose-600 font-bold">*</span></label>
+                      <textarea value={feedbackForm.fb_teacher_message || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_teacher_message: e.target.value })} rows={3} placeholder="肯定表现 → 具体亮点 → 提升建议" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-1">课后作业 Homework</label>
+                      <textarea value={feedbackForm.fb_homework || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_homework: e.target.value })} rows={3} placeholder="选填" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
                     </div>
                   </div>
+                </div>
 
-                  {/* Block 7: 课堂录播 */}
-                  <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="font-bold text-blue-900 text-sm flex items-center gap-1.5">
-                        <span className="w-1.5 h-4 bg-blue-600 rounded-full"></span> 📹 课堂录播 (Lesson Recording)
-                      </div>
-                      <span className="text-xs text-blue-600">可选 (Optional)</span>
-                    </div>
-                    <textarea
-                      value={feedbackForm.fb_recording || ''}
-                      onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_recording: e.target.value })}
-                      rows={3}
-                      placeholder={"粘贴腾讯会议/VOOV录播信息或链接，例如：\nRecording: Started by 雲飛揚\nDate: 2026-09-02 10:03:03\nRecording file: https://voovmeeting.com/crm/8PLKaL48eb"}
-                      className="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">💡 支持直接粘贴腾讯会议/VOOV录制通知全文或链接，家长端可一键点击回放</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                    <div className="font-bold text-gray-800 text-sm mb-2.5">下节课预告 <span className="text-gray-400 font-medium text-xs">Next Lesson</span></div>
+                    <textarea value={feedbackForm.fb_next_preview || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_next_preview: e.target.value })} rows={2} placeholder="选填，家长课前可见" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
                   </div>
-
-                  {/* 课程状态 */}
-                  {selectedClass.status === 'scheduled' && (
-                    <div className="bg-primary-50 border border-primary-100 rounded-xl p-4 shadow-sm">
-                      <label className="block text-sm font-bold text-primary-900 mb-2">完课确认</label>
-                      <select
-                        value={feedbackForm.status}
-                        onChange={(e) => setFeedbackForm({ ...feedbackForm, status: e.target.value })}
-                        className="w-full px-3 py-2 border border-primary-200 rounded-lg bg-white focus:ring-2 focus:ring-primary-500 text-sm font-medium"
-                      >
-                        <option value="">请选择完课状态…</option>
-                        <option value="completed">✅ 已完成 (正常扣课时)</option>
-                        <option value="absent">❌ 学生缺席 (不扣课时)</option>
-                        <option value="cancelled">🚫 已取消 (不扣课时)</option>
-                      </select>
-                    </div>
-                  )}
-                  
-                </form>
-              </div>
+                  <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                    <div className="font-bold text-gray-800 text-sm mb-2.5">课堂录播 <span className="text-gray-400 font-medium text-xs">Recording</span></div>
+                    <textarea value={feedbackForm.fb_recording || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, fb_recording: e.target.value })} rows={2} placeholder="粘贴录播链接或通知全文，选填" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                  </div>
+                </div>
+              </form>
             </div>
 
-            <div className="shrink-0 p-4 border-t border-gray-100 bg-white rounded-b-xl">
-              {feedbackLocked(selectedClass) && (
-                <p className="mb-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">该课反馈提交已超过 {FEEDBACK_LOCK_DAYS} 天，已锁定只读，不能修改。</p>
-              )}
-              {(selectedClass.notes || selectedClass.internal_notes) && (
-                <p className="mb-3 text-sm text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">内部备注（仅管理员可见，教师/家长不可见）：{selectedClass.internal_notes || selectedClass.notes}</p>
-              )}
-              {feedbackError && (
-                <p className="mb-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{feedbackError}</p>
-              )}
-              <div className="flex justify-end gap-3">
+            <div className="shrink-0 p-4 border-t border-gray-100 bg-white">
+              {feedbackLocked(selectedClass) && <p className="mb-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">该课反馈提交已超过 {FEEDBACK_LOCK_DAYS} 天，已锁定只读，不能修改。</p>}
+              {(selectedClass.notes || selectedClass.internal_notes) && <p className="mb-3 text-sm text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">内部备注（仅管理员可见）：{selectedClass.internal_notes || selectedClass.notes}</p>}
+              {feedbackError && <p className="mb-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{feedbackError}</p>}
+              <div className="flex items-center gap-3 flex-wrap">
+                {(selectedClass.status === 'scheduled' || selectedClass.status === 'in_progress') && (
+                  <select value={feedbackForm.status || ''} onChange={(e) => setFeedbackForm({ ...feedbackForm, status: e.target.value })} className="w-full sm:w-auto sm:min-w-[230px] px-3 py-2 border border-primary-200 rounded-lg bg-white focus:ring-2 focus:ring-primary-500 text-sm font-medium">
+                    <option value="">完课确认：请选择…</option>
+                    <option value="completed">✅ 已完成（扣课时）</option>
+                    <option value="absent">❌ 学生缺席（不扣）</option>
+                    <option value="cancelled">🚫 已取消（不扣）</option>
+                  </select>
+                )}
+                <span className="flex-1" />
                 <Button type="button" variant="outline" onClick={() => setShowFeedbackModal(false)}>取消</Button>
                 <Button type="submit" variant="primary" form="feedbackForm" disabled={submittingFeedback || feedbackLocked(selectedClass)}>
                   {submittingFeedback ? '提交中...' : (selectedClass.status !== 'scheduled' ? '保存修改' : '提交反馈')}
