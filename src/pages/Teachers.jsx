@@ -68,6 +68,7 @@ export default function Teachers() {
   const [duplicateConfirm, setDuplicateConfirm] = useState(null); // {teacherData, existingId, message}
   const [versionConflict, setVersionConflict] = useState(null); // {currentVersion}
   const [page, setPage] = useState(1);
+  const [statusTab, setStatusTab] = useState('all'); // 全部/在职/离职/状态异常（效果图工具条胶囊）
   // 角色显隐（审核 B）：教师写操作仅 admin；org 只读列表，parent/teacher 由路由守卫挡在门外
   const role = getUserRole() || '';
   const canWrite = role === 'admin';
@@ -358,10 +359,18 @@ export default function Teachers() {
     t.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const tabTeachers = statusTab === 'all' ? filteredTeachers
+    : statusTab === 'other' ? filteredTeachers.filter(t => t.status !== 'active' && t.status !== 'inactive')
+    : filteredTeachers.filter(t => t.status === statusTab);
+  // KPI 带（效果图）：在职/今日课/待反馈/未填链接/未开通账号；摘要未加载显「—」不编 0
+  const kpiSummary = summaryLoaded ? Object.values(summaryByTeacher).reduce((acc, x) => ({
+    today: acc.today + (x.today || 0), pendingFeedback: acc.pendingFeedback + (x.pendingFeedback || 0), noLink: acc.noLink + (x.noLink || 0),
+  }), { today: 0, pendingFeedback: 0, noLink: 0 }) : null;
+  const noAccountCount = accountsError ? null : teachers.filter(t => !accounts.some(a => a.role === 'teacher' && String(a.teacher_id) === String(t.id))).length;
   // 分页（审核 D）：20/页，页内再分在职/离职/状态异常；异常状态不从列表消失
-  const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(tabTeachers.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageTeachers = filteredTeachers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pageTeachers = tabTeachers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const activeTeachers = pageTeachers.filter(t => t.status === 'active');
   const inactiveTeachers = pageTeachers.filter(t => t.status === 'inactive');
   const otherTeachers = pageTeachers.filter(t => t.status !== 'active' && t.status !== 'inactive');
@@ -425,9 +434,20 @@ export default function Teachers() {
             </Card>
           )}
 
-          {/* 搜索框 + 机构筛选 */}
-          <Card className="p-4">
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          {/* KPI 带（效果图） */}
+          <Card className="px-2 py-3">
+            <div className="grid grid-cols-5 divide-x divide-gray-100 text-center">
+              <div><div className="text-lg sm:text-xl font-bold text-gray-900">{teachers.filter(t => t.status === 'active').length}</div><div className="text-xs text-gray-500 mt-0.5">在职教师</div></div>
+              <div><div className="text-lg sm:text-xl font-bold text-gray-900">{kpiSummary ? kpiSummary.today : '—'}</div><div className="text-xs text-gray-500 mt-0.5">今日课</div></div>
+              <div><div className={`text-lg sm:text-xl font-bold ${kpiSummary && kpiSummary.pendingFeedback > 0 ? 'text-red-600' : 'text-gray-900'}`}>{kpiSummary ? kpiSummary.pendingFeedback : '—'}</div><div className="text-xs text-gray-500 mt-0.5">待反馈</div></div>
+              <div><div className={`text-lg sm:text-xl font-bold ${kpiSummary && kpiSummary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{kpiSummary ? kpiSummary.noLink : '—'}</div><div className="text-xs text-gray-500 mt-0.5">未填链接</div></div>
+              <div><div className={`text-lg sm:text-xl font-bold ${noAccountCount > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{noAccountCount ?? '—'}</div><div className="text-xs text-gray-500 mt-0.5">未开通账号</div></div>
+            </div>
+          </Card>
+
+          {/* 搜索框 + 机构筛选 + 状态胶囊收一行工具条（效果图） */}
+          <Card className="p-3">
+            <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
               <div className="relative flex-1">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                 <input
@@ -437,6 +457,15 @@ export default function Teachers() {
                   onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                   className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto shrink-0" role="tablist" aria-label="教师状态">
+                {[['all','全部'],['active','在职'],['inactive','离职'],['other','状态异常']].map(([key,label]) => (
+                  <button key={key} type="button" role="tab" aria-selected={statusTab === key}
+                    onClick={() => { setStatusTab(key); setPage(1); }}
+                    className={`px-3 py-1.5 rounded-full text-[13px] whitespace-nowrap transition-colors ${statusTab === key ? 'bg-primary-600 text-white font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                    {label}
+                  </button>
+                ))}
               </div>
               <div className="shrink-0">
                 <OrgFilter 
@@ -462,6 +491,7 @@ export default function Teachers() {
             )}>
             <>
               {/* 在职教师 */}
+              {(statusTab === 'all' || statusTab === 'active') && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-gray-900">在职教师</h2>
@@ -479,9 +509,10 @@ export default function Teachers() {
                   </Card>
                 )}
               </div>
+              )}
 
               {/* 离职教师 */}
-              {inactiveTotal > 0 && (
+              {(statusTab === 'all' || statusTab === 'inactive') && inactiveTotal > 0 && (
                 <div className="space-y-3 pt-4">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-gray-400">离职教师</h2>
@@ -495,7 +526,7 @@ export default function Teachers() {
                 </div>
               )}
               {/* 状态异常教师：不静默消失，单独列出便于发现脏数据 */}
-              {otherTotal > 0 && (
+              {(statusTab === 'all' || statusTab === 'other') && otherTotal > 0 && (
                 <div className="space-y-3 pt-4">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-rose-600">状态异常</h2>
@@ -509,10 +540,20 @@ export default function Teachers() {
                 </div>
               )}
 
+              {statusTab === 'inactive' && inactiveTotal === 0 && (
+                <Card className="p-8 text-center text-gray-400">暂无匹配的离职教师</Card>
+              )}
+              {statusTab === 'other' && otherTotal === 0 && (
+                <Card className="p-8 text-center text-gray-400">暂无状态异常教师</Card>
+              )}
+              {otherTotal > 0 && (statusTab === 'all' || statusTab === 'other') && (
+                <p className="text-xs text-gray-400">状态异常教师单独成组不消失，点编辑修正状态。</p>
+              )}
+
               {/* 分页 */}
-              {filteredTeachers.length > PAGE_SIZE && (
+              {tabTeachers.length > PAGE_SIZE && (
                 <div className="flex items-center justify-between gap-3 pt-2 text-sm text-gray-500">
-                  <span>共 {filteredTeachers.length} 名 · 第 {safePage}/{totalPages} 页</span>
+                  <span>共 {tabTeachers.length} 名 · 第 {safePage}/{totalPages} 页</span>
                   <span className="flex gap-2">
                     <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="bg-white">上一页</Button>
                     <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} className="bg-white">下一页</Button>
@@ -828,14 +869,14 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
   const orgNames = getOrgNames();
 
   return (
-    <Card className="p-4 hover:shadow-md transition-shadow relative group">
+    <Card className="p-4 rounded-2xl hover:shadow-md transition-shadow relative group">
       <div className="flex justify-between items-start mb-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-primary-50 text-primary-600 rounded-full flex items-center justify-center font-bold text-sm">
+          <div className="w-11 h-11 shrink-0 bg-gradient-to-br from-primary-100 to-primary-50 text-primary-700 rounded-full flex items-center justify-center font-bold text-sm">
             {teacher.name ? teacher.name.slice(0, 2).toUpperCase() : <User className="w-5 h-5" />}
           </div>
           <div>
-            <h3 className="font-bold text-gray-900 text-sm">{teacher.name}</h3>
+            <h3 className="font-bold text-gray-900 text-sm flex items-center gap-1.5">{teacher.status === 'active' && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />}{teacher.name}</h3>
             <div className="flex items-center gap-1.5 flex-wrap mt-1">
               <Badge variant={statusBadge.variant} size="sm">
                 {statusBadge.label}
@@ -881,37 +922,37 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
         )}
       </div>
 
-      <div className="space-y-1.5 text-xs text-gray-500 pt-2 border-t border-gray-100">
-        {teacher.phone && (
+      <div className="space-y-1.5 text-[13px] text-gray-600 mt-3">
+        {(canWrite || teacher.phone) && (
           <div className="flex items-center gap-2">
-            <Phone className="w-3.5 h-3.5 text-gray-400" />
-            <span>{teacher.phone}</span>
+            <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <span className={teacher.phone ? '' : 'text-gray-300'}>{teacher.phone || '— 未填写'}</span>
           </div>
         )}
-        {teacher.email && (
+        {(canWrite || teacher.email) && (
           <div className="flex items-center gap-2">
-            <Mail className="w-3.5 h-3.5 text-gray-400" />
-            <span className="truncate">{teacher.email}</span>
+            <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <span className={`truncate ${teacher.email ? '' : 'text-gray-300'}`}>{teacher.email || '— 未填写'}</span>
           </div>
         )}
-        {teacher.subjects?.length > 0 && (
+        {(canWrite || teacher.subjects?.length > 0) && (
           <div className="flex items-center gap-2">
-            <BookOpen className="w-3.5 h-3.5 text-gray-400" />
-            <span className="truncate">{teacher.subjects.join(', ')}</span>
+            <BookOpen className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <span className={`truncate ${teacher.subjects?.length > 0 ? '' : 'text-gray-300'}`}>{teacher.subjects?.length > 0 ? teacher.subjects.join(', ') : '— 未填写'}</span>
           </div>
         )}
       </div>
 
-      <div className="mt-3 pt-3 border-t border-gray-100 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-gray-50 py-1.5">
-          <div className="text-sm font-bold text-gray-900">{summary ? summary.today : '—'}</div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-[10px] bg-gray-50 py-2">
+          <div className="text-base font-bold text-gray-900">{summary ? summary.today : '—'}</div>
           <div className="text-[11px] text-gray-500">今日课</div>
         </div>
-        <div className={`rounded-lg py-1.5 ${summary && summary.pendingFeedback > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
+        <div className={`rounded-[10px] py-2 ${summary && summary.pendingFeedback > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
           <div className={`text-sm font-bold ${summary && summary.pendingFeedback > 0 ? 'text-red-600' : 'text-gray-900'}`}>{summary ? summary.pendingFeedback : '—'}</div>
           <div className="text-[11px] text-gray-500">待反馈</div>
         </div>
-        <div className={`rounded-lg py-1.5 ${summary && summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
+        <div className={`rounded-[10px] py-2 ${summary && summary.noLink > 0 ? 'bg-amber-50' : 'bg-gray-50'}`}>
           <div className={`text-sm font-bold ${summary && summary.noLink > 0 ? 'text-amber-600' : 'text-gray-900'}`}>{summary ? summary.noLink : '—'}</div>
           <div className="text-[11px] text-gray-500">未填链接</div>
         </div>
@@ -924,7 +965,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
       )}
 
       {canWrite && (
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-3 pt-2.5 border-t border-dashed border-gray-200 text-xs text-gray-500">
           课酬 50 分钟 ₱{teacher.hourly_rate ?? `${DEFAULT_RATE_50}（默认）`} · 25 分钟 ₱{teacher.hourly_rate_25 ?? `${DEFAULT_RATE_25}（默认）`}
         </p>
       )}
@@ -932,7 +973,7 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
       {canWrite && (
         <Link
           to={`/teacher/${teacher.id}`}
-          className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm font-semibold shadow-sm hover:from-primary-700 hover:to-primary-800 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+          className="mt-3 flex items-center justify-center gap-2 w-full py-2 rounded-lg border-[1.5px] border-primary-600 text-primary-700 text-sm font-semibold hover:bg-primary-50 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
         >
           进入教师门户
           <ExternalLink className="w-4 h-4" aria-hidden="true" />
