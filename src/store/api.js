@@ -1044,3 +1044,47 @@ export async function getAssessmentsByClassIds(classIds) {
   }));
   return parts.flat();
 }
+
+// ============================================
+// 智能教研 · 阶段评估报告（progress-reports，2026-12-22）
+// 后端契约：列表分页/状态筛选、详情、ai-generate（只生成不落库）、
+// 手动新建（默认 scheduled+24h）、publish-now、PATCH（已发布纠错须
+// correction_reason）、DELETE（前端仅草稿调用）、stats（完课/词汇/已生成里程碑）
+// ============================================
+export const stageReportOps = {
+  listAll: async () => {
+    const { rows } = await fetchAllPages('/progress-reports', { page_size: 500 });
+    return rows;
+  },
+  get: async (id) => {
+    const result = await request(`/progress-reports/${id}`);
+    return result.data;
+  },
+  stats: async (studentId) => {
+    const result = await request(`/progress-reports/stats/${studentId}`);
+    return result.data;
+  },
+  aiGenerate: async ({ student_id, milestone_type, teacher_id }) => {
+    const result = await request('/progress-reports/ai-generate', {
+      method: 'POST',
+      body: { student_id, milestone_type, ...(teacher_id ? { teacher_id } : {}) },
+    });
+    return result.data;
+  },
+  create: async (body) => {
+    const result = await request('/progress-reports', { method: 'POST', body });
+    return result.data;
+  },
+  publishNow: async (id) => {
+    const result = await request(`/progress-reports/${id}/publish-now`, { method: 'POST' });
+    return result.data;
+  },
+  update: async (id, body) => {
+    const result = await request(`/progress-reports/${id}`, { method: 'PATCH', body });
+    return result.data;
+  },
+  remove: async (id) => {
+    await request(`/progress-reports/${id}`, { method: 'DELETE' });
+    return true;
+  },
+};

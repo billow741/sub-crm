@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 're
 import SessionGate from './components/SessionGate';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { ToastHost } from './components/toast';
-import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut, Share2 } from 'lucide-react';
+import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut, Sparkles } from 'lucide-react';
 
 const Dashboard = lazy(() => import('./pages/Dashboard')); // P0 路由代码分割
 const Leads = lazy(() => import('./pages/Leads')); // P0 路由代码分割
@@ -14,7 +14,7 @@ const Payments = lazy(() => import('./pages/Payments')); // P0 路由代码分�
 const SettingsPage = lazy(() => import('./pages/Settings')); // P0 路由代码分割
 const Classes = lazy(() => import('./pages/Classes')); // P0 路由代码分割
 const Teachers = lazy(() => import('./pages/Teachers')); // P0 路由代码分割
-const TeacherShare = lazy(() => import('./pages/TeacherShare')); // P0 路由代码分割
+const StageReports = lazy(() => import('./pages/StageReports')); // P0 路由代码分割
 const Schedule = lazy(() => import('./pages/Schedule')); // P0 路由代码分割
 const TeacherPortal = lazy(() => import('./pages/TeacherPortal')); // P0 路由代码分割
 const Organizations = lazy(() => import('./pages/Organizations')); // P0 路由代码分割
@@ -42,7 +42,7 @@ const NAV_GROUPS = [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
     { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt', teachersOnly: true },
-    { to: '/teacher-share', label: '教师分享', icon: Share2, adminOnly: true },
+    { to: '/stage-reports', label: '智能教研', icon: Sparkles, adminOnly: true },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
   { label: '财务', items: [
@@ -224,11 +224,11 @@ function TeacherPortalRoute() {
   return <TeacherPortal />;
 }
 
-// 教师分享仅 admin（审核 D：残留入口守卫，org/teacher 直达 URL 弹回）
-function TeacherShareRoute() {
+// 智能教研（阶段评估报告）仅 admin：org/teacher 直达 URL 弹回仪表盘
+function StageReportsRoute() {
   const role = getUserRole() || '';
   if (role !== 'admin') return <Navigate to="/" replace />;
-  return <TeacherShare />;
+  return <StageReports />;
 }
 
 function App() {
@@ -257,7 +257,8 @@ function App() {
                   <Route path="/payments" element={<Payments />} />
                   <Route path="/classes" element={<Classes />} />
                   <Route path="/teachers" element={<TeachersRoute />} />
-                  <Route path="/teacher-share" element={<TeacherShareRoute />} />
+                  <Route path="/stage-reports" element={<StageReportsRoute />} />
+                  <Route path="/teacher-share" element={<Navigate to="/stage-reports" replace />} />
                   <Route path="/schedule" element={<Schedule />} />
                   <Route path="/teacher/:teacherId" element={<TeacherPortalRoute />} />
                   <Route path="/organizations" element={<Organizations />} />
