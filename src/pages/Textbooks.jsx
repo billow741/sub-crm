@@ -4,7 +4,7 @@ import {
   Trash2, Plus, Edit3, Save, Eye, RefreshCw, AlertCircle, 
   ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, CheckCheck, BookOpen, Camera
 } from 'lucide-react';
-import { request, API_BASE_URL, authHeaders, notifyUnauthorized } from '../store/api';
+import { request, API_BASE_URL, authHeaders, notifyUnauthorized, aiSettingsOps } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -42,6 +42,8 @@ export default function Textbooks() {
   const [showBatchBookModal, setShowBatchBookModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAiSettingsModal, setShowAiSettingsModal] = useState(false);
+  const [aiStatus, setAiStatus] = useState(null); // 教材库独立配置状态 {configured, model, source}
+  const [aiStatusError, setAiStatusError] = useState('');
   const [previewImageModal, setPreviewImageModal] = useState(null);
 
   // 预览大图上一张/下一张切换
@@ -90,7 +92,32 @@ export default function Textbooks() {
     return acc;
   }, {});
 
-  // AI 设置：教材库与智能教研共用服务端配置（AiSettingsModal），前端不存本地副本。
+  // AI 设置：教材库独立配置（scope=textbooks，只管教材提取，与智能教研
+  // 互不影响），前端不存本地副本；入口旁显示本处状态/模型，保存/清除
+  // 后只刷新本处。
+  const loadAiStatus = async () => {
+    try {
+      const data = await aiSettingsOps.get('textbooks');
+      setAiStatus(data || null);
+      setAiStatusError('');
+    } catch (e) {
+      setAiStatus(null);
+      setAiStatusError(e?.message || '教材库 AI 配置状态加载失败');
+    }
+  };
+
+  useEffect(() => {
+    loadAiStatus();
+  }, []);
+
+  const handleAiSettingsChanged = (fresh) => {
+    if (fresh) {
+      setAiStatus(fresh);
+      setAiStatusError('');
+    } else {
+      loadAiStatus();
+    }
+  };
 
   // 加载教材列表
   useEffect(() => {
@@ -637,6 +664,17 @@ export default function Textbooks() {
   const selectedBook = books.find(b => b.code === selectedBookCode);
   const schemaType = selectedBook?.content_schema?.type || (selectedBookCode?.toLowerCase().includes('phonics') ? 'phonics' : 'general_english');
 
+  const aiSourceLabel = aiStatus?.source === 'database'
+    ? ' · 服务端保存'
+    : aiStatus?.source === 'environment' ? ' · 环境变量' : '';
+  const aiStatusText = aiStatusError
+    ? '教材库 AI 状态加载失败'
+    : !aiStatus
+      ? '教材库 AI 状态加载中…'
+      : aiStatus.configured
+        ? `教材库 AI：${aiStatus.model || '已配置'}${aiSourceLabel}`
+        : '教材库 AI 未配置';
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[500px] text-gray-500 gap-2">
@@ -666,8 +704,11 @@ export default function Textbooks() {
         </div>
 
         <div className="flex items-center gap-3">
+          <span className="hidden lg:inline text-xs text-gray-500 max-w-[280px] truncate" title={aiStatusError || aiStatusText}>
+            {aiStatusText}
+          </span>
           <Button variant="outline" size="sm" onClick={() => setShowAiSettingsModal(true)} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800">
-            <Sparkles className="w-4 h-4 mr-1.5" /> AI 设置
+            <Sparkles className="w-4 h-4 mr-1.5" /> 教材库 AI 设置
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="border-primary-200 text-primary-700 hover:bg-primary-50">
             <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
@@ -1849,9 +1890,13 @@ export default function Textbooks() {
         />
       )}
 
-      {/* AI 设置（与智能教研共用同一弹窗/同一服务端配置） */}
+      {/* 教材库 AI 设置（scope=textbooks 独立配置，只影响教材提取） */}
       {showAiSettingsModal && (
-        <AiSettingsModal onClose={() => setShowAiSettingsModal(false)} />
+        <AiSettingsModal
+          scope="textbooks"
+          onClose={() => setShowAiSettingsModal(false)}
+          onChanged={handleAiSettingsChanged}
+        />
       )}
 
       {/* 教材库管理 Modal */}

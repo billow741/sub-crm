@@ -189,7 +189,7 @@ export default function StageReports() {
   const [genOpen, setGenOpen] = useState(false);
   const [genPreset, setGenPreset] = useState(null); // {studentId, reportType, teacherId}
   const [busyId, setBusyId] = useState(null);
-  const [aiStatus, setAiStatus] = useState(null); // {configured, model} | null 未知
+  const [aiStatus, setAiStatus] = useState(null); // 智能教研独立配置 {configured, model, source} | null 未知
   const [aiStatusError, setAiStatusError] = useState('');
   const [showAiSettings, setShowAiSettings] = useState(false);
 
@@ -201,18 +201,24 @@ export default function StageReports() {
       teacherOps.getAll(),
       classOps.getAll({ status: 'completed' }),
       stageReportOps.aiStatus(),
-      aiSettingsOps.get(),
+      aiSettingsOps.get('stage-reports'),
     ]);
-    if (aiRes.status === 'fulfilled') {
+    if (settingsRes.status === 'fulfilled' && settingsRes.value) {
+      // 状态条以智能教研独立配置（scope=stage-reports）为准：configured/
+      // model/source 都取本 scope，不借教材库的配置
+      setAiStatus({
+        configured: !!settingsRes.value.configured,
+        model: settingsRes.value.model || '',
+        source: settingsRes.value.source || 'none',
+      });
+      setAiStatusError('');
+    } else if (aiRes.status === 'fulfilled') {
+      // settings 拉取失败时回落 ai-status 显示（仍是阶段报告的配置状态）
       setAiStatus(aiRes.value || null);
       setAiStatusError('');
-      // ai-status 若不带 source，用 settings/ai 的来源补齐状态条（失败不影响）
-      if (settingsRes.status === 'fulfilled' && settingsRes.value?.source) {
-        setAiStatus((prev) => (prev ? { ...prev, source: prev.source ?? settingsRes.value.source } : prev));
-      }
     } else {
       setAiStatus(null);
-      setAiStatusError(aiRes.reason?.message || 'AI 配置状态加载失败');
+      setAiStatusError(settingsRes.reason?.message || aiRes.reason?.message || 'AI 配置状态加载失败');
     }
     if (repRes.status === 'fulfilled') {
       setReports(Array.isArray(repRes.value) ? repRes.value : []);
@@ -237,9 +243,9 @@ export default function StageReports() {
 
   useEffect(() => { load(); }, [load]);
 
-  // AI 设置保存/清除后刷新状态条：先用弹窗回读的服务端配置即时更新
-  // （configured/model/source），再拉 ai-status 对齐；ai-status 若不带
-  // source，保留弹窗回读的来源，不回退成未知。
+  // 智能教研 AI 设置保存/清除后只刷新本处状态条：先用弹窗回读的
+  // stage-reports 配置即时更新（configured/model/source），再回读本
+  // scope 对齐；回读失败不推翻弹窗已确认的生效状态。
   const handleAiSettingsChanged = useCallback(async (fresh) => {
     if (fresh) {
       setAiStatus({
@@ -250,15 +256,15 @@ export default function StageReports() {
       setAiStatusError('');
     }
     try {
-      const status = await stageReportOps.aiStatus();
-      setAiStatus((prev) => ({
-        ...(prev || {}),
-        ...(status || {}),
-        source: status?.source ?? prev?.source,
-      }));
+      const status = await aiSettingsOps.get('stage-reports');
+      setAiStatus({
+        configured: !!status?.configured,
+        model: status?.model || '',
+        source: status?.source || 'none',
+      });
       setAiStatusError('');
     } catch (e) {
-      // 弹窗已回读确认生效，ai-status 拉取失败不推翻它；无回读值时才报错
+      // 弹窗已回读确认生效，回读拉取失败不推翻它；无回读值时才报错
       if (!fresh) setAiStatusError(e?.message || 'AI 配置状态加载失败');
     }
   }, []);
@@ -533,7 +539,7 @@ export default function StageReports() {
       setDrawer((d) => (d ? {
         ...d, regenBusy: false,
         error: e.code === 'NOT_CONFIGURED'
-          ? 'AI 未配置：自动生成只能回落事实模板。点页顶「AI 设置」配置后即可重新生成；也可先点「纠错/编辑」手动补充正文。'
+          ? 'AI 未配置：自动生成只能回落事实模板。点页顶「智能教研 AI 设置」配置后即可重新生成；也可先点「纠错/编辑」手动补充正文。'
           : `AI 重新生成失败：${e.message || e}。原报告未改动。`,
       } : d));
     }
@@ -562,7 +568,7 @@ export default function StageReports() {
       setDrawer((d) => (d ? {
         ...d, regenBusy: false,
         error: e.code === 'NOT_CONFIGURED'
-          ? 'AI 未配置：点页顶「AI 设置」配置后可重新生成。原报告未改动。'
+          ? 'AI 未配置：点页顶「智能教研 AI 设置」配置后可重新生成。原报告未改动。'
           : `覆盖失败：${e.message || e}。原报告未改动，请刷新后重试。`,
       } : d));
     }
@@ -620,14 +626,14 @@ export default function StageReports() {
         )}
       />
 
-      {/* AI 配置状态：未配置时自动生成回落事实模板，明示而非静默；
-          「AI 设置」与教材库共用同一弹窗/同一服务端配置 */}
+      {/* 智能教研 AI 配置状态（scope=stage-reports 独立配置，只影响阶段
+          报告生成、不影响教材库）：未配置时自动生成回落事实模板，明示而非静默 */}
       {aiStatus && !aiStatus.configured && (
         <div className="flex flex-wrap items-center gap-3 bg-danger-50 border border-danger-100 text-danger-700 text-sm rounded-xl px-4 py-3" role="alert">
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           <span className="flex-1 min-w-[220px]">
-            AI 未配置：里程碑自动生成只能回落事实统计模板（红标「回落模板」）。
-            点「AI 设置」填入接口、模型与密钥保存后即可生效；配置前也可手动编辑补充正文。
+            智能教研 AI 未配置：里程碑自动生成只能回落事实统计模板（红标「回落模板」）。
+            点「智能教研 AI 设置」填入接口、模型与密钥保存后即可生效（只影响智能教研，不影响教材库）；配置前也可手动编辑补充正文。
           </span>
           <Button
             variant="outline"
@@ -636,7 +642,7 @@ export default function StageReports() {
             className="bg-white shrink-0 whitespace-nowrap"
           >
             <Sparkles size={14} className="mr-1.5" aria-hidden="true" />
-            AI 设置
+            智能教研 AI 设置
           </Button>
         </div>
       )}
@@ -645,7 +651,7 @@ export default function StageReports() {
           <span className="flex items-center gap-1.5 flex-1 min-w-[220px]">
             <Sparkles size={14} className="text-primary-600 shrink-0" aria-hidden="true" />
             <span>
-              AI 已配置{aiStatus.model ? `（${aiStatus.model}${aiSourceLabel}）` : ''}：自动生成走 AI；回落报告点开详情可「AI 重新生成」。
+              智能教研 AI 已配置{aiStatus.model ? `（${aiStatus.model}${aiSourceLabel}）` : ''}：自动生成走 AI，只影响智能教研、不影响教材库；回落报告点开详情可「AI 重新生成」。
             </span>
           </span>
           <Button
@@ -655,14 +661,14 @@ export default function StageReports() {
             className="bg-white shrink-0 whitespace-nowrap"
           >
             <Sparkles size={14} className="mr-1.5" aria-hidden="true" />
-            AI 设置
+            智能教研 AI 设置
           </Button>
         </div>
       )}
       {aiStatusError && (
         <div className="flex flex-wrap items-center gap-3 bg-warning-50 border border-warning-100 text-warning-700 text-sm rounded-xl px-4 py-3" role="alert">
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
-          <span className="flex-1 min-w-[220px]">AI 配置状态加载失败（报告列表不受影响）：{aiStatusError}</span>
+          <span className="flex-1 min-w-[220px]">智能教研 AI 配置状态加载失败（报告列表不受影响）：{aiStatusError}</span>
           <Button
             variant="outline"
             size="sm"
@@ -670,13 +676,13 @@ export default function StageReports() {
             className="bg-white shrink-0 whitespace-nowrap"
           >
             <Sparkles size={14} className="mr-1.5" aria-hidden="true" />
-            AI 设置
+            智能教研 AI 设置
           </Button>
         </div>
       )}
       {!aiStatus && !aiStatusError && (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-gray-400">
-          <span className="flex-1 min-w-[220px]">AI 配置状态加载中…</span>
+          <span className="flex-1 min-w-[220px]">智能教研 AI 配置状态加载中…</span>
           <Button
             variant="outline"
             size="sm"
@@ -684,7 +690,7 @@ export default function StageReports() {
             className="bg-white shrink-0 whitespace-nowrap"
           >
             <Sparkles size={14} className="mr-1.5" aria-hidden="true" />
-            AI 设置
+            智能教研 AI 设置
           </Button>
         </div>
       )}
@@ -823,6 +829,7 @@ export default function StageReports() {
       )}
       {showAiSettings && (
         <AiSettingsModal
+          scope="stage-reports"
           onClose={() => setShowAiSettings(false)}
           onChanged={handleAiSettingsChanged}
         />
@@ -1118,7 +1125,7 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
                 <span>
                   此报告由回落模板生成（AI 未配置或生成失败），内容只有事实统计。
                   {aiConfigured === false
-                    ? 'AI 尚未配置，点页顶「AI 设置」配置后可在此「AI 重新生成」覆盖；也可先手动编辑补充正文。'
+                    ? 'AI 尚未配置，点页顶「智能教研 AI 设置」配置后可在此「AI 重新生成」覆盖；也可先手动编辑补充正文。'
                     : '可点下方「AI 重新生成」预览新内容，确认后覆盖本报告；也可手动编辑补充。'}
                 </span>
               </div>
@@ -1377,7 +1384,7 @@ function GenerateDialog({ preset, students, teachers, inputsError, onClose, onDo
       setStep('preview');
     } catch (e) {
       setError(e.code === 'NOT_CONFIGURED'
-        ? 'AI 未配置，无法自动生成。点页顶「AI 设置」配置，或改用下方「手动填写草稿」。'
+        ? 'AI 未配置，无法自动生成。点页顶「智能教研 AI 设置」配置，或改用下方「手动填写草稿」。'
         : `AI 生成失败：${e.message || e}。可重试，或改用手动填写草稿。`);
     } finally {
       setBusy('');

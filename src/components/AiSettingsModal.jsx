@@ -8,14 +8,28 @@ import { showToast } from './toast';
 import { aiSettingsOps } from '../store/api';
 
 /**
- * AiSettingsModal — 教材库与智能教研共用的 AI 设置弹窗（2026-12-22 真生效）。
+ * AiSettingsModal — AI 设置弹窗，按 scope 分两份独立配置（2026-12-22 双配置）。
  *
- * 一份服务端配置（GET/PUT/DELETE /settings/ai），保存后立即生效于教材提取
- * 与阶段报告生成；两个入口打开的是同一个弹窗、同一份配置。
+ * scope=textbooks（教材库，管教材提取）与 scope=stage-reports（智能教研，
+ * 管阶段报告生成）各一份服务端配置（GET/PUT/DELETE /settings/ai/:scope，
+ * POST /settings/ai/:scope/test），保存/清除只影响本处，不影响另一处；
+ * 两个入口打开同一组件但 scope 不同，表单互不串值（每次打开按本 scope
+ * 重新加载，服务端回读 scope 不符即报错停显）。
  * API Key 只写不读：服务端永不回显，输入框留空 = 保留已存密钥，
  * 更换接口地址时必须填新密钥（不把已存密钥发往新地址，测试/保存同守卫）。
  * 旧版教材页存在浏览器 localStorage 的 sb_llm_config 打开时直接清理、不迁移。
  */
+
+const SCOPE_META = {
+  textbooks: {
+    title: '教材库 AI 设置', place: '教材库', usage: '教材提取',
+    other: '智能教研', otherUsage: '阶段报告生成',
+  },
+  'stage-reports': {
+    title: '智能教研 AI 设置', place: '智能教研', usage: '阶段报告生成',
+    other: '教材库', otherUsage: '教材提取',
+  },
+};
 
 const PRESETS = [
   { id: 'nvidia', name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', model: 'minimaxai/minimax-m3.1-flash' },
@@ -47,8 +61,11 @@ function fmtUpdatedAt(v) {
   }).format(d).replace(/\//g, '-');
 }
 
-export default function AiSettingsModal({ onClose, onChanged }) {
-  const [settings, setSettings] = useState(null); // GET /settings/ai 的 data
+export default function AiSettingsModal({ scope, onClose, onChanged }) {
+  const meta = SCOPE_META[scope] || {
+    title: 'AI 设置', place: '本处', usage: '本处功能', other: '另一处', otherUsage: '另一处功能',
+  };
+  const [settings, setSettings] = useState(null); // GET /settings/ai/:scope 的 data
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -84,18 +101,33 @@ export default function AiSettingsModal({ onClose, onChanged }) {
     setApiKey('');
   }, []);
 
+  // 服务端回读的 scope 必须与当前入口一致，不符即报错停显，绝不串配置
+  const assertScope = useCallback((data) => {
+    if (data?.scope && data.scope !== scope) {
+      throw new Error(`服务端返回的配置范围（${data.scope}）与当前入口（${scope}）不一致，已停止显示以免串配置。`);
+    }
+    return data;
+  }, [scope]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
+    // 先清空上一份表单，切换入口/scope 时不残留另一处的填写值
+    setSettings(null);
+    setBaseUrl('');
+    setModel('');
+    setApiKey('');
+    setResult(null);
+    setConfirmClear(false);
     try {
-      applySettings(await aiSettingsOps.get());
+      applySettings(assertScope(await aiSettingsOps.get(scope)));
     } catch (e) {
       setSettings(null);
       setLoadError(e?.message || 'AI 配置加载失败');
     } finally {
       setLoading(false);
     }
-  }, [applySettings]);
+  }, [applySettings, assertScope, scope]);
 
   useEffect(() => {
     // 旧本地偏好清理：不迁移其中的任何值（密钥更不迁移），配置以服务端为准
@@ -109,7 +141,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
   };
 
   const validate = (action) => {
-    if (!loaded) return 'AI 配置尚未加载成功，请先重试加载。';
+    if (!loaded) return `${meta.place} AI 配置尚未加载成功，请先重试加载。`;
     if (!baseUrl.trim()) return '请填写 Base URL。';
     if (!/^https:\/\//i.test(baseUrl.trim())) return 'Base URL 须为 https:// 开头的公网接口地址。';
     if (!model.trim()) return '请填写模型名称。';
@@ -131,7 +163,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
     setTesting(true);
     setResult(null);
     try {
-      const res = await aiSettingsOps.test(buildBody());
+      const res = await aiSettingsOps.test(scope, buildBody());
       if (res?.ok === false) {
         setResult({ kind: 'error', text: `测试连接失败：${res.message || '接口未返回成功'}` });
         return;
@@ -139,7 +171,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
       const latency = res?.latency_ms ?? res?.elapsed_ms;
       setResult({
         kind: 'success',
-        text: `连接成功：模型 ${res?.model || model.trim()}${latency != null ? `，耗时 ${latency} ms` : ''}。保存后即生效于教材库与智能教研。`,
+        text: `连接成功：模型 ${res?.model || model.trim()}${latency != null ? `，耗时 ${latency} ms` : ''}。保存后只生效于${meta.place}（${meta.usage}），不影响${meta.other}。`,
       });
     } catch (e) {
       setResult({ kind: 'error', text: `测试连接失败：${e?.message || e}` });
@@ -155,12 +187,13 @@ export default function AiSettingsModal({ onClose, onChanged }) {
     setSaving(true);
     setResult(null);
     try {
-      const res = await aiSettingsOps.save(buildBody());
+      const res = assertScope(await aiSettingsOps.save(scope, buildBody()));
       // PUT 返回更新后配置则直接用（缺字段按「已存入服务端」补齐），
       // 否则回读 GET 确认生效状态，不假成功
       const fresh = (res && (res.source || res.base_url !== undefined))
         ? {
           ...res,
+          scope: res.scope ?? scope,
           configured: res.configured ?? true,
           source: res.source ?? 'database',
           base_url: res.base_url ?? baseUrl.trim(),
@@ -168,18 +201,18 @@ export default function AiSettingsModal({ onClose, onChanged }) {
           api_key_set: res.api_key_set ?? true,
           encryption_ready: res.encryption_ready ?? settings?.encryption_ready,
         }
-        : await aiSettingsOps.get();
+        : assertScope(await aiSettingsOps.get(scope));
       applySettings(fresh); // 含清空密钥输入
       setConfirmClear(false);
       setResult({
         kind: 'success',
-        text: `已保存并生效：教材库与智能教研现在共用这份配置（模型 ${fresh?.model || model.trim()}）。`,
+        text: `已保存并生效：${meta.place}现在用这份配置（模型 ${fresh?.model || model.trim()}），只影响${meta.usage}，${meta.other}的配置不受影响。`,
       });
-      showToast('AI 设置已保存，已生效于教材库与智能教研', 'success');
+      showToast(`${meta.place} AI 设置已保存，只生效于${meta.place}，不影响${meta.other}`, 'success');
       onChanged?.(fresh);
     } catch (e) {
       setResult({ kind: 'error', text: `保存失败：${e?.message || e}。配置未改动。` });
-      showToast(`AI 设置保存失败：${e?.message || e}`, 'error');
+      showToast(`${meta.place} AI 设置保存失败：${e?.message || e}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -189,19 +222,19 @@ export default function AiSettingsModal({ onClose, onChanged }) {
     setClearing(true);
     setResult(null);
     try {
-      await aiSettingsOps.remove();
-      const fresh = await aiSettingsOps.get();
+      await aiSettingsOps.remove(scope);
+      const fresh = assertScope(await aiSettingsOps.get(scope));
       applySettings(fresh);
       setConfirmClear(false);
       const text = fresh?.source === 'environment'
-        ? '已清除服务端保存的配置，已回落环境变量配置。'
-        : '已清除服务端保存的配置，当前未配置 AI。';
+        ? `已清除${meta.place}服务端保存的配置，已回落环境变量配置。${meta.other}的配置不受影响。`
+        : `已清除${meta.place}服务端保存的配置，当前${meta.place}未配置 AI。${meta.other}的配置不受影响。`;
       setResult({ kind: 'success', text });
       showToast(text, 'success');
       onChanged?.(fresh);
     } catch (e) {
       setResult({ kind: 'error', text: `清除失败：${e?.message || e}。配置未改动。` });
-      showToast(`清除 AI 配置失败：${e?.message || e}`, 'error');
+      showToast(`清除${meta.place} AI 配置失败：${e?.message || e}`, 'error');
     } finally {
       setClearing(false);
     }
@@ -214,14 +247,14 @@ export default function AiSettingsModal({ onClose, onChanged }) {
   };
 
   return (
-    <Modal open onClose={handleClose} title="AI 设置" maxWidth="max-w-2xl">
+    <Modal open onClose={handleClose} title={meta.title} maxWidth="max-w-2xl">
       <div className="space-y-4">
         <div className="flex flex-wrap items-start gap-3">
           <div className="w-9 h-9 shrink-0 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-700 border border-indigo-200">
             <Sparkles className="w-5 h-5" aria-hidden="true" />
           </div>
           <p className="flex-1 min-w-[200px] text-sm text-gray-600 leading-relaxed">
-            教材库与智能教研共用同一份服务端配置，保存后立即生效。
+            只影响{meta.place}的{meta.usage}，保存后立即生效；{meta.other}（{meta.otherUsage}）用另一份独立配置，不受影响。
           </p>
           {loading
             ? <Badge variant="default" className="shrink-0">加载中</Badge>
@@ -236,7 +269,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
           <div className="flex items-start gap-2 bg-danger-50 border border-danger-200 text-danger-700 text-sm rounded-xl px-4 py-3" role="alert">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              服务端加密密钥尚未就绪：部署注入加密密钥后才可保存 AI 配置，当前保存已禁用。
+              服务端加密密钥尚未就绪：部署注入加密密钥后才可保存 AI 配置，当前{meta.place}保存已禁用。
               在此之前仍可测试连接（测表单填写的接口与密钥）。
             </span>
           </div>
@@ -244,7 +277,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
 
         {loadError && (
           <div className="flex flex-wrap items-center gap-3 bg-danger-50 border border-danger-200 text-danger-700 text-sm rounded-xl px-4 py-3" role="alert">
-            <span className="flex-1 min-w-[200px]">AI 配置加载失败：{loadError}</span>
+            <span className="flex-1 min-w-[200px]">{meta.place} AI 配置加载失败：{loadError}</span>
             <Button variant="outline" size="sm" onClick={load} disabled={loading} className="bg-white shrink-0">
               重试加载
             </Button>
@@ -254,7 +287,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
         {loading && !loaded ? (
           <p className="flex items-center gap-2 text-sm text-gray-500 py-6 justify-center">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-            正在加载服务端 AI 配置…
+            正在加载{meta.place}服务端 AI 配置…
           </p>
         ) : (
           <>
@@ -280,9 +313,9 @@ export default function AiSettingsModal({ onClose, onChanged }) {
             </div>
 
             <div>
-              <label htmlFor="ai-settings-base-url" className={labelCls}>Base URL（接口地址）</label>
+              <label htmlFor={`ai-settings-${scope}-base-url`} className={labelCls}>Base URL（接口地址）</label>
               <input
-                id="ai-settings-base-url"
+                id={`ai-settings-${scope}-base-url`}
                 type="text"
                 value={baseUrl}
                 onChange={editField(setBaseUrl)}
@@ -295,9 +328,9 @@ export default function AiSettingsModal({ onClose, onChanged }) {
             </div>
 
             <div>
-              <label htmlFor="ai-settings-model" className={labelCls}>模型名称</label>
+              <label htmlFor={`ai-settings-${scope}-model`} className={labelCls}>模型名称</label>
               <input
-                id="ai-settings-model"
+                id={`ai-settings-${scope}-model`}
                 type="text"
                 value={model}
                 onChange={editField(setModel)}
@@ -310,9 +343,9 @@ export default function AiSettingsModal({ onClose, onChanged }) {
             </div>
 
             <div>
-              <label htmlFor="ai-settings-api-key" className={labelCls}>API Key（密钥）</label>
+              <label htmlFor={`ai-settings-${scope}-api-key`} className={labelCls}>API Key（密钥）</label>
               <PasswordInput
-                id="ai-settings-api-key"
+                id={`ai-settings-${scope}-api-key`}
                 value={apiKey}
                 onChange={editField(setApiKey)}
                 placeholder={settings?.api_key_set
@@ -361,7 +394,7 @@ export default function AiSettingsModal({ onClose, onChanged }) {
         {confirmClear && (
           <div className="bg-danger-50 border border-danger-200 rounded-xl px-4 py-3 space-y-3" role="alert">
             <p className="text-sm text-danger-800">
-              确定清除服务端保存的 AI 配置？清除后回落环境变量配置（若有），教材库与智能教研同时受影响。
+              确定清除{meta.place}服务端保存的 AI 配置？清除后{meta.place}回落环境变量配置（若有）；{meta.other}的配置不受影响。
             </p>
             <div className="flex flex-wrap gap-2">
               <Button variant="danger" size="sm" onClick={handleClear} disabled={busy} className="whitespace-nowrap">
