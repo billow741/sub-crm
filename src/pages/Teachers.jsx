@@ -892,15 +892,6 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
 
         {canWrite && (
         <div className="flex items-center gap-1">
-          {/* 教师门户链接 */}
-          <Link
-            to={`/teacher/${teacher.id}`}
-            className="p-1.5 hover:bg-primary-50 text-gray-400 hover:text-primary-600 rounded-lg transition-colors"
-            title="打开教师独立工作台"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
-
           {/* 编辑按钮 */}
           <button
             onClick={() => onEdit(teacher)}
@@ -961,12 +952,6 @@ function TeacherCard({ teacher, onEdit, onDelete, orgs, account, accountsError, 
       {teacher.status === 'inactive' && summary && summary.future > 0 && (
         <p className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
           离职教师仍有 {summary.future} 节今天及以后的待上课程，请改派或取消。
-        </p>
-      )}
-
-      {canWrite && (
-        <p className="mt-3 pt-2.5 border-t border-dashed border-gray-200 text-xs text-gray-500">
-          课酬 50 分钟 ₱{teacher.hourly_rate ?? `${DEFAULT_RATE_50}（默认）`} · 25 分钟 ₱{teacher.hourly_rate_25 ?? `${DEFAULT_RATE_25}（默认）`}
         </p>
       )}
 
