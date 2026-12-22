@@ -1079,6 +1079,16 @@ export const stageReportOps = {
     const result = await request(`/progress-reports/${id}/publish-now`, { method: 'POST' });
     return result.data;
   },
+  aiStatus: async () => {
+    const result = await request('/progress-reports/ai-status');
+    return result.data;
+  },
+  regenerate: async (id, body = {}) => {
+    const result = await request(`/progress-reports/${id}/regenerate`, {
+      method: 'POST', body,
+    });
+    return result.data;
+  },
   update: async (id, body) => {
     const result = await request(`/progress-reports/${id}`, { method: 'PATCH', body });
     return result.data;

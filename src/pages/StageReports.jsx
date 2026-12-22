@@ -188,15 +188,25 @@ export default function StageReports() {
   const [genOpen, setGenOpen] = useState(false);
   const [genPreset, setGenPreset] = useState(null); // {studentId, reportType, teacherId}
   const [busyId, setBusyId] = useState(null);
+  const [aiStatus, setAiStatus] = useState(null); // {configured, model} | null 未知
+  const [aiStatusError, setAiStatusError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [repRes, stuRes, teaRes, clsRes] = await Promise.allSettled([
+    const [repRes, stuRes, teaRes, clsRes, aiRes] = await Promise.allSettled([
       stageReportOps.listAll(),
       studentOps.getAll(),
       teacherOps.getAll(),
       classOps.getAll({ status: 'completed' }),
+      stageReportOps.aiStatus(),
     ]);
+    if (aiRes.status === 'fulfilled') {
+      setAiStatus(aiRes.value || null);
+      setAiStatusError('');
+    } else {
+      setAiStatus(null);
+      setAiStatusError(aiRes.reason?.message || 'AI 配置状态加载失败');
+    }
     if (repRes.status === 'fulfilled') {
       setReports(Array.isArray(repRes.value) ? repRes.value : []);
       setLoadError('');
@@ -322,6 +332,7 @@ export default function StageReports() {
     setDrawer({
       report: row, editing, form: { ...row }, reason: '', error: '', notice: '',
       saving: false, publishing: false, loadingDetail: true,
+      regenBusy: false, regenPreview: null, regenReason: '',
     });
     try {
       const detail = await stageReportOps.get(row.id);
@@ -476,6 +487,54 @@ export default function StageReports() {
     await load();
   };
 
+  // 手动调整生成：先预览（不落库）→ 确认覆盖。AI 未配置/失败明示，不假成功。
+  const regenPreviewRun = async () => {
+    if (!drawer || drawer.regenBusy) return;
+    const { report } = drawer;
+    setDrawer((d) => ({ ...d, regenBusy: true, error: '', notice: '', regenPreview: null }));
+    try {
+      const res = await stageReportOps.regenerate(report.id, {});
+      setDrawer((d) => (d && d.report.id === report.id
+        ? { ...d, regenBusy: false, regenPreview: res.preview } : d));
+    } catch (e) {
+      setDrawer((d) => (d ? {
+        ...d, regenBusy: false,
+        error: e.code === 'NOT_CONFIGURED'
+          ? 'AI 未配置：服务端未注入 LLM 配置，自动生成只能回落事实模板。配置 LLM 后即可重新生成；也可先点「纠错/编辑」手动补充正文。'
+          : `AI 重新生成失败：${e.message || e}。原报告未改动。`,
+      } : d));
+    }
+  };
+
+  const regenApply = async () => {
+    if (!drawer || drawer.regenBusy) return;
+    const { report, regenReason } = drawer;
+    if (report.status === 'published' && !regenReason.trim()) {
+      setDrawer((d) => ({ ...d, error: '已发布报告重新生成覆盖须填写纠错原因（留审计）' }));
+      return;
+    }
+    if (!window.confirm(report.status === 'published'
+      ? `用 AI 新内容覆盖 ${studentLabel(report)} 已发布的阶段报告？家长将看到新内容（留审计、不可撤回）。`
+      : `用 AI 新内容覆盖 ${studentLabel(report)} 的阶段报告？${report.status === 'scheduled' ? '自动发送时间不变，到点仍自动发送。' : ''}`)) return;
+    setDrawer((d) => ({ ...d, regenBusy: true, error: '' }));
+    try {
+      await stageReportOps.regenerate(report.id, {
+        confirm: true,
+        ...(report.status === 'published' ? { correction_reason: regenReason.trim() } : {}),
+      });
+      showToast('已用 AI 重新生成并覆盖（生成方式已标 AI 生成）', 'success');
+      setDrawer(null);
+      await load();
+    } catch (e) {
+      setDrawer((d) => (d ? {
+        ...d, regenBusy: false,
+        error: e.code === 'NOT_CONFIGURED'
+          ? 'AI 未配置：服务端未注入 LLM 配置，无法重新生成。原报告未改动。'
+          : `覆盖失败：${e.message || e}。原报告未改动，请刷新后重试。`,
+      } : d));
+    }
+  };
+
   const openGenerate = (preset) => {
     setGenPreset(preset || null);
     setGenOpen(true);
@@ -523,6 +582,29 @@ export default function StageReports() {
           </>
         )}
       />
+
+      {/* AI 配置状态：未配置时自动生成回落事实模板，明示而非静默 */}
+      {aiStatus && !aiStatus.configured && (
+        <div className="flex items-start gap-2 bg-danger-50 border border-danger-100 text-danger-700 text-sm rounded-xl px-4 py-3" role="alert">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            AI 未配置：服务端未注入 LLM 配置，里程碑自动生成只能回落事实统计模板（红标「回落模板」）。
+            配置 LLM 后，点开回落报告即可「AI 重新生成」覆盖；配置前也可手动编辑补充正文。
+          </span>
+        </div>
+      )}
+      {aiStatus?.configured && (
+        <p className="text-[13px] text-gray-400 flex items-center gap-1.5">
+          <Sparkles size={14} className="text-primary-600" aria-hidden="true" />
+          AI 已配置{aiStatus.model ? `（${aiStatus.model}）` : ''}：自动生成走 AI；回落报告点开详情可「AI 重新生成」。
+        </p>
+      )}
+      {aiStatusError && (
+        <div className="flex items-start gap-2 bg-warning-50 border border-warning-100 text-warning-700 text-sm rounded-xl px-4 py-3" role="alert">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>AI 配置状态加载失败（报告列表不受影响）：{aiStatusError}</span>
+        </div>
+      )}
 
       {/* KPI 带 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
@@ -640,6 +722,9 @@ export default function StageReports() {
           onSaveAndPublish={() => saveDrawer(true)}
           onPublish={() => publishNow(drawer.report)}
           onDelete={() => deleteDraft(drawer.report)}
+          aiConfigured={aiStatus?.configured}
+          onRegenPreview={regenPreviewRun}
+          onRegenApply={regenApply}
         />
       )}
 
@@ -843,11 +928,11 @@ function NearTable({ rows, onGenerate }) {
   );
 }
 
-function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, onPublish, onDelete }) {
+function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, onPublish, onDelete, aiConfigured, onRegenPreview, onRegenApply }) {
   const panelRef = useRef(null);
   const close = useCallback(() => setDrawer(null), [setDrawer]);
   useDialogA11y(true, close, panelRef);
-  const { report: r, editing, form, reason, error, notice, saving, publishing, loadingDetail } = drawer;
+  const { report: r, editing, form, reason, error, notice, saving, publishing, loadingDetail, regenBusy, regenPreview, regenReason } = drawer;
   const type = REPORT_TYPE_META[r.report_type] || { label: r.report_type || '—', medal: '' };
   const status = STATUS_META[r.status] || { label: r.status || '—', variant: 'default' };
   const source = SOURCE_META[r.generation_source]
@@ -938,9 +1023,69 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
             </div>
           )}
           {r.generation_source === 'fallback' && (
-            <div className="flex items-start gap-2 bg-danger-50 border border-danger-100 text-danger-700 text-sm rounded-xl px-3.5 py-3">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span>此报告由回落模板生成（AI 未配置或生成失败），内容只有事实统计，请复核后再决定是否纠错补充。</span>
+            <div className="bg-danger-50 border border-danger-100 text-danger-700 text-sm rounded-xl px-3.5 py-3 space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  此报告由回落模板生成（AI 未配置或生成失败），内容只有事实统计。
+                  {aiConfigured === false
+                    ? 'AI 尚未配置，配置 LLM 后可在此「AI 重新生成」覆盖；也可先手动编辑补充正文。'
+                    : '可点下方「AI 重新生成」预览新内容，确认后覆盖本报告；也可手动编辑补充。'}
+                </span>
+              </div>
+              {!editing && !regenPreview && (
+                <Button variant="outline" onClick={onRegenPreview} disabled={regenBusy}>
+                  {regenBusy
+                    ? <Loader2 size={15} className="animate-spin mr-1.5" aria-hidden="true" />
+                    : <Sparkles size={15} className="mr-1.5" aria-hidden="true" />}
+                  AI 重新生成
+                </Button>
+              )}
+            </div>
+          )}
+          {regenPreview && (
+            <div className="border border-primary-100 bg-primary-50/60 rounded-xl px-3.5 py-3 space-y-2">
+              <p className="text-sm font-semibold text-primary-700 flex items-center gap-1.5">
+                <Sparkles size={15} aria-hidden="true" /> AI 重新生成预览（尚未保存）
+              </p>
+              {TEXT_FIELDS.filter((f) => String(regenPreview[f.key] || '').trim()).map((f) => (
+                <div key={f.key}>
+                  <span className={labelCls}>{f.label}</span>
+                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap bg-white/80 rounded-lg px-3 py-2">
+                    {regenPreview[f.key]}
+                  </p>
+                </div>
+              ))}
+              <p className="text-xs text-gray-500">
+                四维评分：{SCORE_FIELDS.map((f) => `${f.label} ${regenPreview[f.key] ?? '—'}`).join(' · ')}
+                {r.status === 'scheduled' ? '；覆盖后自动发送时间不变。' : ''}
+              </p>
+              {r.status === 'published' && (
+                <div>
+                  <span className={labelCls}>纠错原因（必填，留审计）</span>
+                  <textarea
+                    rows={2}
+                    value={regenReason}
+                    onChange={(e) => setDrawer((d) => ({ ...d, regenReason: e.target.value }))}
+                    placeholder="例如：回落模板内容单薄，AI 重新生成补充"
+                    className={inputCls}
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={onRegenApply} disabled={regenBusy}>
+                  {regenBusy
+                    ? <Loader2 size={15} className="animate-spin mr-1.5" aria-hidden="true" />
+                    : <CheckCircle2 size={15} className="mr-1.5" aria-hidden="true" />}
+                  确认覆盖{r.status === 'published' ? '已发布报告' : '本报告'}
+                </Button>
+                <Button
+                  variant="outline" disabled={regenBusy}
+                  onClick={() => setDrawer((d) => ({ ...d, regenPreview: null, regenReason: '' }))}
+                >
+                  放弃预览
+                </Button>
+              </div>
             </div>
           )}
           {!bodyPresent(r) && r.status !== 'published' && (
@@ -1070,6 +1215,14 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
                 <Pencil size={15} className="mr-1.5" aria-hidden="true" />
                 {r.status === 'published' ? '纠错' : '编辑'}
               </Button>
+              {r.generation_source !== 'fallback' && !regenPreview && (
+                <Button variant="outline" onClick={onRegenPreview} disabled={regenBusy}>
+                  {regenBusy
+                    ? <Loader2 size={15} className="animate-spin mr-1.5" aria-hidden="true" />
+                    : <Sparkles size={15} className="mr-1.5" aria-hidden="true" />}
+                  AI 重新生成
+                </Button>
+              )}
               {r.status !== 'published' && (
                 <Button onClick={onPublish} disabled={busy || !bodyPresent(r)}>
                   <Send size={15} className="mr-1.5" aria-hidden="true" />
