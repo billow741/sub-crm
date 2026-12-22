@@ -55,6 +55,16 @@ const feedbackState = (cls) => {
   if (classEnded(cls)) return 'unconfirmed';
   return 'upcoming';
 };
+// 反馈 7 天锁定（Roger 口径）：已完整提交的反馈，课后 7 天内可改，超 7 天锁定只读；
+// 未完整/欠反馈不锁（历史欠反馈仍可补填）。后端须同口径强制，前端先行拦截并明示。
+const FEEDBACK_LOCK_DAYS = 7;
+const feedbackLocked = (cls) => {
+  if (!cls || cls.status !== 'completed' || !feedbackComplete(cls)) return false;
+  // 7 天从反馈提交日起算（fb_submitted_at）；无提交时间戳时以课日兜底
+  const base = String(cls.fb_submitted_at || cls.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) return false;
+  return localDateStr() > shiftDate(base, FEEDBACK_LOCK_DAYS);
+};
 const durationLabel = (cls) => {
   if (cls.duration) return `${cls.duration} 分钟`;
   if (cls.start_time && cls.end_time) {
@@ -178,7 +188,7 @@ export default function TeacherPortal() {
       page_from: cls.page_from || '',
       page_to: cls.page_to || '',
       // 状态不默认 completed：scheduled 须显式选择完课/缺席/取消
-      status: cls.status === 'scheduled' ? '' : (cls.status || '')
+      status: (cls.status === 'scheduled' || cls.status === 'in_progress') ? '' : (cls.status || '')
     });
     try { setPronErrors(JSON.parse(cls.fb_pronunciation_errors || '[]')); } catch { setPronErrors([]); }
     try { setGramErrors(JSON.parse(cls.fb_grammar_errors || '[]')); } catch { setGramErrors([]); }
@@ -205,24 +215,44 @@ export default function TeacherPortal() {
       setFeedbackError('综合评语不能为空：已反馈以评语为准，空评语不算已反馈。');
       return;
     }
-    if (selectedClass.status === 'scheduled' && !feedbackForm.status) {
+    if ((selectedClass.status === 'scheduled' || selectedClass.status === 'in_progress') && !feedbackForm.status) {
       setFeedbackError('请选择完课确认（已完成扣课时 / 缺席 / 取消），未选择不提交、不假成功。');
+      return;
+    }
+    if (feedbackLocked(selectedClass)) {
+      setFeedbackError(`该课反馈提交已超过 ${FEEDBACK_LOCK_DAYS} 天，已锁定不能修改。如需更正请联系管理员走更正流程。`);
+      return;
+    }
+    // 缺席/取消不能覆盖已完整反馈（审核 C）
+    if ((feedbackForm.status === 'absent' || feedbackForm.status === 'cancelled') && feedbackComplete(selectedClass)) {
+      setFeedbackError('该课已有完整反馈，不能改判缺席/取消覆盖反馈。如状态有误请联系管理员处理。');
       return;
     }
     setFeedbackError('');
     setSubmittingFeedback(true);
     try {
-      // scheduled 提交带所选状态走完课扣时真闭环（completed 由后端原子扣时）
-      const updated = await classOps.update(selectedClass.id, {
-        ...feedbackForm,
+      // A2：先 PATCH 反馈（不带 status），再走完课/状态端点。
+      // 旧写法反馈+status=completed 同单 PATCH，管理员路径必 400 且反馈不落。
+      const { status: _formStatus, ...feedbackOnly } = feedbackForm;
+      await classOps.update(selectedClass.id, {
+        ...feedbackOnly,
         fb_vocab: vocabList.filter(v => v.word.trim()).map(v => v.meaning.trim() ? `${v.word.trim()} ${v.meaning.trim()}` : v.word.trim()).join(', '),
         fb_pronunciation_errors: pronErrors.length ? JSON.stringify(pronErrors) : null,
         fb_grammar_errors: gramErrors.length ? JSON.stringify(gramErrors) : null,
-        status: feedbackForm.status
       });
-      // 后端未真正落状态时明示拦截，不弹假成功
-      if (selectedClass.status === 'scheduled' && updated && updated.status && updated.status !== feedbackForm.status) {
-        setFeedbackError(`后端未确认完课状态（仍为 ${updated.status}），反馈未视为提交成功，请重试或联系管理员。`);
+      let updated = null;
+      if (selectedClass.status === 'scheduled' || selectedClass.status === 'in_progress') {
+        if (feedbackForm.status === 'completed') {
+          updated = await classOps.complete(selectedClass.id);
+        } else if (feedbackForm.status === 'absent' || feedbackForm.status === 'cancelled') {
+          updated = await classOps.update(selectedClass.id, { status: feedbackForm.status });
+        }
+      }
+      // 后端未真正落状态时明示拦截，不弹假成功（反馈已落，提示只差状态确认）
+      if ((selectedClass.status === 'scheduled' || selectedClass.status === 'in_progress') && feedbackForm.status
+        && updated && updated.status && updated.status !== feedbackForm.status) {
+        setFeedbackError(`反馈已保存，但后端未确认完课状态（仍为 ${updated.status}），请刷新核对或联系管理员。`);
+        loadTeacherData();
         return;
       }
       setShowFeedbackModal(false);
@@ -339,6 +369,13 @@ export default function TeacherPortal() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <Card className="p-4 border-indigo-200 bg-indigo-50/60 text-sm text-indigo-800">
+          管理员观察模式：本页仅管理员巡检可见，教师本人走独立教师门户；在此提交反馈属于管理员代填。
+          薪资不进教师门户，内部备注（notes）仅管理员可见。反馈提交 {FEEDBACK_LOCK_DAYS} 天后锁定。
+          {(teacher.notes || teacher.internal_notes) && (
+            <span className="block mt-2 text-indigo-900">教师内部备注（仅管理员）：{teacher.internal_notes || teacher.notes}</span>
+          )}
+        </Card>
         {ignoresError && (
           <Card className="p-4 border-amber-200 bg-amber-50/60 text-sm text-amber-700 flex items-center justify-between gap-3">
             <span>忽略名单加载失败：{ignoresError}（待反馈/未填链接计数可能包含已忽略项）</span>
@@ -402,7 +439,7 @@ export default function TeacherPortal() {
                     </div>
                     <div className="shrink-0 flex items-center gap-2">
                       <FeedbackBadge cls={cls} ignored={alertIgnores.overdueFeedback.has(Number(cls.id))} />
-                      <Button variant={cls.status==='scheduled'?'primary':'outline'} size="sm" onClick={()=>handleOpenFeedback(cls)}>{cls.status==='scheduled'?'提交反馈':'编辑反馈'}</Button>
+                      <Button variant={cls.status==='scheduled'?'primary':'outline'} size="sm" onClick={()=>handleOpenFeedback(cls)}>{feedbackLocked(cls)?'查看反馈（已锁定）':cls.status==='scheduled'?'提交反馈':'编辑反馈'}</Button>
                     </div>
                   </CardContent>
                 </Card>);
@@ -839,12 +876,18 @@ export default function TeacherPortal() {
             </div>
 
             <div className="shrink-0 p-4 border-t border-gray-100 bg-white rounded-b-xl">
+              {feedbackLocked(selectedClass) && (
+                <p className="mb-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">该课反馈提交已超过 {FEEDBACK_LOCK_DAYS} 天，已锁定只读，不能修改。</p>
+              )}
+              {(selectedClass.notes || selectedClass.internal_notes) && (
+                <p className="mb-3 text-sm text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">内部备注（仅管理员可见，教师/家长不可见）：{selectedClass.internal_notes || selectedClass.notes}</p>
+              )}
               {feedbackError && (
                 <p className="mb-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{feedbackError}</p>
               )}
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="outline" onClick={() => setShowFeedbackModal(false)}>取消</Button>
-                <Button type="submit" variant="primary" form="feedbackForm" disabled={submittingFeedback}>
+                <Button type="submit" variant="primary" form="feedbackForm" disabled={submittingFeedback || feedbackLocked(selectedClass)}>
                   {submittingFeedback ? '提交中...' : (selectedClass.status !== 'scheduled' ? '保存修改' : '提交反馈')}
                 </Button>
               </div>

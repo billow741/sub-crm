@@ -6,7 +6,11 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://api.su
 let _sessionToken = localStorage.getItem('crm_token') || '';
 export function getSessionToken(){return _sessionToken;}
 export function authHeaders(extra={}){return {...(_sessionToken?{Authorization:`Bearer ${_sessionToken}`}:{}),...extra};}
-export async function login(username,password){const r=await request('/auth/login',{method:'POST',body:{username,password}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
+// 教师门户审核 A1：管理端登录带 portal=crm，后端据此只认 admin/org（教师账号在此拒绝）；
+// 前端 SessionGate 再按 /auth/me 角色弹回，双保险。
+export async function login(username,password,portal){const body=portal?{username,password,portal}:{username,password};const r=await request('/auth/login',{method:'POST',body});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
+// 角色不符弹回时清本地会话（不调服务端 logout，避免广播 401 把提示冲掉）
+export function clearSessionToken(){_sessionToken='';localStorage.removeItem('crm_token');clearSalaryToken();_userRole='';}
 export async function bindWithCode(code){const r=await request('/auth/bind',{method:'POST',body:{code}});const d=r.data||r;if(d.token){_sessionToken=d.token;localStorage.setItem('crm_token',d.token);}return d;}
 export async function logout(){try{await request('/auth/logout',{method:'POST'});}catch{/* 会话已失效也照常本地登出 */}finally{_sessionToken='';localStorage.removeItem('crm_token');clearSalaryToken();clearOrgSession();_userRole='';window.dispatchEvent(new CustomEvent('crm:unauthorized',{detail:{scope:'admin',message:''}}));}}
 export async function me(){const r=await request('/auth/me');return r.data||r;}

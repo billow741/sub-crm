@@ -42,7 +42,7 @@ const NAV_GROUPS = [
     { to: '/schedule', label: '排课管理', icon: CalendarDays },
     { to: '/classes', label: '上课记录', icon: Calendar },
     { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt', teachersOnly: true },
-    { to: '/teacher-share', label: '教师分享', icon: Share2 },
+    { to: '/teacher-share', label: '教师分享', icon: Share2, adminOnly: true },
     { to: '/textbooks', label: '教材库', icon: Book },
   ] },
   { label: '财务', items: [
@@ -82,6 +82,7 @@ function Sidebar({ isOpen, setIsOpen }) {
   const userRole = getUserRole() || '';
   const canViewReports = userRole === 'admin' || userRole === 'org';
   const canViewTeachers = userRole === 'admin' || userRole === 'org';
+  const isAdmin = userRole === 'admin';
 
   // Close sidebar on route change on mobile
   useEffect(() => {
@@ -120,7 +121,7 @@ function Sidebar({ isOpen, setIsOpen }) {
 
         <nav className="flex-1 px-3 py-3 overflow-y-auto" aria-label="主导航">
           {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((item) => (!item.reportsOnly || canViewReports) && (!item.teachersOnly || canViewTeachers));
+            const items = group.items.filter((item) => (!item.reportsOnly || canViewReports) && (!item.teachersOnly || canViewTeachers) && (!item.adminOnly || isAdmin));
             if (items.length === 0) return null;
             return (
               <div key={group.label} className="mb-3 last:mb-0">
@@ -215,11 +216,19 @@ function TeachersRoute() {
   return <Teachers />;
 }
 
-// 教师门户巡检仅 admin（教师本人走独立教师端，不经管理端路由）
+// 教师门户巡检仅 admin（教师本人走独立教师端，不经管理端路由）；
+// 管理员观察模式：内嵌门户是管理员巡检/代填面，不是教师入口（审核 D 口径）。
 function TeacherPortalRoute() {
   const role = getUserRole() || '';
   if (role !== 'admin') return <Navigate to="/" replace />;
   return <TeacherPortal />;
+}
+
+// 教师分享仅 admin（审核 D：残留入口守卫，org/teacher 直达 URL 弹回）
+function TeacherShareRoute() {
+  const role = getUserRole() || '';
+  if (role !== 'admin') return <Navigate to="/" replace />;
+  return <TeacherShare />;
 }
 
 function App() {
@@ -248,7 +257,7 @@ function App() {
                   <Route path="/payments" element={<Payments />} />
                   <Route path="/classes" element={<Classes />} />
                   <Route path="/teachers" element={<TeachersRoute />} />
-                  <Route path="/teacher-share" element={<TeacherShare />} />
+                  <Route path="/teacher-share" element={<TeacherShareRoute />} />
                   <Route path="/schedule" element={<Schedule />} />
                   <Route path="/teacher/:teacherId" element={<TeacherPortalRoute />} />
                   <Route path="/organizations" element={<Organizations />} />

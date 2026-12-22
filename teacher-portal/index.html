@@ -899,10 +899,10 @@ window.copyText=async function(text,btn){
     <input type="hidden" id="ms-vocab-count" value="0">
     <input type="hidden" id="ms-radar-scores" value="{}">
     <input type="hidden" id="ms-next-phase-strategy" value="[]">
-    <input type="hidden" id="ms-score-listening" value="5">
-    <input type="hidden" id="ms-score-speaking" value="5">
-    <input type="hidden" id="ms-score-interaction" value="5">
-    <input type="hidden" id="ms-score-pronunciation" value="5">
+    <input type="hidden" id="ms-score-listening" value="0">
+    <input type="hidden" id="ms-score-speaking" value="0">
+    <input type="hidden" id="ms-score-interaction" value="0">
+    <input type="hidden" id="ms-score-pronunciation" value="0">
 
     <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700" id="ms-state-explainer">
       <b>Save draft</b> = only you can see it. &nbsp;<b>Publish</b> = parents see it immediately.
@@ -1258,7 +1258,8 @@ window.copyText=async function(text,btn){
   <div id="status-field">
   <label class="block text-sm font-medium text-gray-700 mb-1">Class Status</label>
   <select id="input-status" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500">
-  <option value="completed" selected>Completed (deduct hours)</option>
+  <option value="" selected>Select class status…</option>
+  <option value="completed">Completed (deduct hours)</option>
   <option value="absent">Student Absent (no deduction)</option>
   <option value="cancelled">Cancelled (no deduction)</option>
   </select>
@@ -1403,22 +1404,34 @@ function isAuthenticated() {
     return !!(window.__crmToken && window.__crmToken());
 }
 
-function getTeacherId() {
-  // Identity comes only from /auth/me (cached in sb_teacher_id); URL params are never honoured.
-  var id = localStorage.getItem('sb_teacher_id');
-  if (id) return id;
-  if (!(window.__crmToken && window.__crmToken())) { window.location.href = './login.html'; return null; }
-  return null; // /auth/me backfills sb_teacher_id, then reloads
+// A3: identity is verified via /auth/me BEFORE any data load. The cached
+// sb_teacher_id is never trusted on its own (stale cache on a shared device
+// must not pull another teacher's classes); failure is visible, not silent.
+var __verifiedTeacherId = null;
+var __identityPromise = null;
+function ensureTeacherIdentity() {
+  if (__verifiedTeacherId) return Promise.resolve(__verifiedTeacherId);
+  if (__identityPromise) return __identityPromise;
+  if (!(window.__crmToken && window.__crmToken())) { window.location.href = './login.html'; return Promise.reject(new Error('Not signed in')); }
+  __identityPromise = fetch(API_BASE+'/auth/me',{headers:window.__authHeaders()})
+    .then(function(r){ if(r.status===401){window.handle401(); throw new Error('Session expired. Please log in again.');} if(!r.ok) throw new Error('Identity check failed (HTTP '+r.status+')'); return r.json(); })
+    .then(function(d){ var acc=(d&&d.data)||d||{};
+      var role=acc.role||(acc.account&&acc.account.role)||'';
+      if(role && role!=='teacher'){ window.endSession('role'); throw new Error('This account is not a teacher account.'); }
+      var tid=acc.teacher_id!=null?acc.teacher_id:(acc.account&&acc.account.teacher_id);
+      if(tid==null||tid===''){ throw new Error('No teacher profile is linked to this account. Please contact the admin.'); }
+      __verifiedTeacherId=String(tid);
+      try{localStorage.setItem('sb_teacher_id',__verifiedTeacherId);}catch(e){}
+      var mcp=acc.must_change_password; if(mcp===undefined&&acc.account)mcp=acc.account.must_change_password;
+      if((mcp===true||mcp===1||mcp==='1')&&typeof openChangePassword==='function') openChangePassword(true);
+      return __verifiedTeacherId; })
+    .catch(function(err){ __identityPromise=null; throw err; });
+  return __identityPromise;
 }
-(function(){ if(!window.__crmToken || !window.__crmToken()) return;
-  fetch(API_BASE+'/auth/me',{headers:window.__authHeaders()}).then(function(r){if(r.status===401){window.handle401();return null;}return r.json();})
-  .then(function(d){if(!d)return;var acc=d.data||d;
-    if(acc.role && acc.role!=='teacher'){window.endSession('role');return;}
-    var tid=acc.teacher_id; if(tid && String(tid)!==localStorage.getItem('sb_teacher_id')){localStorage.setItem('sb_teacher_id',String(tid)); location.reload(); return;}
-    // 首次登录强提示改密：must_change_password 为真时弹出，可关闭、每次登录再提醒
-    var mcp=acc.must_change_password; if(mcp===undefined&&acc.account)mcp=acc.account.must_change_password;
-    if((mcp===true||mcp===1||mcp==='1')&&typeof openChangePassword==='function') openChangePassword(true);})
-  .catch(function(){}); })();
+function getTeacherId() {
+  // Only the /auth/me-verified id; null until ensureTeacherIdentity() resolves.
+  return __verifiedTeacherId;
+}
 
 function formatTime(time) { return window.safeTime(time); }
 /* One date language site-wide (rescan N9): Wed 16 Dec */
@@ -1463,6 +1476,11 @@ async function saveClassLink(idx, classId) {
  var classLink = input.value.trim();
  if (!classLink) {
   toast('Please enter the meeting link / conference info.','error');
+  return;
+ }
+ if (!window.firstSafeUrl(classLink) && !/^[0-9][0-9\s-]{5,}$/.test(classLink)) {
+  toast('Please paste a valid http(s) meeting link or conference number.','error');
+  input.focus();
   return;
  }
  
@@ -1774,12 +1792,11 @@ function showViewFeedback(idx) {
       }
     }
 
-    // Old format fallback (content / homework / notes fields)
-    if (!html && (cls.content || cls.homework || cls.notes)) {
+    // Old format fallback (content / homework only; notes/internal_notes are admin-only, never rendered here)
+    if (!html && (cls.content || cls.homework)) {
       html += '<div class="border rounded-lg p-3"><div class="font-medium text-gray-700 text-sm mb-2">📋 Class Content</div>';
       if (cls.content) html += '<div class="mb-2 text-sm"><b>📚 Content:</b><div class="text-gray-600 mt-1 whitespace-pre-wrap">' + esc(cls.content) + '</div></div>';
       if (cls.homework) html += '<div class="mb-2 text-sm"><b>Homework:</b><div class="text-gray-600 mt-1 whitespace-pre-wrap">' + esc(cls.homework) + '</div></div>';
-      if (cls.notes) html += '<div class="mt-2 p-2 bg-blue-50 rounded text-sm"><b>Teacher\'s Notes:</b><div class="text-gray-600 mt-1 whitespace-pre-wrap">' + esc(cls.notes) + '</div></div>';
       html += '</div>';
     }
 
@@ -1818,6 +1835,19 @@ function closeViewModal() {
 function openVideoModal(videoUrl, title) {
   if (!safeUrl(videoUrl)) { toast('Recording link is not a valid http(s) URL.','error'); return; }
   videoUrl = safeUrl(videoUrl);
+  // D: API-hosted recordings need the Bearer token (bare <video src> 401s silently).
+  // Fetch as blob first; failure is shown, never a silent black player.
+  if (videoUrl.indexOf(API_BASE + '/classes/video/') === 0) {
+    toast('Loading recording…', 'success');
+    fetch(videoUrl, { headers: window.__authHeaders(), credentials: 'include' })
+      .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function(b){ __showVideoModal(URL.createObjectURL(b), title, videoUrl); })
+      .catch(function(e){ toast('Recording failed to load (' + e.message + '). Please retry or contact the admin.', 'error'); });
+    return;
+  }
+  __showVideoModal(videoUrl, title, videoUrl);
+}
+function __showVideoModal(videoUrl, title, downloadUrl) {
   var modal = document.getElementById('video-modal');
   var player = document.getElementById('video-modal-player');
   var tt = document.getElementById('video-modal-title');
@@ -1826,7 +1856,7 @@ function openVideoModal(videoUrl, title) {
 
   if (tt) tt.textContent = title || 'Lesson Recording';
   if (dl) {
-    dl.href = videoUrl;
+    dl.href = downloadUrl || videoUrl;
     dl.download = (title ? title.replace(/[^\w\u4e00-\u9fa5-_]/g, '_') : 'lesson_recording') + '.mp4';
   }
 
@@ -1870,7 +1900,14 @@ document.addEventListener('keydown', function(e) {
 
 // ===== Load Teacher Data =====
 async function loadTeacherData() {
-  var teacherId = getTeacherId();
+  var teacherId;
+  try { teacherId = await ensureTeacherIdentity(); }
+  catch (idErr) {
+    var __tc = document.getElementById('today-classes');
+    if (__tc) __tc.innerHTML = '<div class="col-span-full text-center py-8 text-red-700">Identity check failed: ' + escapeHtml(idErr.message) + '<br><button type="button" onclick="loadTeacherData()" class="mt-3 px-4 py-2 bg-purple-600 text-white rounded-lg text-sm">Retry</button></div>';
+    toast('Identity check failed: ' + idErr.message, 'error');
+    return;
+  }
   currentTeacherId = teacherId;
 
   try {
@@ -1885,14 +1922,14 @@ async function loadTeacherData() {
     // Step 2: Get all classes
     var classesData;
     try {
-      classesData = await apiGetAll('/classes');
+      classesData = await apiGetAll('/classes?teacher_id=' + encodeURIComponent(teacherId));
     } catch(apiErr) {
       throw new Error('Classes API fetch failed: ' + apiErr.message);
     }
     var teacherClasses = classesData.filter(function(c) { return c.teacher_id === parseInt(teacherId); });
     window_allTeacherClasses = teacherClasses;
 
-    var studentsData = await apiGetAll('/students');
+    var studentsData = await apiGetAll('/students?teacher_id=' + encodeURIComponent(teacherId));
 
     var studentMap = {};
     var studentEnMap = {};
@@ -1905,7 +1942,7 @@ async function loadTeacherData() {
 
     // Fetch submitted progress reports
     try {
-      window_progressReports = await apiGetAll('/progress-reports');
+      window_progressReports = (await apiGetAll('/progress-reports?teacher_id=' + encodeURIComponent(teacherId))).filter(function(r){ return r.teacher_id==null || String(r.teacher_id)===String(teacherId); });
       window_progressReportsByClassId = {};
       window_progressReportsByStudentAndType = {};
       window_progressReports.forEach(function(r) {
@@ -1913,7 +1950,7 @@ async function loadTeacherData() {
         if (r.student_id && r.report_type) window_progressReportsByStudentAndType[r.student_id + '_' + r.report_type] = r;
       });
     } catch(rErr) {
-      console.warn('Failed to fetch progress reports:', rErr);
+      console.warn('Failed to fetch progress reports:', rErr); toast('Milestone reports failed to load — pull Retry on the class list if they look missing.', 'error');
     }
 
     // Add student names to classes
@@ -1985,7 +2022,7 @@ async function loadTextbookOptions() {
     });
     renderTextbookDropdownMenu();
   } catch(e) {
-    console.warn('Failed to load textbooks list:', e);
+    console.warn('Failed to load textbooks list:', e); toast('Textbook list failed to load. Please retry before submitting feedback.', 'error');
   }
 }
 
@@ -4025,10 +4062,10 @@ async function openMilestoneReport(cls, m, reportType) {
     document.getElementById('ms-recommendation').value = existingReport.recommendation || '';
     document.getElementById('ms-message').value = existingReport.teacher_message || '';
 
-    if (document.getElementById('ms-score-listening')) document.getElementById('ms-score-listening').value = existingReport.score_listening || 5;
-    if (document.getElementById('ms-score-speaking')) document.getElementById('ms-score-speaking').value = existingReport.score_speaking || 5;
-    if (document.getElementById('ms-score-interaction')) document.getElementById('ms-score-interaction').value = existingReport.score_interaction || 5;
-    if (document.getElementById('ms-score-pronunciation')) document.getElementById('ms-score-pronunciation').value = existingReport.score_pronunciation || 5;
+    if (document.getElementById('ms-score-listening')) document.getElementById('ms-score-listening').value = existingReport.score_listening || 0;
+    if (document.getElementById('ms-score-speaking')) document.getElementById('ms-score-speaking').value = existingReport.score_speaking || 0;
+    if (document.getElementById('ms-score-interaction')) document.getElementById('ms-score-interaction').value = existingReport.score_interaction || 0;
+    if (document.getElementById('ms-score-pronunciation')) document.getElementById('ms-score-pronunciation').value = existingReport.score_pronunciation || 0;
 
     if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Save draft'; refreshIcons();
     if (editSubmitBtn) editSubmitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Save draft'; refreshIcons();
@@ -4046,10 +4083,10 @@ async function openMilestoneReport(cls, m, reportType) {
     document.getElementById('ms-recommendation').value = '';
     document.getElementById('ms-message').value = '';
 
-    if (document.getElementById('ms-score-listening')) document.getElementById('ms-score-listening').value = 5;
-    if (document.getElementById('ms-score-speaking')) document.getElementById('ms-score-speaking').value = 5;
-    if (document.getElementById('ms-score-interaction')) document.getElementById('ms-score-interaction').value = 5;
-    if (document.getElementById('ms-score-pronunciation')) document.getElementById('ms-score-pronunciation').value = 5;
+    if (document.getElementById('ms-score-listening')) document.getElementById('ms-score-listening').value = 0;
+    if (document.getElementById('ms-score-speaking')) document.getElementById('ms-score-speaking').value = 0;
+    if (document.getElementById('ms-score-interaction')) document.getElementById('ms-score-interaction').value = 0;
+    if (document.getElementById('ms-score-pronunciation')) document.getElementById('ms-score-pronunciation').value = 0;
 
     if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Save draft'; refreshIcons();
     if (editSubmitBtn) editSubmitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Save draft'; refreshIcons();
@@ -4260,10 +4297,11 @@ document.getElementById('milestone-form').addEventListener('submit', async funct
     radarData = JSON.parse(document.getElementById('ms-radar-scores').value || '{}');
   } catch(e) {}
 
-  var scoreListening = radarData && radarData.listening_comprehension ? Math.max(1, Math.min(5, Math.round(radarData.listening_comprehension / 20))) : (parseInt(document.getElementById('ms-score-listening')?.value) || 5);
-  var scoreSpeaking = radarData && radarData.spontaneous_speaking ? Math.max(1, Math.min(5, Math.round(radarData.spontaneous_speaking / 20))) : (parseInt(document.getElementById('ms-score-speaking')?.value) || 5);
-  var scoreInteraction = radarData && radarData.classroom_engagement ? Math.max(1, Math.min(5, Math.round(radarData.classroom_engagement / 20))) : (parseInt(document.getElementById('ms-score-interaction')?.value) || 5);
-  var scorePronunciation = radarData && radarData.phonics ? Math.max(1, Math.min(5, Math.round(radarData.phonics / 20))) : (parseInt(document.getElementById('ms-score-pronunciation')?.value) || 5);
+  var scoreListening = radarData && radarData.listening_comprehension ? Math.max(1, Math.min(5, Math.round(radarData.listening_comprehension / 20))) : (parseInt(document.getElementById('ms-score-listening')?.value) || 0);
+  var scoreSpeaking = radarData && radarData.spontaneous_speaking ? Math.max(1, Math.min(5, Math.round(radarData.spontaneous_speaking / 20))) : (parseInt(document.getElementById('ms-score-speaking')?.value) || 0);
+  var scoreInteraction = radarData && radarData.classroom_engagement ? Math.max(1, Math.min(5, Math.round(radarData.classroom_engagement / 20))) : (parseInt(document.getElementById('ms-score-interaction')?.value) || 0);
+  var scorePronunciation = radarData && radarData.phonics ? Math.max(1, Math.min(5, Math.round(radarData.phonics / 20))) : (parseInt(document.getElementById('ms-score-pronunciation')?.value) || 0);
+  if (!scoreListening || !scoreSpeaking || !scoreInteraction || !scorePronunciation) { toast('Please rate all four dimensions (no default scores).', 'error'); return; }
 
   var reportData = {
     student_id: milestoneClass.student_id,
@@ -4521,8 +4559,8 @@ function openFeedback(cls) {
   var uploadProg = document.getElementById('fb-upload-progress');
   if (uploadProg) uploadProg.classList.add('hidden');
 
-  // scheduled/in_progress 默认完课（下拉无 in_progress 选项，直填会丢状态不完课）
-  var statusValue = (cls.status === 'scheduled' || cls.status === 'in_progress') ? 'completed' : (cls.status || 'completed');
+  // 状态不默认完课：scheduled/in_progress 须教师显式选择（与管理端口径一致，防误完课扣时）
+  var statusValue = (cls.status === 'scheduled' || cls.status === 'in_progress') ? '' : (cls.status || '');
   document.getElementById('input-status').value = statusValue;
   document.getElementById('feedback-modal').classList.remove('hidden');
   document.getElementById('feedback-modal').classList.add('flex');
@@ -4830,6 +4868,22 @@ function setNoErrors(type) {
 // ===== Submit Feedback =====
 // Workflow: Submit feedback -> PATCH /classes/:id (status=completed) -> auto deduct hours
 var _isSubmitting = false;  // Reentrancy lock
+// C 口径：反馈课后填；已完整反馈课后 7 天锁定（欠反馈补填不锁）；缺席/取消不覆盖已完整反馈。
+function __feedbackComplete(cls){ return !!(cls && cls.fb_teacher_message && String(cls.fb_teacher_message).trim() && cls.fb_score_phonics && cls.fb_score_vocab && cls.fb_score_speaking && cls.fb_score_listening && cls.fb_score_engagement); }
+function __feedbackLocked(cls){
+  if (!cls || cls.status !== 'completed' || !__feedbackComplete(cls)) return false;
+  var base = String(cls.fb_submitted_at || cls.date || '').slice(0,10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) return false;
+  var d = new Date(base + 'T00:00:00'); if (isNaN(d.getTime())) return false;
+  d.setDate(d.getDate() + 7);
+  var t = new Date(); t.setHours(0,0,0,0);
+  return t.getTime() > d.getTime();
+}
+function __classInFuture(cls){
+  if (!cls || !cls.date) return false;
+  var dt = new Date(cls.date + 'T' + (cls.start_time ? String(cls.start_time).substring(0,5) : '00:00') + ':00');
+  return !isNaN(dt.getTime()) && dt.getTime() > Date.now();
+}
 document.getElementById('feedback-form').addEventListener('submit', async function(e) {
   e.preventDefault();
   if (!selectedClass) return;
@@ -4838,6 +4892,11 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
   var __statusVisible0 = document.getElementById('status-field').style.display !== 'none';
   var __status0 = __statusVisible0 ? document.getElementById('input-status').value : selectedClass.status;
   var __errBox = document.getElementById('fb-form-error');
+  var __block = function(m){ if (__errBox) { __errBox.textContent = m; __errBox.classList.remove('hidden'); } toast(m, 'error'); };
+  if (__statusVisible0 && !__status0) { __block('Please select the class status (Completed / Absent / Cancelled) — it is not defaulted.'); return; }
+  if (__feedbackLocked(selectedClass)) { __block('This feedback was submitted more than 7 days after the lesson and is now locked. Please contact the admin for corrections.'); return; }
+  if (__classInFuture(selectedClass) && __status0 === 'completed') { __block('This is a future class — feedback can only be submitted after the lesson.'); return; }
+  if ((__status0 === 'absent' || __status0 === 'cancelled') && __feedbackComplete(selectedClass)) { __block('This class already has complete feedback; it cannot be overwritten by marking absent/cancelled. Please contact the admin.'); return; }
   if (__status0 === 'completed') {
     var __msg = document.getElementById('fb-message').value.trim();
     var __learned = (document.getElementById('fb-vocab').value + document.getElementById('fb-patterns').value + document.getElementById('fb-grammar').value).trim();
@@ -5080,7 +5139,7 @@ function closeStudentDrawer() {
 // ===== Initialize =====
 document.getElementById('today-date').textContent = new Date().toLocaleDateString('en-GB', {
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
-});
+}) + ' · ' + (Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time');
 refreshIcons();
 loadTeacherData();
 

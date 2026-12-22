@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { login, me, getSessionToken, setUserRole, mustChangePassword } from '../store/api';
+import { login, me, getSessionToken, setUserRole, mustChangePassword, clearSessionToken } from '../store/api';
 import ChangePasswordModal from './ChangePasswordModal';
 import PasswordInput from './PasswordInput';
 
@@ -33,9 +33,29 @@ export default function SessionGate({ children }) {
     return () => window.removeEventListener('crm:unauthorized', onUnauthorized);
   }, []);
 
+  // A1：管理端只认 admin/org。教师/家长账号（或带 teacher_id 的账号）弹回登录并清会话，
+  // 不进管理端壳；薪资等管理功能更不经教师门户暴露。role 缺失时不误锁（后端 portal=crm 兜底）。
+  const rejectNonCrmRole = (acc) => {
+    const role = acc?.role || acc?.account?.role || '';
+    const teacherId = acc?.teacher_id ?? acc?.account?.teacher_id;
+    if ((role && role !== 'admin' && role !== 'org') || (teacherId != null && role !== 'admin')) {
+      clearSessionToken();
+      setUserRole('');
+      setPassword('');
+      setShowChangePassword(false);
+      setError(role === 'teacher' || teacherId != null
+        ? '教师账号请使用教师门户登录，不能进入管理端。'
+        : '该账号无管理端权限，请使用对应门户登录。');
+      setState('login');
+      return true;
+    }
+    return false;
+  };
+
   useEffect(() => {
     if (state !== 'checking') return;
     me().then((acc) => {
+      if (rejectNonCrmRole(acc)) return;
       setUserRole(acc.role || '');
       if (mustChangePassword(acc)) setShowChangePassword(true);
       setState('in');
@@ -49,8 +69,9 @@ export default function SessionGate({ children }) {
     e.preventDefault();
     setError('');
     try {
-      const loginResult = await login(username.trim(), password);
+      const loginResult = await login(username.trim(), password, 'crm');
       const acc = await me();
+      if (rejectNonCrmRole(acc)) return;
       setUserRole(acc.role || '');
       if (mustChangePassword(loginResult) || mustChangePassword(acc)) setShowChangePassword(true);
       setState('in');
