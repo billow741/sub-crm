@@ -668,9 +668,9 @@ export default function Schedule({ forceOrgId } = {}) {
         title={isConflict ? '时间冲突' : undefined}
       >
         {schedule.is_trial === 1 && (
-          <span className="absolute -top-1.5 -right-1 text-[9px] bg-amber-500 text-white font-bold rounded-full px-1 shadow-xs leading-tight">试听</span>
+          <span className={`absolute -top-1.5 ${actionable && !isOrg ? 'right-7 md:right-6' : '-right-1'} text-[9px] bg-amber-500 text-white font-bold rounded-full px-1 shadow-xs leading-tight`}>试听</span>
         )}
-        <div className="flex items-center gap-1 leading-tight">
+        <div className={`flex items-center gap-1 leading-tight ${actionable && !isOrg ? 'pr-7 md:pr-6' : ''}`}>
           {statusStyle.icon}
           <div className={`font-semibold truncate text-[11px] flex-1 ${statusStyle.text}`}>
             {getStudentName(schedule.student_id, schedule.student_name, schedule.student_english_name)}
@@ -684,7 +684,7 @@ export default function Schedule({ forceOrgId } = {}) {
         </div>
         {/* 快捷动作条：只留删除，完课/缺课/取消在编辑弹窗；终态与机构不显示 */}
         {actionable && !isOrg && (
-          <div className="absolute right-0.5 bottom-0.5 z-20 flex gap-0.5 pointer-events-none p-0.5 rounded-md bg-white/85 shadow-sm opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <div className="absolute right-0.5 top-0.5 z-20 flex gap-0.5 pointer-events-none p-0.5 rounded-md bg-white/85 shadow-sm opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             {!isOrg && (
               <button type="button" title="删除此排课" aria-label="删除此排课"
                 onClick={(e) => { e.stopPropagation(); handleDeleteSchedule(schedule.id); }}
