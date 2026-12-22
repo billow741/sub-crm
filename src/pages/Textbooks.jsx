@@ -101,7 +101,8 @@ export default function Textbooks() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewImageModal]);
   const [selectedSeries, setSelectedSeries] = useState('ALL');
-  const [collapsedSeries, setCollapsedSeries] = useState({});
+  // 手机单栏分段导航：教材 / 目录 / 内容（桌面三栏并排，此状态不影响）
+  const [mobilePane, setMobilePane] = useState('content');
 
   // 提取所有教材系列 (Series)
   const seriesList = Array.from(new Set(books.map(b => b.series || '未分类系列'))).filter(Boolean);
@@ -110,12 +111,7 @@ export default function Textbooks() {
   const searchedBooks = filterByQuery(books, bookQuery, ['name', 'code', 'series']);
   const seriesBooks = selectedSeries === 'ALL' ? searchedBooks : searchedBooks.filter(b => (b.series || '未分类系列') === selectedSeries);
   const bookPaging = paginate(seriesBooks, bookPage, 12);
-  const groupedBooks = bookPaging.rows.reduce((acc, b) => {
-    const s = b.series || '未分类系列';
-    if (!acc[s]) acc[s] = [];
-    acc[s].push(b);
-    return acc;
-  }, {});
+  // 系列分组折叠头已与筛选胶囊合并（册数在胶囊上），书卡平铺、卡上标系列
 
   // AI 设置：教材库独立配置（scope=textbooks，只管教材提取，与智能教研
   // 互不影响），前端不存本地副本；入口旁显示本处状态/模型，保存/清除
@@ -723,82 +719,87 @@ export default function Textbooks() {
     return (
       <div className="flex items-center justify-center min-h-[500px] text-gray-500 gap-2">
         <Loader className="w-5 h-5 animate-spin text-primary-500" />
-        <span>正在加载教材工作台...</span>
+        <span>正在加载教材库…</span>
       </div>
     );
   }
 
   return (
-    <div className={`min-h-[calc(100vh-64px)] lg:h-[calc(100vh-64px)] flex flex-col bg-gray-50 lg:overflow-hidden font-sans ${readOnly ? 'tb-readonly' : ''}`}>
-      {/* 顶部工具栏 */}
-      <div className="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm z-10">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-primary-100 to-primary-200 rounded-xl flex items-center justify-center text-primary-700 shadow-inner">
-            <Book className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              教材数字化工作台
-              <Badge variant="primary" className="bg-primary-50 text-primary-700 text-xs px-2 border border-primary-200">
-                SaaS Workbench
-              </Badge>
-            </h1>
-            <p className="text-xs text-gray-500 font-medium">统一标准 R2 存储 · AI 视觉切片提取 · 双语对照闭环</p>
-          </div>
-        </div>
-
+    <div className={`min-h-[calc(100dvh-64px)] md:min-h-[100dvh] lg:h-[100dvh] flex flex-col bg-[#eef2f7] font-sans px-3 sm:px-4 xl:px-[22px] pt-4 ${canWrite && selectedUnitNum !== null && unitDetail ? 'pb-24 lg:pb-4' : 'pb-4'} ${readOnly ? 'tb-readonly' : ''}`}>
+      {/* 页头：标题只留「教材库」，AI 状态收成胶囊 */}
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 shrink-0 mb-3.5">
+        <h1 className="text-[22px] font-extrabold tracking-[0.2px] text-gray-900">教材库</h1>
         {canWrite && (
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="hidden lg:inline text-xs text-gray-500 max-w-[280px] truncate" title={aiStatusError || aiStatusText}>
-            {aiStatusText}
+          <span className="inline-flex items-center gap-1.5 max-w-full whitespace-nowrap overflow-hidden text-ellipsis rounded-full border border-[#e2e8f2] bg-white px-3 py-1.5 text-xs text-gray-500" title={aiStatusError || aiStatusText}>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${aiStatus?.configured && !aiStatusError ? 'bg-success-600' : 'bg-amber-500'}`} />
+            <span className="truncate">{aiStatusText}</span>
           </span>
-          <Button variant="outline" size="sm" onClick={() => setShowAiSettingsModal(true)} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800">
+        )}
+        <div className="flex-1" />
+        {canWrite && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setShowAiSettingsModal(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50">
             <Sparkles className="w-4 h-4 mr-1.5" /> 教材库 AI 设置
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="border-primary-200 text-primary-700 hover:bg-primary-50">
+          <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
             <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setShowBooksManage(true)} className="bg-primary-600 hover:bg-primary-700 text-white shadow-sm font-bold">
-            <Plus className="w-4 h-4 mr-1.5" /> ➕ 新增/管理教材
+          <Button variant="primary" size="sm" onClick={() => setShowBooksManage(true)} className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] font-bold hover:opacity-95">
+            <Plus className="w-4 h-4 mr-1.5" /> 新增 / 管理教材
           </Button>
         </div>
         )}
-        {readOnly && <span className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">机构账号只读：可查看教材与知识点，写操作与 AI 设置仅管理员可用</span>}
+        {readOnly && <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">机构账号只读：可查看教材与知识点，写操作与 AI 设置仅管理员可用</span>}
       </div>
-      <LoadErrorBanner message={booksError} onRetry={() => loadBooks(false)} className="mx-4 mt-3 shrink-0" />
+      <LoadErrorBanner message={booksError} onRetry={() => loadBooks(false)} className="mb-3 shrink-0" />
 
-      {/* 三栏工作区主体 */}
-      <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden">
+      {/* 手机分段导航（桌面隐藏，三栏并排） */}
+      <div className="lg:hidden flex shrink-0 rounded-xl bg-[#e3ebf6] p-1 mb-3" role="tablist" aria-label="教材库分段导航">
+        {[['books', '教材'], ['units', '目录'], ['content', '内容']].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === key}
+            onClick={() => setMobilePane(key)}
+            className={`flex-1 min-h-10 rounded-[9px] text-sm font-semibold transition-colors ${mobilePane === key ? 'bg-white text-primary-700 shadow-[0_1px_4px_rgba(22,35,58,0.12)]' : 'text-gray-500'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 三栏工作区主体：教材/目录收窄，工作区优先 */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3.5">
         
-        {/* ================= 第一栏：教材系列与目录列表 (280px) ================= */}
-        <div className="w-full lg:w-72 max-h-[45vh] lg:max-h-none bg-white border-b lg:border-b-0 lg:border-r border-gray-200 flex flex-col shrink-0 z-0">
-          <div className="p-3.5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Layers className="w-4 h-4 text-primary-600 shrink-0" />
-              <span className="text-xs font-bold text-gray-800 uppercase tracking-wider truncate">教材系列 ({seriesList.length})</span>
-            </div>
+        {/* ================= 第一栏：教材（收窄，系列筛选胶囊含册数） ================= */}
+        <div className={`w-full lg:w-[224px] xl:w-[254px] shrink-0 min-h-0 flex-col rounded-2xl border border-[#e2e8f2] bg-white shadow-[0_1px_3px_rgba(22,35,58,0.05)] ${mobilePane === 'books' ? 'flex' : 'hidden'} lg:flex`}>
+          <div className="flex items-center justify-between gap-2 px-3.5 pt-3.5 pb-1">
+            <h2 className="flex items-baseline gap-1.5 text-sm font-bold text-gray-900">
+              教材系列 <span className="text-xs font-semibold text-gray-400">{books.length} 册</span>
+            </h2>
             {canWrite && (
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary-600 hover:bg-primary-50 font-bold" onClick={() => setShowBooksManage(true)}>
-              <Plus className="w-3.5 h-3.5 mr-1" /> 新增教材
-            </Button>
+            <button type="button" className="inline-flex min-h-10 items-center whitespace-nowrap rounded-[11px] px-2 text-[13px] font-semibold text-primary-600 hover:bg-primary-50" onClick={() => setShowBooksManage(true)}>
+              <Plus className="w-3.5 h-3.5 mr-0.5" /> 新增教材
+            </button>
             )}
           </div>
 
-          <div className="px-3 pt-2 shrink-0">
+          <div className="px-3.5 pt-1 shrink-0">
             <input type="search" value={bookQuery} onChange={(e) => { setBookQuery(e.target.value); setBookPage(1); }}
               placeholder="搜索教材名 / 代码 / 系列" aria-label="搜索教材"
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500" />
+              className="min-h-10 w-full rounded-[10px] border border-[#e2e8f2] bg-[#f4f8fd] px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500" />
           </div>
-          {/* 系列筛选标签 (自适应换行，彻底消除横向滚动条) */}
+          {/* 系列筛选胶囊（与原分组折叠头合并，册数保留） */}
           {seriesList.length > 1 && (
-            <div className="px-3 py-2 border-b border-gray-100 flex flex-wrap items-center gap-1.5 bg-slate-50/60 shrink-0">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-3.5 pt-2.5 pb-1">
               <button
                 type="button"
                 onClick={() => { setSelectedSeries('ALL'); setBookPage(1); }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-xs transition-colors ${
                   selectedSeries === 'ALL'
-                    ? 'bg-primary-600 text-white shadow-xs'
-                    : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100 hover:text-gray-900'
+                    ? 'bg-primary-600 font-bold text-white'
+                    : 'border border-[#e2e8f2] bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                 }`}
               >
                 全部 ({books.length})
@@ -808,10 +809,10 @@ export default function Textbooks() {
                   type="button"
                   key={s}
                   onClick={() => { setSelectedSeries(s); setBookPage(1); }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                  className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-xs transition-colors ${
                     selectedSeries === s
-                      ? 'bg-primary-600 text-white shadow-xs'
-                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100 hover:text-gray-900'
+                      ? 'bg-primary-600 font-bold text-white'
+                      : 'border border-[#e2e8f2] bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                   }`}
                 >
                   {s} ({books.filter(b => (b.series || '未分类系列') === s).length})
@@ -820,63 +821,34 @@ export default function Textbooks() {
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {Object.entries(groupedBooks).map(([sName, sBooks]) => {
-              const isCollapsed = collapsedSeries[sName];
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3.5">
+            {bookPaging.rows.map(b => {
+              const isSelected = b.code === selectedBookCode;
               return (
-                <div key={sName} className="space-y-1.5">
-                  {/* 系列级 Header */}
-                  {selectedSeries === 'ALL' && (
+                <div
+                  key={b.code}
+                  onClick={() => { selectBook(b.code); setMobilePane('units'); }}
+                  className={`cursor-pointer rounded-[13px] border-[1.5px] p-3 text-left transition-all ${
+                    isSelected
+                      ? 'border-primary-600 bg-[#f2f8ff] shadow-[0_0_0_3px_rgba(29,111,184,0.10)]'
+                      : 'border-[#e2e8f2] bg-white hover:border-primary-300 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[14.5px] font-bold leading-tight text-gray-900">{b.name}</span>
+                    <span className="h-fit shrink-0 whitespace-nowrap rounded-md bg-[#eef2f7] px-1.5 py-0.5 text-[11px] font-bold uppercase text-gray-500">{b.level || '未设等级'}</span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-500">
+                    <span className="min-w-0 truncate" title={`${b.code} · ${b.series || '未分类系列'}`}>{b.code}</span>
+                    <span className="shrink-0 whitespace-nowrap"><b className="text-primary-600">{b.unit_count || 0} / {b.total_units}</b> 单元已录入</span>
+                  </div>
+                  {/* 进度条 */}
+                  <div className="mt-2.5 h-[5px] w-full overflow-hidden rounded-full bg-[#e6edf6]">
                     <div
-                      onClick={() => setCollapsedSeries(prev => ({ ...prev, [sName]: !prev[sName] }))}
-                      className="flex items-center justify-between px-2.5 py-1.5 bg-gradient-to-r from-slate-100/90 to-gray-100/60 hover:from-slate-200/90 hover:to-gray-200/60 rounded-lg cursor-pointer transition-colors select-none border border-gray-200/60"
-                    >
-                      <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5 truncate">
-                        <BookOpen className="w-3.5 h-3.5 text-primary-600 shrink-0" />
-                        <span className="truncate">{sName}</span>
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[10px] text-gray-500 font-bold bg-white px-1.5 py-0.5 rounded shadow-2xs">{sBooks.length} 册</span>
-                        <ChevronRight className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 该系列下的教材册别 */}
-                  {(!isCollapsed || selectedSeries !== 'ALL' || bookQuery) && (
-                    <div className="space-y-1.5 pl-0.5">
-                      {sBooks.map(b => {
-                        const isSelected = b.code === selectedBookCode;
-                        return (
-                          <div
-                            key={b.code}
-                            onClick={() => selectBook(b.code)}
-                            className={`p-3 rounded-xl cursor-pointer transition-all border text-left ${
-                              isSelected
-                                ? 'bg-primary-50/80 border-primary-300 shadow-sm ring-1 ring-primary-500/20'
-                                : 'bg-white border-gray-200 hover:border-primary-300 hover:bg-gray-50 hover:shadow-sm'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between mb-1">
-                              <span className="font-bold text-sm text-gray-900 leading-tight">{b.name}</span>
-                              <Badge variant="secondary" className="text-[10px] bg-gray-100 uppercase py-0.5">{b.level || '未设等级'}</Badge>
-                            </div>
-                            <div className="text-xs text-gray-500 mt-2 flex items-center justify-between">
-                              <span className="font-medium text-gray-400">{b.code}</span>
-                              <span className="font-bold text-primary-600">{b.unit_count || 0} / {b.total_units} 单元</span>
-                            </div>
-                            {/* 进度条 */}
-                            <div className="w-full bg-gray-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
-                              <div
-                                className="bg-primary-500 h-full rounded-full transition-all duration-500 ease-out"
-                                style={{ width: `${Math.min(100, Math.round(((b.unit_count || 0) / (b.total_units || 1)) * 100))}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                      className="h-full rounded-full bg-primary-500 transition-all duration-500 ease-out"
+                      style={{ width: `${Math.min(100, Math.round(((b.unit_count || 0) / (b.total_units || 1)) * 100))}%` }}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -884,63 +856,68 @@ export default function Textbooks() {
               <div className="py-8 text-center text-xs text-gray-400">{bookQuery ? '没有匹配的教材' : '暂无教材'}</div>
             )}
           </div>
-          <div className="shrink-0 border-t border-gray-100 px-2">
+          <div className="shrink-0 border-t border-[#eef2f7] px-2.5">
             <PaginationBar page={bookPaging.page} totalPages={bookPaging.totalPages} total={bookPaging.total} unitLabel="册" onPage={setBookPage} />
           </div>
         </div>
 
-        {/* ================= 第二栏：课时/单元大纲列表 ================= */}
-        <div className="w-full lg:w-72 max-h-[45vh] lg:max-h-none bg-white border-b lg:border-b-0 lg:border-r border-gray-200 flex flex-col shrink-0 z-0">
-          <div className="p-3.5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-700 uppercase tracking-wider truncate mr-2">
+
+        {/* ================= 第二栏：目录（收窄） ================= */}
+        <div className={`w-full lg:w-[228px] xl:w-[258px] shrink-0 min-h-0 flex-col rounded-2xl border border-[#e2e8f2] bg-white shadow-[0_1px_3px_rgba(22,35,58,0.05)] ${mobilePane === 'units' ? 'flex' : 'hidden'} lg:flex`}>
+          <div className="flex items-center justify-between gap-2 px-3.5 pt-3.5 pb-1">
+            <h2 className="min-w-0 truncate text-sm font-bold text-gray-900">
               {selectedBook ? `${selectedBook.code} 目录` : '大纲目录'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Badge variant="secondary" className="bg-gray-100 text-[10px]">
+            </h2>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="whitespace-nowrap rounded-full bg-[#f4f8fd] px-2.5 py-1 text-[11.5px] font-semibold text-gray-500">
                 {bookUnits.length} 项
-              </Badge>
+              </span>
               {canWrite && selectedBookCode && (
-                <div className="flex items-center gap-0.5">
+                <>
                   <button
+                    type="button"
                     onClick={() => handleAddNewUnit(selectedBookCode)}
-                    className="p-1 text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                    title="添加新课时/单元"
+                    className="flex h-10 w-10 items-center justify-center rounded-[11px] border border-[#e2e8f2] bg-white text-gray-500 transition-colors hover:bg-primary-50 hover:text-primary-600"
+                    title="新增单元"
+                    aria-label="新增单元"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setShowDeleteModal(true)}
-                    className="p-1 text-red-500 hover:bg-red-50 rounded transition-colors"
-                    title="删除课时/单元选项"
+                    className="flex h-10 w-10 items-center justify-center rounded-[11px] border border-[#e2e8f2] bg-white text-danger-600 transition-colors hover:bg-danger-50"
+                    title="删除单元"
+                    aria-label="删除单元"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
-                </div>
+                </>
               )}
             </div>
           </div>
 
-          <div className="px-3 pt-2 shrink-0 space-y-2">
+          <div className="shrink-0 space-y-2 px-3.5 pt-1">
             <input type="search" value={unitQuery} onChange={(e) => { setUnitQuery(e.target.value); setUnitPage(1); }}
               placeholder="搜索单元标题 / 编号" aria-label="搜索单元"
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500" />
+              className="min-h-10 w-full rounded-[10px] border border-[#e2e8f2] bg-[#f4f8fd] px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500" />
             <LoadErrorBanner message={unitsError} onRetry={() => selectedBookCode && selectBook(selectedBookCode, { skipDirtyCheck: true, force: true })} />
           </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3.5">
             {loadingUnits ? (
-              <div className="py-8 text-center text-xs text-gray-400 flex justify-center items-center gap-2">
+              <div className="flex items-center justify-center gap-2 py-8 text-center text-xs text-gray-400">
                 <Loader className="w-3.5 h-3.5 animate-spin" /> 加载中...
               </div>
             ) : bookUnits.length === 0 ? (
-              <div className="py-8 text-center px-4 space-y-3 bg-gray-50/50 rounded-xl border border-dashed border-gray-200 m-2">
-                <BookOpen className="w-8 h-8 text-gray-300 mx-auto opacity-40" />
-                <div className="text-xs text-gray-500 font-medium">{unitsError ? '目录加载失败（见上方报错）' : '该教材暂未生成目录'}</div>
+              <div className="space-y-3 rounded-xl border border-dashed border-[#e2e8f2] bg-[#f4f8fd]/60 px-4 py-8 text-center">
+                <BookOpen className="mx-auto h-8 w-8 text-gray-300 opacity-40" />
+                <div className="text-xs font-medium text-gray-500">{unitsError ? '目录加载失败（见上方报错）' : '该教材暂未生成目录'}</div>
                 {canWrite && selectedBookCode && !unitsError && (
                   <div className="space-y-2 pt-1">
                     <Button
                       size="sm"
                       variant="primary"
-                      className="w-full text-xs shadow-sm py-1.5"
+                      className="min-h-10 w-full rounded-[11px] bg-brand-gradient text-xs font-bold shadow-sm"
                       onClick={() => handleInitUnits(selectedBookCode, 'lesson')}
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" /> 按 Lesson 生成 (如拼读)
@@ -948,7 +925,7 @@ export default function Textbooks() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="w-full text-xs shadow-sm py-1.5"
+                      className="min-h-10 w-full rounded-[11px] bg-white text-xs shadow-sm"
                       onClick={() => handleInitUnits(selectedBookCode, 'unit')}
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" /> 按 Unit 生成 (综合课本)
@@ -970,16 +947,16 @@ export default function Textbooks() {
                 return (
                   <div
                     key={u.unit_number}
-                    onClick={() => selectUnit(selectedBookCode, u.unit_number)}
-                    className={`p-2.5 rounded-xl cursor-pointer transition-all flex items-center justify-between border ${
+                    onClick={() => { selectUnit(selectedBookCode, u.unit_number); setMobilePane('content'); }}
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-1.5 rounded-[11px] border px-2.5 py-0.5 transition-all ${
                       isSelected
-                        ? 'bg-primary-600 text-white border-primary-600 shadow-md transform scale-[1.01]'
-                        : 'bg-white border-gray-100 text-gray-700 hover:bg-gray-50 hover:border-gray-300'
+                        ? 'border-transparent bg-brand-gradient font-bold text-white shadow-[0_4px_12px_rgba(29,111,184,0.25)]'
+                        : 'border-transparent bg-white text-gray-700 hover:bg-[#f4f8fd]'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0 flex-1 mr-1.5">
-                      <span className={`text-xs font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-[3px] text-[11px] font-extrabold ${
+                        isSelected ? 'bg-white/[0.22] text-white' : 'bg-[#eef2f7] text-gray-500'
                       }`}>
                         {badgeText}
                       </span>
@@ -991,7 +968,7 @@ export default function Textbooks() {
                             handleSaveUnitTitle(selectedBookCode, u.unit_number, editingUnitTitle);
                           }}
                           onClick={(e) => e.stopPropagation()}
-                          className="flex-1 flex items-center gap-1"
+                          className="flex min-w-0 flex-1 items-center gap-1"
                         >
                           <input
                             type="text"
@@ -999,43 +976,45 @@ export default function Textbooks() {
                             value={editingUnitTitle}
                             onChange={(e) => setEditingUnitTitle(e.target.value)}
                             onBlur={() => handleSaveUnitTitle(selectedBookCode, u.unit_number, editingUnitTitle)}
-                            className="w-full text-xs px-1.5 py-0.5 border border-primary-400 rounded bg-white text-gray-900 focus:outline-none"
+                            className="min-h-10 w-full rounded-lg border border-primary-400 bg-white px-2 py-1 text-sm text-gray-900 focus:outline-none"
                           />
                         </form>
                       ) : (
-                        <div className="flex items-center gap-1 min-w-0 flex-1 group/title">
-                          <span className={`text-xs font-medium truncate ${isSelected ? 'text-white' : 'text-gray-900'}`} title={title}>
+                        <div className="group/title flex min-w-0 flex-1 items-center">
+                          <span className={`truncate text-sm ${isSelected ? 'text-white' : 'text-gray-900'}`} title={title}>
                             {title}
                           </span>
                           {canWrite && (
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setEditingUnitNum(u.unit_number);
                               setEditingUnitTitle(title);
                             }}
-                            className={`opacity-100 lg:opacity-0 lg:group-hover/title:opacity-100 p-1.5 rounded transition-opacity shrink-0 ${
-                              isSelected ? 'hover:bg-white/20 text-white' : 'hover:bg-gray-200 text-gray-400 hover:text-gray-700'
+                            className={`flex h-10 w-8 shrink-0 items-center justify-center rounded-[9px] opacity-60 transition-opacity lg:opacity-0 lg:group-hover/title:opacity-60 focus-visible:opacity-100 ${
+                              isSelected ? 'text-white hover:bg-white/20' : 'text-gray-400 hover:bg-gray-200 hover:text-gray-700'
                             }`}
-                            title="重命名名称"
+                            title="重命名"
+                            aria-label={`重命名 ${title}`}
                           >
-                            <Edit3 className="w-3 h-3" />
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           )}
                         </div>
                       )}
                     </div>
 
-                    <div className="shrink-0 flex items-center">
+                    <div className="flex shrink-0 items-center">
                       {hasContent ? (
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full flex items-center gap-1 ${
-                          isSelected ? 'bg-white/20 text-white border border-white/20' : 'bg-success-50 text-success-700 border border-success-200'
+                        <span className={`flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-[3px] text-[11px] font-semibold ${
+                          isSelected ? 'border-white/40 bg-white/[0.16] text-white' : 'border-success-200 bg-[#effaf4] text-success-700'
                         }`}>
                           <CheckCircle className="w-3 h-3" /> 已录入
                         </span>
                       ) : (
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full border ${
-                          isSelected ? 'bg-white/10 text-white/80 border-white/20' : 'bg-gray-50 text-gray-400 border-gray-200'
+                        <span className={`whitespace-nowrap rounded-full border px-2 py-[3px] text-[11px] font-semibold ${
+                          isSelected ? 'border-white/40 bg-white/[0.16] text-white' : 'border-[#e2e8f2] bg-white text-gray-400'
                         }`}>
                           待录入
                         </span>
@@ -1049,259 +1028,269 @@ export default function Textbooks() {
               <div className="py-8 text-center text-xs text-gray-400">没有匹配的单元</div>
             )}
           </div>
-          <div className="shrink-0 border-t border-gray-100 px-2">
+          <div className="shrink-0 border-t border-[#eef2f7] px-2.5">
             <PaginationBar page={unitPaging.page} totalPages={unitPaging.totalPages} total={unitPaging.total} unitLabel="个单元" onPage={setUnitPage} />
           </div>
         </div>
 
-        {/* ================= 第三栏：右侧主工作台 ================= */}
-        <div className="flex-1 flex flex-col bg-gray-50 lg:overflow-hidden z-0 relative shadow-inner min-w-0">
+
+        {/* ================= 第三栏：工作区（优先，切片横条 + 知识点一屏） ================= */}
+        <div className={`min-w-0 flex-1 min-h-0 flex-col ${mobilePane === 'content' ? 'flex' : 'hidden'} lg:flex`}>
           {selectedUnitNum === null || !unitDetail ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-gray-400 space-y-3">
-              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100">
+            <div className="flex flex-1 flex-col items-center justify-center space-y-3 rounded-2xl border border-[#e2e8f2] bg-white py-16 text-gray-400 shadow-[0_1px_3px_rgba(22,35,58,0.05)]">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#eef2f7] bg-[#f4f8fd]">
                 <FileText className="w-8 h-8 text-gray-300" />
               </div>
-              <p className="text-sm font-medium px-4 text-center">{readOnly ? '请选择教材单元查看' : '请在左侧选择需要编辑与提取的教材单元'}</p>
+              <p className="px-4 text-center text-sm font-medium">{readOnly ? '请选择教材单元查看' : '请选择需要编辑与提取的教材单元'}</p>
             </div>
           ) : (
-            <>
+            <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#e2e8f2] bg-white shadow-[0_1px_3px_rgba(22,35,58,0.05)]">
               {/* 工作区 Header */}
-              <div className="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm z-10">
-                <div className="flex flex-wrap items-center gap-3 min-w-0">
-                  <Badge variant="secondary" className="font-mono text-sm px-3 py-1 bg-gray-100 text-gray-700 rounded-lg">
-                    {selectedBookCode} · Unit {selectedUnitNum}
-                  </Badge>
-                  <input
-                    type="text"
-                    value={unitDetail.unit_title || ''}
-                    onChange={(e) => {
-                      setIsDirty(true);
-                      setUnitDetail(prev => ({ ...prev, unit_title: e.target.value }));
-                    }}
-                    placeholder="单元标题 (如: Art Class / Animals)"
-                    readOnly={readOnly || !detailLoaded}
-                    className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 w-full sm:w-64 font-bold text-gray-900 bg-gray-50 hover:bg-white transition-colors"
-                  />
-                </div>
-
+              <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[#e2e8f2] px-4 py-3 sm:px-[18px]">
+                <span className="whitespace-nowrap rounded-lg bg-[#f4f8fd] px-2.5 py-1.5 text-[12.5px] font-semibold text-gray-500">
+                  {selectedBookCode} · Unit {selectedUnitNum}
+                </span>
+                <input
+                  type="text"
+                  value={unitDetail.unit_title || ''}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setUnitDetail(prev => ({ ...prev, unit_title: e.target.value }));
+                  }}
+                  placeholder="单元标题 (如: Art Class / Animals)"
+                  readOnly={readOnly || !detailLoaded}
+                  aria-label="单元标题"
+                  className="min-h-10 w-[168px] flex-none lg:w-[104px] rounded-[9px] border border-transparent bg-transparent px-2.5 py-1 text-lg font-extrabold text-gray-900 transition-colors hover:border-[#e2e8f2] focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 "
+                />
+                {canWrite && isDirty && (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-amber-700">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" /> 未保存
+                  </span>
+                )}
+                <div className="flex-1" />
                 {canWrite && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {isDirty && (
-                    <span className="text-xs font-bold text-amber-700 bg-amber-100 border border-amber-300 px-2.5 py-1.5 rounded-lg animate-pulse flex items-center gap-1">
-                      ● 有未保存更改
-                    </span>
-                  )}
-
+                <div className="ml-auto hidden flex-wrap items-center gap-2 lg:flex">
                   <Button
                     variant="outline"
                     onClick={handleAiExtract}
                     disabled={extracting || !detailLoaded || (renderedImages.length === 0 && r2Pages.length === 0)}
-                    className="border-primary-200 text-primary-700 hover:bg-primary-50 hover:border-primary-300 transition-all font-bold shadow-sm"
-                    title="根据左侧已存切图，调用 AI 视觉大模型重新提取并翻译词汇与句型"
+                    className="min-h-10 whitespace-nowrap rounded-[11px] border-primary-200 bg-white text-[13px] font-semibold text-primary-700 hover:bg-primary-50"
+                    title="根据已存切图，调用 AI 视觉大模型重新提取并翻译词汇与句型"
                   >
                     {extracting ? <Loader className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2 text-yellow-500" />}
-                    {extracting ? '正在 AI 视觉提取...' : '✨ 重新 AI 提取本单元'}
+                    {extracting ? '正在 AI 视觉提取...' : <>重新 AI 提取<span className="hidden 2xl:inline">本单元</span></>}
                   </Button>
 
                   <Button
-                    variant={isDirty ? "success" : "secondary"}
+                    variant="primary"
                     data-tb-write="" onClick={handleSaveUnitContent}
                     disabled={saving || !detailLoaded}
-                    className={`font-bold shadow-sm transition-all hover:shadow-md ${isDirty ? 'ring-2 ring-emerald-500/50' : ''}`}
+                    className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient text-[13px] font-bold text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] hover:opacity-95"
                     title="保存入库并同步 (快捷键 Ctrl+S)"
                   >
                     {saving ? <Loader className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                    {saving ? '保存中...' : isDirty ? '💾 保存入库 *' : '💾 保存入库'}
+                    {saving ? '保存中...' : '保存入库'}
                   </Button>
                 </div>
                 )}
-
               </div>
 
-              <div className="px-4 sm:px-6 pt-3 space-y-2 shrink-0">
+              {(detailError || pagesError || loadingDetail) && (
+              <div className="shrink-0 space-y-2 px-4 pt-3 sm:px-[18px]">
                 <LoadErrorBanner message={detailError} onRetry={() => selectUnit(selectedBookCode, selectedUnitNum, { skipDirtyCheck: true })} />
                 <LoadErrorBanner message={pagesError} onRetry={() => loadUnitPages(selectedBookCode, selectedUnitNum)} />
-                {loadingDetail && <div className="text-xs text-gray-500 flex items-center gap-2"><Loader className="w-3.5 h-3.5 animate-spin" /> 单元内容加载中，加载完成前不可编辑保存…</div>}
+                {loadingDetail && <div className="flex items-center gap-2 text-xs text-gray-500"><Loader className="w-3.5 h-3.5 animate-spin" /> 单元内容加载中，加载完成前不可编辑保存…</div>}
               </div>
-              {/* 工作区内容双栏分屏 (左切图预览，右词汇句型) */}
-              <div className="flex-1 flex flex-col 2xl:flex-row 2xl:overflow-hidden p-4 sm:p-6 gap-4 sm:gap-6 min-w-0">
-                
-                {/* 1. 左半屏：PDF 上传与 R2 切图管理 */}
-                <Card className="w-full 2xl:w-1/2 min-w-0 min-h-[420px] 2xl:min-h-0 flex flex-col overflow-hidden border-gray-200 shadow-sm hover:shadow-md transition-shadow duration-300">
-                  <CardHeader className="bg-gray-50/80 border-b border-gray-100 py-3 px-4 shrink-0">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                          <BookOpen className="w-4 h-4 text-gray-500" /> 课本原图切片
-                        </span>
-                        <Badge variant="secondary" className="text-[10px] bg-white border border-gray-200">
-                          R2 已存: {r2Pages.length} 页 {renderedImages.length > 0 ? `· 待存: ${renderedImages.length}` : ''}
-                        </Badge>
-                      </div>
+              )}
 
-                      <div className="flex items-center gap-2">
-                        {canWrite && r2Pages.length > 0 && (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={handleClearAllPages}
-                            className="text-danger-600 hover:text-danger-700 hover:bg-danger-50 px-2 h-7"
-                            title="一键清空本单元所有切图 (重新切片)"
+              {/* 切片横向缩略条 */}
+              <div className="shrink-0 border-b border-[#e2e8f2] px-4 py-3.5 sm:px-[18px]">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <h3 className="flex items-center gap-2 text-[13.5px] font-bold text-gray-900">
+                    <BookOpen className="w-4 h-4 text-gray-500" /> 课本原图切片
+                  </h3>
+                  <span className="whitespace-nowrap rounded-full bg-[#f4f8fd] px-2.5 py-1 text-[11.5px] font-semibold text-gray-500">
+                    R2 已存 {r2Pages.length} 页{renderedImages.length > 0 ? ` · 待存 ${renderedImages.length} 页` : ''}
+                  </span>
+                  <div className="flex-1" />
+                  {canWrite && r2Pages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearAllPages}
+                      className="inline-flex min-h-10 items-center whitespace-nowrap rounded-[11px] px-2 text-[12.5px] font-semibold text-danger-600 hover:bg-danger-50"
+                      title="一键清空本单元所有切图 (重新切片)"
+                    >
+                      清空切图
+                    </button>
+                  )}
+                </div>
+
+                {renderedImages.length > 0 && (
+                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-primary-100 bg-primary-50 px-3 py-2 text-[13px] font-bold text-primary-700">
+                    <Sparkles className="w-4 h-4 shrink-0 text-primary-500" />
+                    <span>本地新切片 ({renderedImages.length} 页) — 点击 AI 提取即可一键入库</span>
+                  </div>
+                )}
+
+                {loadingPages ? (
+                  <div className="flex items-center justify-center gap-3 py-10 text-center text-sm text-gray-400">
+                    <Loader className="w-6 h-6 animate-spin text-primary-500" />
+                    <span>正在检索 R2 切图...</span>
+                  </div>
+                ) : (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1.5">
+                    {renderedImages.length > 0 ? renderedImages.map((img, i) => (
+                      <div key={i} className="w-[104px] shrink-0">
+                        <div
+                          onClick={() => {
+                            const list = renderedImages.map((item, idx) => ({
+                              url: item.url,
+                              title: `本地新切片 (第 ${item.pageNum || (idx + 1)} 页)`
+                            }));
+                            setPreviewImageModal({ url: img.url, index: i, list });
+                          }}
+                          className="group relative flex h-[132px] cursor-pointer items-center justify-center overflow-hidden rounded-[11px] border border-[#e2e8f2] bg-[#f4f8fd]"
+                        >
+                          <img src={img.url} alt={`P${i + 1}`} className="h-full w-full object-contain" />
+                          <span className="pointer-events-none absolute inset-0 rounded-[11px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)]" />
+                          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10.5px] font-bold text-white">P.{img.pageNum || (i + 1)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const list = renderedImages.map((item, idx) => ({
+                                url: item.url,
+                                title: `本地新切片 (第 ${item.pageNum || (idx + 1)} 页)`
+                              }));
+                              setPreviewImageModal({ url: img.url, index: i, list });
+                            }}
+                            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[9px] text-xs font-semibold text-gray-500 hover:bg-[#f4f8fd] hover:text-primary-700"
                           >
-                            <Trash2 className="w-3.5 h-3.5 mr-1" /> 清空切图
-                          </Button>
-                        )}
-
-                        {canWrite && (
-                        <label className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-50 text-primary-700 text-xs font-bold rounded-lg border border-primary-200 hover:bg-primary-100 cursor-pointer transition-colors shadow-sm">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{rendering ? renderProgress : '上传 PDF 切片'}</span>
+                            <Eye className="w-3.5 h-3.5" /> 放大
+                          </button>
+                          <button
+                            type="button"
+                            data-tb-write="" onClick={(e) => { e.stopPropagation(); setRenderedImages(prev => prev.filter((_, idx) => idx !== i)); }}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-gray-400 transition-colors hover:bg-danger-50 hover:text-danger-600"
+                            title="移除此切片"
+                            aria-label="移除此切片"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1" title="修改切片对应的课本印刷页码">
+                          <span className="text-xs font-bold text-gray-500">P.</span>
                           <input
-                            type="file" accept="application/pdf"
-                            onChange={handlePdfUpload} className="hidden" disabled={rendering}
+                            type="number"
+                            min="1"
+                            max="999"
+                            value={img.pageNum || (i + 1)}
+                            onChange={(e) => {
+                              const val = e.target.value ? parseInt(e.target.value, 10) : '';
+                              setRenderedImages(prev => prev.map((item, idx) => idx === i ? { ...item, pageNum: val } : item));
+                            }}
+                            aria-label="切片页码"
+                            className="min-h-10 w-full min-w-0 rounded-[9px] border border-[#e2e8f2] px-1 text-center text-xs font-bold focus:outline-none focus:ring-1 focus:ring-primary-500"
                           />
-                        </label>
-                        )}
-                      </div>
-                    </div>
-                  </CardHeader>
-
-                  {/* 切图网格 */}
-                  <div className="flex-1 overflow-y-auto p-5 bg-white">
-                    {loadingPages ? (
-                      <div className="py-20 text-center text-sm text-gray-400 flex flex-col items-center justify-center gap-3">
-                        <Loader className="w-6 h-6 animate-spin text-primary-500" />
-                        <span>正在检索 R2 切图...</span>
-                      </div>
-                    ) : renderedImages.length > 0 ? (
-                      <div>
-                        <div className="text-sm font-bold text-primary-700 mb-4 flex items-center gap-2 bg-primary-50 p-3 rounded-xl border border-primary-100">
-                          <Sparkles className="w-4 h-4 text-primary-500" />
-                          <span>本地新切片 ({renderedImages.length} 页) — 点击右上角 AI 识别即可一键入库</span>
-                        </div>
-                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                          {renderedImages.map((img, i) => (
-                            <div key={i} className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition-shadow group flex flex-col">
-                              <div
-                                onClick={() => {
-                                  const list = renderedImages.map((item, idx) => ({
-                                    url: item.url,
-                                    title: `本地新切片 (第 ${item.pageNum || (idx + 1)} 页)`
-                                  }));
-                                  setPreviewImageModal({ url: img.url, index: i, list });
-                                }}
-                                className="relative h-32 bg-gray-50 flex items-center justify-center cursor-pointer overflow-hidden"
-                              >
-                                <img src={img.url} alt={`P${i + 1}`} className="w-full h-full object-contain" />
-                                <div className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-sm font-bold gap-2 pointer-events-none backdrop-blur-sm">
-                                  <Eye className="w-4 h-4" /> 放大预览
-                                </div>
-                              </div>
-                              <div className="px-3 py-2 bg-white border-t border-gray-100 flex items-center justify-between">
-                                <div className="flex items-center gap-1" title="修改切片对应的课本印刷页码">
-                                  <span className="font-bold text-gray-700 text-xs">P.</span>
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    max="999"
-                                    value={img.pageNum || (i + 1)}
-                                    onChange={(e) => {
-                                      const val = e.target.value ? parseInt(e.target.value, 10) : '';
-                                      setRenderedImages(prev => prev.map((item, idx) => idx === i ? { ...item, pageNum: val } : item));
-                                    }}
-                                    className="w-12 text-xs font-bold border border-gray-200 rounded px-1 py-0.5 text-center focus:ring-1 focus:ring-primary-500 focus:outline-none"
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  data-tb-write="" onClick={(e) => { e.stopPropagation(); setRenderedImages(prev => prev.filter((_, idx) => idx !== i)); }}
-                                  className="p-1.5 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors cursor-pointer"
-                                  title="移除此切片"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
                         </div>
                       </div>
-                    ) : r2Pages.length > 0 ? (
-                      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                        {r2Pages.map(p => (
-                          <div key={p.key || p.page_num} className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md hover:border-primary-300 transition-all group flex flex-col">
-                            <div
-                              onClick={() => {
-                                const list = r2Pages.map((item) => ({
-                                  url: item.url,
-                                  title: `课本切片 (第 ${item.page_num} 页)`
-                                }));
-                                const curIdx = r2Pages.findIndex(x => (x.key || x.page_num) === (p.key || p.page_num));
-                                setPreviewImageModal({ url: p.url, index: curIdx >= 0 ? curIdx : 0, list });
-                              }}
-                              className="relative h-32 bg-gray-50 flex items-center justify-center cursor-pointer overflow-hidden"
-                            >
-                              <img src={p.url} alt={`Page ${p.page_num}`} className="w-full h-full object-contain" />
-                              <div className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-sm font-bold gap-2 pointer-events-none backdrop-blur-sm">
-                                <Eye className="w-4 h-4" /> 放大预览
-                              </div>
-                            </div>
-                            <div className="px-3 py-2 bg-white border-t border-gray-100 flex items-center justify-between">
-                              <span className="text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded-md">P {p.page_num}</span>
-                              <button
-                                type="button"
-                                data-tb-write="" onClick={(e) => { e.stopPropagation(); handleDeletePageImg(p); }}
-                                className="p-1.5 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors cursor-pointer"
-                                title={`删除第 ${p.page_num} 页`}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                    )) : r2Pages.map(p => (
+                      <div key={p.key || p.page_num} className="w-[104px] shrink-0">
+                        <div
+                          onClick={() => {
+                            const list = r2Pages.map((item) => ({
+                              url: item.url,
+                              title: `课本切片 (第 ${item.page_num} 页)`
+                            }));
+                            const curIdx = r2Pages.findIndex(x => (x.key || x.page_num) === (p.key || p.page_num));
+                            setPreviewImageModal({ url: p.url, index: curIdx >= 0 ? curIdx : 0, list });
+                          }}
+                          className="relative flex h-[132px] cursor-pointer items-center justify-center overflow-hidden rounded-[11px] border border-[#e2e8f2] bg-[#f4f8fd]"
+                        >
+                          <img src={p.url} alt={`Page ${p.page_num}`} className="h-full w-full object-contain" />
+                          <span className="pointer-events-none absolute inset-0 rounded-[11px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)]" />
+                          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10.5px] font-bold text-white">P.{p.page_num}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1">
+                          <span className="whitespace-nowrap text-xs font-bold text-gray-700">P.{p.page_num}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const list = r2Pages.map((item) => ({
+                                url: item.url,
+                                title: `课本切片 (第 ${item.page_num} 页)`
+                              }));
+                              const curIdx = r2Pages.findIndex(x => (x.key || x.page_num) === (p.key || p.page_num));
+                              setPreviewImageModal({ url: p.url, index: curIdx >= 0 ? curIdx : 0, list });
+                            }}
+                            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[9px] text-xs font-semibold text-gray-500 hover:bg-[#f4f8fd] hover:text-primary-700"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> 放大
+                          </button>
+                          <button
+                            type="button"
+                            data-tb-write="" onClick={(e) => { e.stopPropagation(); handleDeletePageImg(p); }}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-gray-400 transition-colors hover:bg-danger-50 hover:text-danger-600"
+                            title={`删除第 ${p.page_num} 页`}
+                            aria-label={`删除第 ${p.page_num} 页切图`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                    ) : (
-                      <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-4">
-                        <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center border border-gray-100 shadow-inner">
-                          <Upload className="w-8 h-8 text-gray-300" />
-                        </div>
-                        <div className="text-center">
-                          <p className="text-sm font-medium text-gray-600 mb-1">该单元暂无切片图片</p>
-                          <p className="text-xs text-gray-400">{readOnly ? '该单元暂无可查看的切片' : '点击右上角「上传 PDF 切片」自动切图并 AI 提取'}</p>
-                        </div>
+                    ))}
+                    {canWrite && (
+                      <label className={`flex h-[132px] w-[104px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[11px] border-[1.5px] border-dashed border-primary-200 bg-[#f7fbff] px-2 text-center text-[12.5px] font-bold text-primary-700 transition-colors hover:bg-primary-50 ${rendering ? 'opacity-70' : ''}`}>
+                        <Upload className="w-5 h-5" />
+                        <span>{rendering ? renderProgress : '上传 PDF 切片'}</span>
+                        <input
+                          type="file" accept="application/pdf"
+                          onChange={handlePdfUpload} className="hidden" disabled={rendering}
+                        />
+                      </label>
+                    )}
+                    {renderedImages.length === 0 && r2Pages.length === 0 && (
+                      <div className="flex min-w-[180px] flex-1 flex-col items-start justify-center gap-1 px-2 text-gray-400">
+                        <p className="text-sm font-medium text-gray-600">该单元暂无切片图片</p>
+                        <p className="text-xs">{readOnly ? '该单元暂无可查看的切片' : '点「上传 PDF 切片」自动切图并 AI 提取'}</p>
                       </div>
                     )}
                   </div>
-                </Card>
+                )}
+              </div>
 
-                {/* 2. 右半屏：结构化教学内容编辑 (Tabs) */}
-                <Card className="w-full 2xl:w-1/2 min-w-0 min-h-[420px] 2xl:min-h-0 flex flex-col overflow-hidden border-gray-200 shadow-sm hover:shadow-md transition-shadow duration-300 bg-white">
+              {/* 知识点编辑 (Tabs) */}
+              <div className="flex min-h-0 flex-1 flex-col">
+
                   {/* Tabs */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/50 px-4 py-2 shrink-0">
-                    <div className="flex gap-3 overflow-x-auto scrollbar-none py-1">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 pt-2.5 sm:px-[18px]">
+                    <div className="flex gap-1 overflow-x-auto">
                       <button
                         type="button"
                         onClick={() => setActiveTab('vocab')}
-                        className={`pb-2 text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
+                        className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-[11px] px-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm transition-colors sm:px-3.5 ${
                           activeTab === 'vocab'
-                            ? 'border-primary-600 text-primary-700'
-                            : 'border-transparent text-gray-500 hover:text-gray-800'
+                            ? 'bg-[#f4f8fd] text-primary-700 shadow-[inset_0_-2.5px_0_#1d6fb8]'
+                            : 'text-gray-500 hover:text-gray-800'
                         }`}
                       >
                         🔤 核心词汇 
-                        <Badge variant={activeTab === 'vocab' ? 'primary' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                        <Badge variant={activeTab === 'vocab' ? 'primary' : 'secondary'} className="whitespace-nowrap rounded-full px-1.5 py-0 text-[11px]">
                           {(unitDetail.vocab || []).length}
                         </Badge>
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveTab('patterns')}
-                        className={`pb-2 text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
+                        className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-[11px] px-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm transition-colors sm:px-3.5 ${
                           activeTab === 'patterns'
-                            ? 'border-primary-600 text-primary-700'
-                            : 'border-transparent text-gray-500 hover:text-gray-800'
+                            ? 'bg-[#f4f8fd] text-primary-700 shadow-[inset_0_-2.5px_0_#1d6fb8]'
+                            : 'text-gray-500 hover:text-gray-800'
                         }`}
                       >
                         💬 重点句型
-                        <Badge variant={activeTab === 'patterns' ? 'primary' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                        <Badge variant={activeTab === 'patterns' ? 'primary' : 'secondary'} className="whitespace-nowrap rounded-full px-1.5 py-0 text-[11px]">
                           {(unitDetail.patterns || []).length}
                         </Badge>
                       </button>
@@ -1311,14 +1300,14 @@ export default function Textbooks() {
                         <button
                           type="button"
                           onClick={() => setActiveTab('phonics')}
-                          className={`pb-2 text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                            activeTab === 'phonics'
-                              ? 'border-primary-600 text-primary-700'
-                              : 'border-transparent text-gray-500 hover:text-gray-800'
-                          }`}
+                          className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-[11px] px-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm transition-colors sm:px-3.5 ${
+                          activeTab === 'phonics'
+                            ? 'bg-[#f4f8fd] text-primary-700 shadow-[inset_0_-2.5px_0_#1d6fb8]'
+                            : 'text-gray-500 hover:text-gray-800'
+                        }`}
                         >
                           🔠 拼读与音素
-                          <Badge variant={activeTab === 'phonics' ? 'primary' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                          <Badge variant={activeTab === 'phonics' ? 'primary' : 'secondary'} className="whitespace-nowrap rounded-full px-1.5 py-0 text-[11px]">
                             {((unitDetail.extra_content?.letters || []).length) + ((unitDetail.extra_content?.sounds || []).length) + ((unitDetail.extra_content?.blending_words || []).length)}
                           </Badge>
                         </button>
@@ -1329,14 +1318,14 @@ export default function Textbooks() {
                         <button
                           type="button"
                           onClick={() => setActiveTab('reading')}
-                          className={`pb-2 text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                            activeTab === 'reading'
-                              ? 'border-primary-600 text-primary-700'
-                              : 'border-transparent text-gray-500 hover:text-gray-800'
-                          }`}
+                          className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-[11px] px-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm transition-colors sm:px-3.5 ${
+                          activeTab === 'reading'
+                            ? 'bg-[#f4f8fd] text-primary-700 shadow-[inset_0_-2.5px_0_#1d6fb8]'
+                            : 'text-gray-500 hover:text-gray-800'
+                        }`}
                         >
                           📖 故事理解与问答
-                          <Badge variant={activeTab === 'reading' ? 'primary' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                          <Badge variant={activeTab === 'reading' ? 'primary' : 'secondary'} className="whitespace-nowrap rounded-full px-1.5 py-0 text-[11px]">
                             {(unitDetail.extra_content?.comprehension_questions || []).length}
                           </Badge>
                         </button>
@@ -1345,14 +1334,14 @@ export default function Textbooks() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('grammar')}
-                        className={`pb-2 text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
+                        className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-[11px] px-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm transition-colors sm:px-3.5 ${
                           activeTab === 'grammar'
-                            ? 'border-primary-600 text-primary-700'
-                            : 'border-transparent text-gray-500 hover:text-gray-800'
+                            ? 'bg-[#f4f8fd] text-primary-700 shadow-[inset_0_-2.5px_0_#1d6fb8]'
+                            : 'text-gray-500 hover:text-gray-800'
                         }`}
                       >
                         📐 语法焦点
-                        <Badge variant={activeTab === 'grammar' ? 'primary' : 'secondary'} className="px-1.5 py-0 text-[10px]">
+                        <Badge variant={activeTab === 'grammar' ? 'primary' : 'secondary'} className="whitespace-nowrap rounded-full px-1.5 py-0 text-[11px]">
                           {(unitDetail.grammar || []).length}
                         </Badge>
                       </button>
@@ -1360,71 +1349,69 @@ export default function Textbooks() {
 
                     <div className="flex items-center gap-2 shrink-0">
                       {isDirty ? (
-                        <span className="text-[11px] font-bold text-amber-700 bg-amber-100 border border-amber-300 px-2 py-1 rounded-md flex items-center gap-1 animate-pulse">
-                          ● 未保存
+                        <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                          <span className="h-2 w-2 rounded-full bg-amber-500" /> 未保存
                         </span>
                       ) : lastSavedTime ? (
-                        <span className="text-[11px] font-medium text-green-700 bg-green-50 border border-green-200 px-2 py-1 rounded-md flex items-center gap-1">
+                        <span className="flex items-center gap-1 whitespace-nowrap rounded-full border border-success-200 bg-[#effaf4] px-2.5 py-1 text-[11px] font-medium text-success-700">
                           <Check className="w-3 h-3 text-green-600" /> 已保存 {lastSavedTime}
                         </span>
                       ) : null}
 
                       {activeTab === 'vocab' && (
-                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addVocabItem} className="h-8 text-primary-600 hover:bg-primary-50">
+                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addVocabItem} className="min-h-10 whitespace-nowrap rounded-[11px] border border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
                           <Plus className="w-4 h-4 mr-1" /> 添加词汇
                         </Button>
                       )}
                       {activeTab === 'patterns' && (
-                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addPatternItem} className="h-8 text-primary-600 hover:bg-primary-50">
+                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addPatternItem} className="min-h-10 whitespace-nowrap rounded-[11px] border border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
                           <Plus className="w-4 h-4 mr-1" /> 添加句型
                         </Button>
                       )}
                       {activeTab === 'phonics' && (
-                        <Button variant="ghost" size="sm" data-tb-write="" onClick={() => addExtraItem('blending_words', { word: '', translation: '', phonemes: [], is_core: true })} className="h-8 text-primary-600 hover:bg-primary-50">
+                        <Button variant="ghost" size="sm" data-tb-write="" onClick={() => addExtraItem('blending_words', { word: '', translation: '', phonemes: [], is_core: true })} className="min-h-10 whitespace-nowrap rounded-[11px] border border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
                           <Plus className="w-4 h-4 mr-1" /> 添加拼读词
                         </Button>
                       )}
                       {activeTab === 'reading' && (
-                        <Button variant="ghost" size="sm" data-tb-write="" onClick={() => addExtraItem('comprehension_questions', { question: '', answer: '', translation: '' })} className="h-8 text-primary-600 hover:bg-primary-50">
+                        <Button variant="ghost" size="sm" data-tb-write="" onClick={() => addExtraItem('comprehension_questions', { question: '', answer: '', translation: '' })} className="min-h-10 whitespace-nowrap rounded-[11px] border border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
                           <Plus className="w-4 h-4 mr-1" /> 添加提问
                         </Button>
                       )}
                       {activeTab === 'grammar' && (
-                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addGrammarItem} className="h-8 text-primary-600 hover:bg-primary-50">
+                        <Button variant="ghost" size="sm" data-tb-write="" onClick={addGrammarItem} className="min-h-10 whitespace-nowrap rounded-[11px] border border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
                           <Plus className="w-4 h-4 mr-1" /> 添加语法
                         </Button>
                       )}
 
                       <Button
-                        variant={isDirty ? "success" : "secondary"}
+                        variant="outline"
                         size="sm"
                         data-tb-write="" onClick={handleSaveUnitContent}
                         disabled={saving}
-                        className={`h-8 font-bold shadow-sm flex items-center gap-1.5 transition-all ${
-                          isDirty ? 'ring-2 ring-emerald-500/50 hover:shadow-md' : 'opacity-90'
-                        }`}
+                        className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50"
                         title="保存当前单元修改 (快捷键 Ctrl+S)"
                       >
                         {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                        {saving ? '保存中...' : '💾 保存修改'}
+                        {saving ? '保存中...' : '保存修改'}
                       </Button>
                     </div>
                   </div>
 
                   {/* Tab 内容区 */}
-                  <div className="flex-1 overflow-y-auto p-5 bg-slate-50/30">
+                  <div className="min-h-0 flex-1 bg-[#f4f8fd] px-4 py-3.5 sm:px-[18px] lg:overflow-y-auto">
                     {/* 词汇列表 */}
                     {activeTab === 'vocab' && (
                       <div className="space-y-3">
                         {(unitDetail.vocab || []).length === 0 ? (
-                          <div className="py-20 text-center text-sm text-gray-400">暂无词汇数据，请点击「添加词汇」或「AI 视觉提取」</div>
+                          <div className="py-12 text-center text-sm text-gray-400">暂无词汇数据，请点击「添加词汇」或「AI 视觉提取」</div>
                         ) : (
                           (unitDetail.vocab || []).map((v, i) => (
-                            <div key={i} className="flex flex-wrap items-center gap-2 sm:gap-3 p-3 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow group">
+                            <div key={i} className="group flex flex-wrap items-center gap-2 rounded-xl border border-[#e2e8f2] bg-white p-2.5">
                               <button
                                 type="button"
                                 data-tb-write="" onClick={() => updateVocabItem(i, 'is_core', !v.is_core)}
-                                className={`text-xs px-2 py-1 rounded-lg font-bold transition-colors ${
+                                className={`min-h-10 shrink-0 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-extrabold transition-colors ${
                                   v.is_core ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-500 border border-gray-200'
                                 }`}
                                 title="切换是否为核心重点词"
@@ -1437,7 +1424,7 @@ export default function Textbooks() {
                                 value={v.word || ''}
                                 onChange={(e) => updateVocabItem(i, 'word', e.target.value)}
                                 placeholder="英文单词"
-                                className="flex-1 min-w-[110px] px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-primary-500 focus:outline-none font-bold text-gray-900 transition-colors"
+                                className="min-h-10 min-w-[110px] flex-1 rounded-[9px] border border-[#e2e8f2] bg-white px-3 py-1.5 text-sm font-bold text-gray-900 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500"
                               />
 
                               <input
@@ -1453,10 +1440,10 @@ export default function Textbooks() {
                                   }
                                 }}
                                 placeholder="中文释义"
-                                className="flex-1 min-w-[100px] sm:flex-none sm:w-36 px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-primary-500 focus:outline-none text-gray-700 transition-colors"
+                                className="min-h-10 min-w-[100px] flex-1 rounded-[9px] border border-[#e2e8f2] bg-white px-3 py-1.5 text-sm text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-36 sm:flex-none"
                               />
 
-                              <div className="flex items-center gap-1 shrink-0 bg-purple-50 px-2 py-1 rounded-lg border border-purple-200" title="课本所在页码">
+                              <div className="flex min-h-10 shrink-0 items-center gap-1 rounded-[7px] border border-purple-200 bg-purple-50 px-2" title="课本所在页码">
                                 <span className="text-xs font-bold text-purple-700">P.</span>
                                 <input
                                   type="number"
@@ -1472,7 +1459,7 @@ export default function Textbooks() {
                               <button
                                 type="button"
                                 data-tb-write="" onClick={() => removeVocabItem(i)}
-                                className="p-2 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-gray-400 transition-colors hover:bg-danger-50 hover:text-danger-600 opacity-70 hover:opacity-100 focus-visible:opacity-100"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1483,7 +1470,7 @@ export default function Textbooks() {
                         {/* 词汇列表底部快速操作条 */}
                         {(unitDetail.vocab || []).length > 0 && (
                           <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
-                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addVocabItem} className="h-8 text-primary-600 hover:bg-primary-50 font-bold">
+                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addVocabItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加词汇
                             </Button>
                             <Button
@@ -1491,11 +1478,11 @@ export default function Textbooks() {
                               size="sm"
                               data-tb-write="" onClick={handleSaveUnitContent}
                               disabled={saving}
-                              className="h-8 font-bold shadow-sm flex items-center gap-1.5"
+                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
                               title="保存当前单元词汇 (快捷键 Ctrl+S)"
                             >
                               {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '💾 保存词汇修改 (Ctrl+S)'}
+                              {saving ? '保存中...' : '保存词汇修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
@@ -1506,7 +1493,7 @@ export default function Textbooks() {
                     {activeTab === 'patterns' && (
                       <div className="space-y-3">
                         {(unitDetail.patterns || []).length === 0 ? (
-                          <div className="py-20 text-center text-sm text-gray-400">暂无句型数据，请点击「添加句型」或「AI 视觉提取」</div>
+                          <div className="py-12 text-center text-sm text-gray-400">暂无句型数据，请点击「添加句型」或「AI 视觉提取」</div>
                         ) : (
                           (unitDetail.patterns || []).map((p, i) => (
                             <div key={i} className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow space-y-3 group relative">
@@ -1529,7 +1516,7 @@ export default function Textbooks() {
                                 <button
                                   type="button"
                                   data-tb-write="" onClick={() => removePatternItem(i)}
-                                  className="p-1.5 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-gray-400 transition-colors hover:bg-danger-50 hover:text-danger-600 opacity-70 hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1555,7 +1542,7 @@ export default function Textbooks() {
                         {/* 句型列表底部快速操作条 */}
                         {(unitDetail.patterns || []).length > 0 && (
                           <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
-                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addPatternItem} className="h-8 text-primary-600 hover:bg-primary-50 font-bold">
+                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addPatternItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加句型
                             </Button>
                             <Button
@@ -1563,11 +1550,11 @@ export default function Textbooks() {
                               size="sm"
                               data-tb-write="" onClick={handleSaveUnitContent}
                               disabled={saving}
-                              className="h-8 font-bold shadow-sm flex items-center gap-1.5"
+                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
                               title="保存当前单元句型 (快捷键 Ctrl+S)"
                             >
                               {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '💾 保存句型修改 (Ctrl+S)'}
+                              {saving ? '保存中...' : '保存句型修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
@@ -1818,7 +1805,7 @@ export default function Textbooks() {
                     {activeTab === 'grammar' && (
                       <div className="space-y-3">
                         {(unitDetail.grammar || []).length === 0 ? (
-                          <div className="py-20 text-center text-sm text-gray-400">暂无语法数据，请点击「添加语法」或「AI 视觉提取」</div>
+                          <div className="py-12 text-center text-sm text-gray-400">暂无语法数据，请点击「添加语法」或「AI 视觉提取」</div>
                         ) : (
                           (unitDetail.grammar || []).map((g, i) => (
                             <div key={i} className="p-4 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow space-y-3 group relative">
@@ -1841,7 +1828,7 @@ export default function Textbooks() {
                                 <button
                                   type="button"
                                   data-tb-write="" onClick={() => removeGrammarItem(i)}
-                                  className="p-1.5 text-gray-500 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-gray-400 transition-colors hover:bg-danger-50 hover:text-danger-600 opacity-70 hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1867,7 +1854,7 @@ export default function Textbooks() {
                         {/* 语法列表底部快速操作条 */}
                         {(unitDetail.grammar || []).length > 0 && (
                           <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
-                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addGrammarItem} className="h-8 text-primary-600 hover:bg-primary-50 font-bold">
+                            <Button variant="ghost" size="sm" data-tb-write="" onClick={addGrammarItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加语法
                             </Button>
                             <Button
@@ -1875,25 +1862,47 @@ export default function Textbooks() {
                               size="sm"
                               data-tb-write="" onClick={handleSaveUnitContent}
                               disabled={saving}
-                              className="h-8 font-bold shadow-sm flex items-center gap-1.5"
+                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
                               title="保存当前单元语法 (快捷键 Ctrl+S)"
                             >
                               {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '💾 保存语法修改 (Ctrl+S)'}
+                              {saving ? '保存中...' : '保存语法修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
                       </div>
                     )}
                   </div>
-                </Card>
-
               </div>
-            </>
+            </section>
           )}
         </div>
 
       </div>
+
+      {/* 手机底部操作条：AI 提取 / 保存入库（48px，org 只读不显示） */}
+      {canWrite && selectedUnitNum !== null && unitDetail && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2.5 border-t border-[#e2e8f2] bg-white/95 px-3.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+          <Button
+            variant="outline"
+            onClick={handleAiExtract}
+            disabled={extracting || !detailLoaded || (renderedImages.length === 0 && r2Pages.length === 0)}
+            className="min-h-12 flex-1 whitespace-nowrap rounded-[11px] border-primary-200 bg-white text-[15px] font-semibold text-primary-700 hover:bg-primary-50"
+          >
+            {extracting ? <Loader className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2 text-yellow-500" />}
+            {extracting ? 'AI 提取中...' : 'AI 提取'}
+          </Button>
+          <Button
+            variant="primary"
+            data-tb-write="" onClick={handleSaveUnitContent}
+            disabled={saving || !detailLoaded}
+            className="min-h-12 flex-1 whitespace-nowrap rounded-[11px] bg-brand-gradient text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] hover:opacity-95"
+          >
+            {saving ? <Loader className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            {saving ? '保存中...' : '保存入库'}
+          </Button>
+        </div>
+      )}
 
       {/* 图片放大灯箱 Modal */}
       {previewImageModal && (() => {

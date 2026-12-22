@@ -13,7 +13,7 @@ export function LoadErrorBanner({ message, onRetry, className = '' }) {
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-1 font-bold text-red-700 hover:bg-red-100"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-[11px] border border-red-200 bg-white px-2.5 font-bold text-red-700 hover:bg-red-100"
         >
           <RefreshCw className="h-3 w-3" /> 重试
         </button>
@@ -25,9 +25,9 @@ export function LoadErrorBanner({ message, onRetry, className = '' }) {
 // 分页条：总数/页码/上下页，触屏可点（不依赖 hover）。
 export function PaginationBar({ page, totalPages, total, onPage, unitLabel = '项' }) {
   if (totalPages <= 1) {
-    return total > 0 ? <div className="px-1 py-1.5 text-center text-[11px] text-gray-400">共 {total} {unitLabel}</div> : null;
+    return total > 0 ? <div className="px-1 py-2 text-center text-[11px] text-gray-400">共 {total} {unitLabel}</div> : null;
   }
-  const btn = 'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-gray-200 bg-white px-2 text-xs font-bold text-gray-700 disabled:opacity-40';
+  const btn = 'inline-flex h-10 min-w-10 items-center justify-center rounded-[11px] border border-[#e2e8f2] bg-white px-2 text-xs font-bold text-gray-700 disabled:opacity-40';
   return (
     <div className="flex items-center justify-between gap-2 px-1 py-1.5">
       <span className="text-[11px] text-gray-400">共 {total} {unitLabel}</span>
