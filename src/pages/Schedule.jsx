@@ -206,21 +206,23 @@ export default function Schedule({ forceOrgId } = {}) {
   };
 
   // 根据当前弹窗选择的机构获取学生/教师
+  // 后端 organization_ids 归一为字符串（normOrgId），比对一律转 String，
+  // 否则 includes(数字) 恒 false、教师下拉为空（2026-12-22 实测）。
   const getFilteredStudents = () => {
     if (!formData.organization_id) return [];
-    const orgId = parseInt(formData.organization_id);
+    const orgId = String(formData.organization_id);
     return students.filter(s => {
-      const sOrg = s.organization_id || s.organization_ids?.[0]
-      return sOrg === orgId
+      const sOrg = s.organization_id ?? s.organization_ids?.[0]
+      return sOrg != null && String(sOrg) === orgId
     });
   };
 
   const getFilteredTeachers = () => {
     if (!formData.organization_id) return [];
-    const orgId = parseInt(formData.organization_id);
+    const orgId = String(formData.organization_id);
     return teachers.filter(t => {
       const orgIds = t.organization_ids || (t.organization_id ? [t.organization_id] : []);
-      return orgIds.includes(orgId);
+      return orgIds.some(id => String(id) === orgId);
     });
   };
 
