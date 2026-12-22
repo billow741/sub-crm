@@ -66,8 +66,8 @@ const FILTERS = [
 
 const TEXT_FIELDS = [
   { key: 'summary', label: '阶段总结', rows: 4 },
-  { key: 'strengths', label: '亮点优势', rows: 3 },
-  { key: 'improvements', label: '还在练习中', rows: 3 },
+  { key: 'strengths', label: '优势亮点', rows: 3 },
+  { key: 'improvements', label: '小建议，慢慢练', rows: 3 },
   { key: 'recommendation', label: '在家可以这样陪', rows: 3 },
   { key: 'teacher_message', label: '老师寄语', rows: 3 },
   { key: 'stage_growth_insights', label: '看得见的进步', rows: 3 },
@@ -1190,7 +1190,7 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
             <ParentReportPreview report={editing ? { ...r, ...form } : r} />
           )}
 
-          {/* 四维评分（内部编辑字段，赞扬鼓励版报告不向家长展示评分） */}
+          {/* 四维评分（内部编辑字段；家长报告五维为服务端阶段均分，与此处分开） */}
           <div className="grid grid-cols-4 gap-2">
             {SCORE_FIELDS.map((f) => (
               <div key={f.key} className="bg-gray-50 rounded-xl px-2 py-3 text-center">
