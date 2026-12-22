@@ -28,6 +28,7 @@ if (source.includes('</script>')) {
 // ESM → 家长端经典脚本：去掉 export 前缀，挂到 window 供页面调用。
 const inlined = source.replace(/^export (const|function)/gm, '$1')
   + '\nwindow.renderStageReportHtml = renderStageReportHtml;\n'
+  + 'window.renderStageReportPosterHtml = renderStageReportPosterHtml;\n'
   + 'window.STAGE_REPORT_CSS = STAGE_REPORT_CSS;\n';
 const block = `${BEGIN}\n${inlined}${END}`;
 
