@@ -2123,6 +2123,47 @@ return {ok:false};});})();
     </div>
   </div>
 
+  <!-- ===== 临时账号首次登录强制设置（must_change_password）：不可关闭/跳过，改密成功才进主页 ===== -->
+  <div class="acct-modal" id="temp-cred-modal" role="dialog" aria-modal="true" aria-labelledby="temp-cred-title" aria-describedby="temp-cred-desc" style="z-index:10001;">
+    <div class="acct-modal__card">
+      <div class="acct-modal__head">
+        <span class="acct-modal__icon acct-modal__icon--cred" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9.5-9.5"/><path d="M15.5 7.5 19 11"/></svg></span>
+        <span class="acct-modal__title" id="temp-cred-title">首次登录，请设置账号</span>
+      </div>
+      <p id="temp-cred-desc" style="font-size:13px;color:var(--sb-muted);line-height:1.7;margin:0 0 14px;">您使用的是临时账号。设置自己的用户名和密码后才能进入，之后换手机、换浏览器用新用户名和密码登录；临时密码随即失效。</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label for="temp-cred-username" style="display:block;font-size:13px;font-weight:700;color:var(--sb-dark);margin-bottom:5px;">新用户名</label>
+          <input id="temp-cred-username" aria-describedby="temp-cred-username-hint temp-cred-error" class="acct-input" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="用户名（3-32 位字母、数字或 ._-）" style="width:100%;" />
+          <p id="temp-cred-username-hint" style="font-size:12px;color:var(--sb-muted);margin:5px 0 0;">已预填临时用户名，可改成好记的；不改也可以。</p>
+        </div>
+        <div>
+          <label for="temp-cred-old-password" style="display:block;font-size:13px;font-weight:700;color:var(--sb-dark);margin-bottom:5px;">旧临时密码</label>
+          <div style="position:relative;">
+            <input id="temp-cred-old-password" aria-describedby="temp-cred-error" class="acct-input" type="password" autocomplete="current-password" placeholder="老师发给您的临时密码" style="width:100%;padding-right:40px;" />
+            <button type="button" class="cred-eye" data-target="temp-cred-old-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:var(--sb-muted);font-size:15px;">👁</button>
+          </div>
+        </div>
+        <div>
+          <label for="temp-cred-password" style="display:block;font-size:13px;font-weight:700;color:var(--sb-dark);margin-bottom:5px;">新密码</label>
+          <div style="position:relative;">
+            <input id="temp-cred-password" aria-describedby="temp-cred-error" class="acct-input" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位，含字母和数字）" style="width:100%;padding-right:40px;" />
+            <button type="button" class="cred-eye" data-target="temp-cred-password" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:var(--sb-muted);font-size:15px;">👁</button>
+          </div>
+        </div>
+        <div>
+          <label for="temp-cred-password2" style="display:block;font-size:13px;font-weight:700;color:var(--sb-dark);margin-bottom:5px;">确认新密码</label>
+          <div style="position:relative;">
+            <input id="temp-cred-password2" aria-describedby="temp-cred-error" class="acct-input" type="password" autocomplete="new-password" placeholder="再输入一次新密码" style="width:100%;padding-right:40px;" />
+            <button type="button" class="cred-eye" data-target="temp-cred-password2" aria-label="显示密码" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;cursor:pointer;color:var(--sb-muted);font-size:15px;">👁</button>
+          </div>
+        </div>
+        <p id="temp-cred-error" role="alert" aria-live="polite" style="display:none;font-size:13px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;margin:0;line-height:1.6;"></p>
+        <button type="button" id="temp-cred-submit" class="acct-btn acct-btn--primary" style="width:100%;">保存并进入</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== 1. 学员核心档案卡片 (Compact Student Profile Card) ===== -->
   <div class="sp-info-card">
     <div class="sp-info-top">
@@ -3193,6 +3234,123 @@ async function apiPost(endpoint, body) {
     state.username = me.username || '';
     render();
   }).catch(function () { document.getElementById('acct-cred-wrap').style.display = 'none'; });
+})();
+
+// ===== 临时账号首次登录强制设置：/auth/me account.must_change_password=true 时弹窗，不可关闭/跳过 =====
+// 后端口径（同批）：服务端对 parent 强制 must_change，豁免登录/me/set-credentials/登出；
+// set-credentials 改密清 must_change，只改名不清——故本弹窗新密码必填，三字段一并提交。
+(function () {
+  var modal = document.getElementById('temp-cred-modal');
+  if (!modal) return;
+  var usernameInput = document.getElementById('temp-cred-username');
+  var oldInput = document.getElementById('temp-cred-old-password');
+  var passwordInput = document.getElementById('temp-cred-password');
+  var password2Input = document.getElementById('temp-cred-password2');
+  var errorBox = document.getElementById('temp-cred-error');
+  var submitBtn = document.getElementById('temp-cred-submit');
+  var initialUsername = '';
+  var submitting = false;
+  function mustChange(me) {
+    var acc = (me && me.account) || {};
+    var v = acc.must_change_password !== undefined ? acc.must_change_password : (me && me.must_change_password);
+    return v === true || v === 1 || v === '1';
+  }
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.style.display = 'block';
+  }
+  function openModal(username) {
+    initialUsername = username || '';
+    usernameInput.value = initialUsername; // 预填当前随机用户名，可改
+    var bubble = document.getElementById('cred-guide-bubble');
+    if (bubble) bubble.style.display = 'none'; // 强制弹窗期间不叠设密引导气泡
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { (initialUsername ? oldInput : usernameInput).focus(); }, 60);
+  }
+  // 不可关闭：点遮罩不关、Esc 不关；Tab 焦点困在弹窗内
+  modal.addEventListener('click', function (e) { if (e.target === modal) e.preventDefault(); });
+  modal.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); submit(); return; }
+    if (e.key !== 'Tab') return;
+    var f = Array.prototype.filter.call(
+      modal.querySelectorAll('button:not([disabled]), input:not([disabled])'),
+      function (el) { return el.offsetParent !== null; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  async function submit() {
+    if (submitting) return;
+    var username = usernameInput.value.trim();
+    var oldPassword = oldInput.value;
+    var password = passwordInput.value;
+    var password2 = password2Input.value;
+    errorBox.style.display = 'none';
+    if (!username) { showError('请填写新用户名（可保留预填的临时用户名）。'); usernameInput.focus(); return; }
+    // 未改动的预填随机名不套格式校验（与现有设密卡同口径）；改了才校验
+    if (username !== initialUsername && !/^[A-Za-z0-9._-]{3,32}$/.test(username)) { showError('用户名须为 3-32 位字母、数字或 ._-，请修改后再保存。'); usernameInput.focus(); return; }
+    if (!oldPassword) { showError('请填写旧临时密码。'); oldInput.focus(); return; }
+    if (!password) { showError('请填写新密码。'); passwordInput.focus(); return; }
+    if (!(password.length >= 10 && /[A-Za-z]/.test(password) && /[0-9]/.test(password))) { showError('新密码至少 10 位，且须含字母和数字，请修改后再保存。'); passwordInput.focus(); return; }
+    if (password === oldPassword) { showError('新密码不能与临时密码相同，请换一个。'); passwordInput.focus(); return; }
+    if (password !== password2) { showError('两次输入的新密码不一致，请检查。'); password2Input.focus(); return; }
+    submitting = true;
+    submitBtn.disabled = true; submitBtn.textContent = '保存中…';
+    try {
+      // 直连 fetch 而不用 apiPost：旧临时密码填错若后端回 401，apiPost 会清凭证跳登录页，
+      // 强制弹窗场景须留在此处显式报错重试（会话本身有效）。
+      var isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      var base = isLocal ? 'http://localhost:8787/api/v1' : (window.API_BASE || API_BASE);
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 20000);
+      var res;
+      try {
+        res = await fetch(base + '/auth/parent/set-credentials', {
+          method: 'POST', credentials: 'include',
+          headers: window.__authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ username: username, password: password, old_password: oldPassword }),
+          signal: controller.signal
+        });
+      } finally { clearTimeout(timer); }
+      var json = null; try { json = await res.json(); } catch (e) { /* 非JSON */ }
+      if (!res.ok) {
+        var msg = (json && json.error && json.error.message) || (json && json.message) || ('请求失败 (' + res.status + ')');
+        var code = (json && json.error && json.error.code) || res.status;
+        throw apiError(res.status, msg, code);
+      }
+      // 成功：刷新 me 复核 must_change 已清，再整页重载进入主页（后台数据此前可能被强制拦截）
+      window.__mePromise = null;
+      var me2 = null;
+      try { me2 = (await apiGet('/auth/me')).data || null; } catch (e) { me2 = null; }
+      if (me2 && mustChange(me2)) {
+        showError('保存已提交，但账号仍显示待首次改密。请确认新密码已填写（只改用户名不会解除），或联系老师处理。');
+        submitting = false;
+        submitBtn.disabled = false; submitBtn.textContent = '保存并进入';
+        return;
+      }
+      modal.classList.remove('open');
+      document.body.style.overflow = '';
+      location.reload();
+    } catch (err) {
+      var codeTag = err && (err.code || err.status) ? '（错误码：' + (err.code || err.status) + '）' : '';
+      var isAbort = err && err.name === 'AbortError';
+      showError('保存失败：' + (isAbort ? '请求超时（网络较慢），请稍后重试' : (err.message || '请稍后再试')) + codeTag + '。弹窗不会关闭，改好后重新保存即可。');
+      submitting = false;
+      submitBtn.disabled = false; submitBtn.textContent = '保存并进入';
+    }
+  }
+  submitBtn.onclick = submit;
+  // 无 token 且不在绑定兑换中时不要调 /auth/me（同设密卡守卫，防 401 误跳登录）
+  if (!window.__bindPending && !(window.__crmToken && window.__crmToken())) return;
+  window.__getMe().then(function (d) {
+    var me = (d && d.data) || d || {};
+    if (!mustChange(me)) return;
+    var acc = me.account || {};
+    openModal(acc.username || me.username || '');
+  }).catch(function () { /* me 拉取失败走原流程，登录页/会话失效处理照常 */ });
 })();
 
 // ===== 账号入口 B 方案：顶部栏图标 + 弹窗（首页零占位；课表紧跟档案卡）=====

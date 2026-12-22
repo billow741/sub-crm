@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { KeyRound, Search, Copy, Check } from 'lucide-react';
+import { KeyRound, Search, Copy, Check, UserPlus } from 'lucide-react';
 import { request } from '../store/api';
 import { Card, CardHeader, CardContent } from './ui/Card';
 import { Button } from './ui/Button';
@@ -47,6 +47,46 @@ function genTempPassword() {
   return chars.join('');
 }
 
+// 批量开通临时账号（方案A）：POST /accounts/temp-provision {dry_run:true} 预览待开通名单，
+// {confirm:true} 生成并一次展示用户名/临时密码/过期时间，关闭后不再显示（明文不落盘）。
+// 响应形状容错解析：data 本体或 items/accounts/candidates/created/results 等数组字段。
+function provisionList(r) {
+  const d = r?.data ?? r ?? {};
+  if (Array.isArray(d)) return d;
+  const keys = ['items', 'accounts', 'candidates', 'created', 'provisioned', 'generated', 'results', 'students', 'list', 'data'];
+  for (const k of keys) {
+    if (Array.isArray(d[k])) return d[k];
+    if (d[k] && Array.isArray(d[k].items)) return d[k].items;
+  }
+  return [];
+}
+function provisionStudentLabel(a) {
+  const name = a?.student_name || a?.name || a?.student?.name || '';
+  const en = a?.english_name || a?.student?.english_name || '';
+  const sid = a?.student_id ?? a?.student?.id ?? a?.id ?? '';
+  if (name) return en ? `${name} ${en}` : name;
+  const students = studentList(a);
+  if (students.length) return students.map((s) => s.name || `学员 ${s.id}`).join('、');
+  return sid !== '' ? `学员 ${sid}` : '—';
+}
+function provisionExpiry(a) {
+  const v = a?.expires_at ?? a?.temp_password_expires_at ?? a?.temporary_password_expires_at ?? a?.expiry ?? a?.expire_at ?? '';
+  if (v === '' || v === null || v === undefined) return '—';
+  if (typeof v === 'number' || /^\d+$/.test(String(v))) {
+    const n = Number(v);
+    const dt = new Date(n < 1e12 ? n * 1000 : n);
+    return Number.isNaN(dt.getTime()) ? String(v) : dt.toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
+  }
+  const dt = new Date(v);
+  return Number.isNaN(dt.getTime()) ? String(v) : dt.toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
+}
+function provisionPassword(a) {
+  return a?.temp_password || a?.temporary_password || a?.password || '';
+}
+function provisionStatus(a) {
+  return a?.status || a?.reason || a?.note || '';
+}
+
 export default function RegisteredAccounts() {
   const [keyword, setKeyword] = useState('');
   const [accounts, setAccounts] = useState([]);
@@ -62,6 +102,14 @@ export default function RegisteredAccounts() {
   const [issued, setIssued] = useState(''); // 重置成功后展示一次的临时密码
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
+  // 批量开通临时账号：preview=预览名单（dry_run），issued=生成清单（只展示一次）
+  const [provisionOpen, setProvisionOpen] = useState(false);
+  const [provisionStage, setProvisionStage] = useState('preview');
+  const [provisionLoading, setProvisionLoading] = useState(false);
+  const [provisionError, setProvisionError] = useState('');
+  const [provisionPreview, setProvisionPreview] = useState([]);
+  const [provisionIssued, setProvisionIssued] = useState([]);
+  const [provisionCopied, setProvisionCopied] = useState(false);
 
   const load = useCallback(async (kw, pg) => {
     setLoading(true); setLoadError('');
@@ -129,6 +177,60 @@ export default function RegisteredAccounts() {
     }
   };
 
+const openProvision = async () => {
+    setProvisionOpen(true); setProvisionStage('preview');
+    setProvisionPreview([]); setProvisionIssued([]);
+    setProvisionError(''); setProvisionCopied(false);
+    setProvisionLoading(true);
+    try {
+      const r = await request('/accounts/temp-provision', { method: 'POST', body: { dry_run: true } });
+      setProvisionPreview(provisionList(r));
+    } catch (e) {
+      setProvisionError(e.message || '预览失败，请稍后再试');
+    } finally {
+      setProvisionLoading(false);
+    }
+  };
+
+  const closeProvision = () => {
+    // 关闭即清生成清单：临时密码只展示一次，关掉不再显示
+    const wasIssued = provisionStage === 'issued';
+    setProvisionOpen(false); setProvisionStage('preview');
+    setProvisionPreview([]); setProvisionIssued([]);
+    setProvisionError(''); setProvisionCopied(false);
+    if (wasIssued) load(keyword.trim(), page);
+  };
+
+  const confirmProvision = async () => {
+    if (provisionLoading || provisionPreview.length === 0) return;
+    setProvisionLoading(true); setProvisionError('');
+    try {
+      const r = await request('/accounts/temp-provision', { method: 'POST', body: { confirm: true } });
+      const issued = provisionList(r);
+      if (!issued.length) throw new Error('后端未返回生成清单，请勿重复确认，先刷新注册账号列表核对是否已开通');
+      setProvisionIssued(issued);
+      setProvisionStage('issued');
+    } catch (e) {
+      setProvisionError(e.message || '开通失败，请稍后再试');
+    } finally {
+      setProvisionLoading(false);
+    }
+  };
+
+  const copyProvision = async () => {
+    const lines = provisionIssued.map((a) => [
+      provisionStudentLabel(a),
+      a.username || '',
+      provisionPassword(a) || provisionStatus(a),
+      provisionExpiry(a),
+    ].join('\t'));
+    const text = ['学员\t用户名\t临时密码\t过期时间', ...lines].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setProvisionCopied(true); setTimeout(() => setProvisionCopied(false), 2000);
+    } catch { showToast('复制失败，请手动抄录', 'error'); }
+  };
+
   return (
     <Card className="overflow-hidden shadow-sm hover:shadow-md transition-shadow">
       <CardHeader className="bg-gray-50/50 border-b border-gray-100 flex items-center gap-2 px-4 py-3">
@@ -137,6 +239,10 @@ export default function RegisteredAccounts() {
           <h2 className="font-bold text-gray-900 text-base">注册账号</h2>
         </span>
         <span className="text-xs text-gray-400">家长/注册账号 · 重置后全设备下线、首次登录须改密</span>
+        <button onClick={openProvision} className="ml-auto shrink-0 flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-primary-600 hover:border-primary-300 transition-colors">
+          <UserPlus className="w-3.5 h-3.5" />
+          批量开通临时账号
+        </button>
       </CardHeader>
       <CardContent className="!p-4 space-y-3">
         <div className="relative max-w-sm">
@@ -273,6 +379,86 @@ export default function RegisteredAccounts() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {provisionOpen && (
+        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[calc(100dvh-32px)] overflow-y-auto">
+            <div className="px-4 py-3 border-b border-gray-100">
+              <h2 className="text-base font-bold text-gray-800">
+                {provisionStage === 'issued' ? '临时账号已开通（只显示一次）' : '批量开通临时账号 · 预览'}
+              </h2>
+              <p className="text-xs text-gray-500 mt-1">
+                {provisionStage === 'issued'
+                  ? '请立即复制保存并逐个私发家长；关掉弹窗后临时密码不再显示。家长首次登录须改用户名和密码。'
+                  : '以下为待开通名单，尚未生成账号和密码。确认后一次生成，临时密码只展示一次。'}
+              </p>
+            </div>
+            <div className="p-4 space-y-3">
+              {provisionLoading && provisionStage === 'preview' && provisionPreview.length === 0 ? (
+                <p className="text-sm text-gray-400 py-6 text-center">加载预览名单…</p>
+              ) : provisionError && provisionStage === 'preview' && provisionPreview.length === 0 ? (
+                <p className="text-sm text-rose-500 py-6 text-center">
+                  {provisionError}
+                  <button onClick={openProvision} className="ml-2 text-primary-600 hover:underline">重试</button>
+                </p>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-xs text-gray-400 border-b border-gray-100">
+                          <th className="font-semibold py-2 pr-3">学员</th>
+                          <th className="font-semibold py-2 pr-3 whitespace-nowrap">用户名</th>
+                          {provisionStage === 'issued' && <th className="font-semibold py-2 pr-3 whitespace-nowrap">临时密码</th>}
+                          {provisionStage === 'issued' && <th className="font-semibold py-2 pr-3 whitespace-nowrap">过期时间</th>}
+                          <th className="font-semibold py-2 whitespace-nowrap">状态</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {(provisionStage === 'issued' ? provisionIssued : provisionPreview).map((a, i) => (
+                          <tr key={a.account_id ?? a.student_id ?? a.id ?? a.username ?? i}>
+                            <td className="py-2 pr-3 font-medium text-gray-800">{provisionStudentLabel(a)}</td>
+                            <td className="py-2 pr-3 font-mono text-[13px] text-gray-700 whitespace-nowrap">{a.username || '（确认后生成）'}</td>
+                            {provisionStage === 'issued' && (
+                              <td className="py-2 pr-3 font-mono text-[13px] text-gray-800 whitespace-nowrap select-all">{provisionPassword(a) || '—'}</td>
+                            )}
+                            {provisionStage === 'issued' && (
+                              <td className="py-2 pr-3 text-gray-500 text-xs whitespace-nowrap">{provisionExpiry(a)}</td>
+                            )}
+                            <td className="py-2 text-gray-500 text-xs whitespace-nowrap">{provisionStatus(a) || (provisionStage === 'issued' ? '已开通' : '待开通')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {(provisionStage === 'issued' ? provisionIssued : provisionPreview).length === 0 && (
+                    <p className="text-sm text-gray-400 py-4 text-center">暂无待开通学员（在读学员均已有已设密账号，或后端名单为空）</p>
+                  )}
+                  {provisionError && <p className="text-rose-500 text-xs font-medium">{provisionError}</p>}
+                </>
+              )}
+              <div className="flex gap-3 pt-1">
+                {provisionStage === 'issued' ? (
+                  <>
+                    <button onClick={copyProvision} className="flex-1 flex items-center justify-center gap-1 text-sm px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:text-primary-600 hover:border-primary-300 transition-colors">
+                      {provisionCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                      {provisionCopied ? '已复制' : '复制全部清单'}
+                    </button>
+                    <Button type="button" onClick={closeProvision} className="flex-1">完成，关闭后不再显示</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button type="button" variant="outline" onClick={closeProvision} className="flex-1 bg-white">取消</Button>
+                    <Button type="button" onClick={confirmProvision} disabled={provisionLoading || provisionPreview.length === 0} className="flex-1">
+                      {provisionLoading ? '处理中...' : `确认开通 ${provisionPreview.length} 个临时账号`}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
