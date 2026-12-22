@@ -1190,7 +1190,7 @@ function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, 
             <ParentReportPreview report={editing ? { ...r, ...form } : r} />
           )}
 
-          {/* 四维评分（编辑字段，家长端五维在上方预览） */}
+          {/* 四维评分（内部编辑字段，赞扬鼓励版报告不向家长展示评分） */}
           <div className="grid grid-cols-4 gap-2">
             {SCORE_FIELDS.map((f) => (
               <div key={f.key} className="bg-gray-50 rounded-xl px-2 py-3 text-center">
