@@ -12,3 +12,9 @@ body {
 * {
   box-sizing: border-box;
 }
+
+/* 教材库 org 只读：隐藏全部写操作入口，编辑控件不可改（查看/切页/预览不受影响） */
+.tb-readonly [data-tb-write] { display: none !important; }
+.tb-readonly input:not([type="search"]),
+.tb-readonly textarea,
+.tb-readonly select { pointer-events: none; background-color: #f9fafb; }

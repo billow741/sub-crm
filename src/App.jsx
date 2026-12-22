@@ -43,7 +43,7 @@ const NAV_GROUPS = [
     { to: '/classes', label: '上课记录', icon: Calendar },
     { to: '/teachers', label: '教师管理', icon: GraduationCap, badge: 'teachersMgmt', teachersOnly: true },
     { to: '/stage-reports', label: '智能教研', icon: Sparkles, adminOnly: true },
-    { to: '/textbooks', label: '教材库', icon: Book },
+    { to: '/textbooks', label: '教材库', icon: Book, textbooksOnly: true },
   ] },
   { label: '财务', items: [
     { to: '/payments', label: '收付管理', icon: CreditCard, badge: 'payments' },
@@ -82,6 +82,7 @@ function Sidebar({ isOpen, setIsOpen }) {
   const userRole = getUserRole() || '';
   const canViewReports = userRole === 'admin' || userRole === 'org';
   const canViewTeachers = userRole === 'admin' || userRole === 'org';
+  const canViewTextbooks = userRole === 'admin' || userRole === 'org';
   const isAdmin = userRole === 'admin';
 
   // Close sidebar on route change on mobile
@@ -121,7 +122,7 @@ function Sidebar({ isOpen, setIsOpen }) {
 
         <nav className="flex-1 px-3 py-3 overflow-y-auto" aria-label="主导航">
           {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((item) => (!item.reportsOnly || canViewReports) && (!item.teachersOnly || canViewTeachers) && (!item.adminOnly || isAdmin));
+            const items = group.items.filter((item) => (!item.reportsOnly || canViewReports) && (!item.teachersOnly || canViewTeachers) && (!item.textbooksOnly || canViewTextbooks) && (!item.adminOnly || isAdmin));
             if (items.length === 0) return null;
             return (
               <div key={group.label} className="mb-3 last:mb-0">
@@ -231,6 +232,14 @@ function StageReportsRoute() {
   return <StageReports />;
 }
 
+// 教材库路由守卫（2026-12-22 教材 A+C）：admin 全通、org 只读（页面内隐藏全部
+// 写操作与 AI 设置），parent/teacher 直达 URL 弹回仪表盘。
+function TextbooksRoute() {
+  const role = getUserRole() || '';
+  if (role !== 'admin' && role !== 'org') return <Navigate to="/" replace />;
+  return <Textbooks />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -264,7 +273,7 @@ function App() {
                   <Route path="/organizations" element={<Organizations />} />
                   <Route path="/org-settlements" element={<OrgSettlements />} />
                   <Route path="/org-packages" element={<OrgPackages />} />
-                  <Route path="/textbooks" element={<Textbooks />} />
+                  <Route path="/textbooks" element={<TextbooksRoute />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
