@@ -703,6 +703,33 @@ export const settingsOps = {
 };
 
 // ============================================
+// AI 设置（settings/ai，2026-12-22 真生效）
+// 教材库与智能教研共用一份服务端配置：DB 优先，清除后回落 env。
+// GET data {configured, source, base_url, model, api_key_set,
+//   encryption_ready, updated_at}；密钥只写不读、永不回显。
+// PUT/POST test body {base_url, model, api_key?}：api_key 留空不下发
+//   = 保留已存密钥；换 endpoint 未填新密钥后端 400，加密未就绪 501。
+// ============================================
+export const aiSettingsOps = {
+  get: async () => {
+    const result = await request('/settings/ai');
+    return result.data ?? result;
+  },
+  save: async (body) => {
+    const result = await request('/settings/ai', { method: 'PUT', body });
+    return result.data ?? result;
+  },
+  test: async (body) => {
+    const result = await request('/settings/ai/test', { method: 'POST', body });
+    return result.data ?? result;
+  },
+  remove: async () => {
+    const result = await request('/settings/ai', { method: 'DELETE' });
+    return result?.data ?? result;
+  },
+};
+
+// ============================================
 // 机构管理相关操作
 // ============================================
 export const organizationOps = {

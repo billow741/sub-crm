@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   Book, FileText, Upload, Sparkles, Loader, CheckCircle, XCircle, 
   Trash2, Plus, Edit3, Save, Eye, RefreshCw, AlertCircle, 
-  ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, Play, CheckCheck, BookOpen, Camera
+  ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, CheckCheck, BookOpen, Camera
 } from 'lucide-react';
 import { request, API_BASE_URL, authHeaders, notifyUnauthorized } from '../store/api';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
-import PasswordInput from '../components/PasswordInput';
+import AiSettingsModal from '../components/AiSettingsModal';
 import { showToast } from '../components/toast';
 import { parseBase64Payload } from '../utils/imagePayload';
 
@@ -21,7 +21,7 @@ export default function Textbooks() {
   const [loadingUnits, setLoadingUnits] = useState(false);
   const [selectedUnitNum, setSelectedUnitNum] = useState(null);
   const [unitDetail, setUnitDetail] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [, setLoadingDetail] = useState(false);
 
   // R2 切图列表与本地渲染
   const [r2Pages, setR2Pages] = useState([]);
@@ -41,7 +41,7 @@ export default function Textbooks() {
   const [showBooksManage, setShowBooksManage] = useState(false);
   const [showBatchBookModal, setShowBatchBookModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [showLlmSettingsModal, setShowLlmSettingsModal] = useState(false);
+  const [showAiSettingsModal, setShowAiSettingsModal] = useState(false);
   const [previewImageModal, setPreviewImageModal] = useState(null);
 
   // 预览大图上一张/下一张切换
@@ -90,29 +90,7 @@ export default function Textbooks() {
     return acc;
   }, {});
 
-  // AI 模型设置：密钥由服务端托管（Worker env 注入），前端永不持有/下发 apiKey（包A止血）。
-  // 本地只存 provider/baseUrl/model 偏好记录；旧 localStorage 里的密钥读到即清除。
-  const [llmConfig, setLlmConfig] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sb_llm_config');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const { apiKey: _dropped, ...rest } = parsed || {};
-        if (_dropped) localStorage.setItem('sb_llm_config', JSON.stringify(rest));
-        return { provider: 'nvidia', baseUrl: '', model: '', ...rest, apiKey: '' };
-      }
-    } catch {}
-    return { provider: 'nvidia', baseUrl: '', apiKey: '', model: '' };
-  });
-
-  const saveLlmConfig = (newCfg) => {
-    const { apiKey: _dropped, ...rest } = newCfg || {};
-    const clean = { ...rest, apiKey: '' };
-    setLlmConfig(clean);
-    try {
-      localStorage.setItem('sb_llm_config', JSON.stringify(rest));
-    } catch {}
-  };
+  // AI 设置：教材库与智能教研共用服务端配置（AiSettingsModal），前端不存本地副本。
 
   // 加载教材列表
   useEffect(() => {
@@ -322,7 +300,7 @@ export default function Textbooks() {
     try {
       const resp = await request(`/textbooks/unit-pages/${code}/${unitNum}?_t=${Date.now()}`);
       setR2Pages(resp.data?.pages || []);
-    } catch (e) {
+    } catch {
       setR2Pages([]);
     }
     setLoadingPages(false);
@@ -554,10 +532,7 @@ export default function Textbooks() {
     if (!confirm(`确定删除第 ${pageNum} 页切图吗？`)) return;
     try {
       if (key) {
-        throw new Error('任意 R2 key 删除已下线（A方案），请用教材页受限删除'); await request('/textbooks/delete-r2-key', {
-          method: 'POST',
-          body: JSON.stringify({ key })
-        });
+        throw new Error('任意 R2 key 删除已下线（A方案），请用教材页受限删除');
       } else {
         await request(`/textbooks/page-img/${selectedBookCode}/${selectedUnitNum}/${pageNum}`, {
           method: 'DELETE'
@@ -691,8 +666,8 @@ export default function Textbooks() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => setShowLlmSettingsModal(true)} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800">
-            <Sparkles className="w-4 h-4 mr-1.5" /> AI 模型设置
+          <Button variant="outline" size="sm" onClick={() => setShowAiSettingsModal(true)} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800">
+            <Sparkles className="w-4 h-4 mr-1.5" /> AI 设置
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="border-primary-200 text-primary-700 hover:bg-primary-50">
             <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
@@ -1866,7 +1841,6 @@ export default function Textbooks() {
           bookCode={selectedBookCode}
           bookName={selectedBook?.name || selectedBookCode}
           bookSchema={selectedBook?.content_schema}
-          llmConfig={llmConfig}
           onSync={() => selectBook(selectedBookCode)}
           onClose={() => {
             setShowBatchBookModal(false);
@@ -1875,13 +1849,9 @@ export default function Textbooks() {
         />
       )}
 
-      {/* AI 视觉模型设置 Modal */}
-      {showLlmSettingsModal && (
-        <LlmSettingsModal
-          config={llmConfig}
-          onSave={saveLlmConfig}
-          onClose={() => setShowLlmSettingsModal(false)}
-        />
+      {/* AI 设置（与智能教研共用同一弹窗/同一服务端配置） */}
+      {showAiSettingsModal && (
+        <AiSettingsModal onClose={() => setShowAiSettingsModal(false)} />
       )}
 
       {/* 教材库管理 Modal */}
@@ -2022,14 +1992,13 @@ const DEFAULT_OUTLINES = {
   ]
 };
 
-function BatchBookImportModal({ bookCode, bookName, bookSchema, llmConfig, onSync, onClose }) {
+function BatchBookImportModal({ bookCode, bookName, bookSchema, onSync, onClose }) {
   const [pdfDoc, setPdfDoc] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
   
   // Oxford Phonics World 及其他按 Unit 划分的教材
   const isOxfordPhonics = bookCode?.startsWith('OPW') || bookName?.toLowerCase().includes('oxford phonics');
   const isLessonStructure = !isOxfordPhonics && (bookSchema?.structure_type === 'lesson' || (!bookSchema?.structure_type && bookCode?.startsWith('WE-P')));
-  const isPhonics = bookCode?.startsWith('WE-P') || bookSchema?.type === 'phonics' || isOxfordPhonics;
   const [pageOffset, setPageOffset] = useState(bookCode?.startsWith('WE') ? 0 : (isOxfordPhonics ? 0 : 2));
   const [previewThumbnail, setPreviewThumbnail] = useState(null);
   const [previewingPdfPage, setPreviewingPdfPage] = useState(bookCode?.startsWith('WE') ? 6 : (isOxfordPhonics ? 4 : 4));
@@ -2118,7 +2087,7 @@ A Day at the Beach ... 10`
       const line = rawLines[i].trim();
       // 如果下一行是单独的页码或页码范围（如 126 或 126-128），与上一行标题自动智能合并
       if (i < rawLines.length - 1 && /^\d+(?:\s*[-~至到]\s*\d+)?$/.test(rawLines[i + 1].trim())) {
-        lines.push(line.replace(/[\s\.\-_…·]+$/, '') + ' ... ' + rawLines[i + 1].trim());
+        lines.push(line.replace(/[\s.\-_…·]+$/, '') + ' ... ' + rawLines[i + 1].trim());
         i++;
       } else {
         lines.push(line);
@@ -2133,8 +2102,8 @@ A Day at the Beach ... 10`
       const line = lines[i];
       if (/^(?:table\s*of\s*contents|contents|scope|sequence|syllabus|reading)/i.test(line) && line.length < 35) continue;
 
-      const rangeMatch = line.match(/^(.+?)[\s\.\-_~至到]+(\d+)\s*[-~至到]\s*(\d+)$/);
-      const singlePageMatch = !rangeMatch && line.match(/^(.+?)(?:[\s\.\-_…·]{2,}|\s+)(\d+)$/);
+      const rangeMatch = line.match(/^(.+?)[\s.\-_~至到]+(\d+)\s*[-~至到]\s*(\d+)$/);
+      const singlePageMatch = !rangeMatch && line.match(/^(.+?)(?:[\s.\-_…·]{2,}|\s+)(\d+)$/);
 
       let title = line;
       let pFrom = curPage;
@@ -2154,7 +2123,7 @@ A Day at the Beach ... 10`
         curPage += pCount;
       }
 
-      title = title.replace(/^(?:Unit|Lesson|Story|Chapter|Part)?\s*\d+[\.\s:：\-]+/, '').replace(/[\.\-_…·]+$/, '').trim();
+      title = title.replace(/^(?:Unit|Lesson|Story|Chapter|Part)?\s*\d+[.\s:：-]+/, '').replace(/[.\-_…·]+$/, '').trim();
 
       if (title) {
         const uNum = list.length + 1;
@@ -2286,7 +2255,7 @@ A Day at the Beach ... 10`
           const idx = fullPageText.indexOf(identifier);
           if (idx !== -1) {
             const snippet = fullPageText.substring(idx + identifier.length, idx + identifier.length + 45).trim();
-            const cleanTitle = snippet.split(/[\r\n\.\?]/)[0]?.trim();
+            const cleanTitle = snippet.split(/[\r\n.?]/)[0]?.trim();
             if (cleanTitle && cleanTitle.length > 2 && cleanTitle.length < 35) {
               title = `${identifier}: ${cleanTitle}`;
             } else {
@@ -2367,7 +2336,7 @@ A Day at the Beach ... 10`
           if (pText.trim()) {
             tocText += `\n--- Page ${p} ---\n` + pText;
           }
-        } catch (e) {}
+        } catch { /* 单页处理失败则跳过该页 */ }
 
         const viewport = page.getViewport({ scale: 1.1 });
         const canvas = document.createElement('canvas');
@@ -2426,7 +2395,7 @@ A Day at the Beach ... 10`
       let json = {};
       try {
         json = await resp.json();
-      } catch (pe) {
+      } catch {
         throw new Error('服务器响应异常');
       }
 
@@ -2519,7 +2488,7 @@ A Day at the Beach ... 10`
             foundTocPage = p;
             break;
           }
-        } catch (e) {}
+        } catch { /* 单页处理失败则跳过该页 */ }
       }
       setTocStartPage(foundTocPage);
       setTocEndPage(Math.min(doc.numPages, foundTocPage + 2));
@@ -2733,7 +2702,7 @@ A Day at the Beach ... 10`
             const textObj = await page.getTextContent();
             const pageStr = textObj.items.map(it => it.str).filter(Boolean).join(' ');
             if (pageStr.trim()) unitTextContent += `\n[Page ${p - pageOffset}]: ${pageStr}`;
-          } catch (te) {}
+          } catch { /* 单页文本提取失败则跳过该页 */ }
         }
         if (unitTextContent.trim()) {
           fd.append('unit_text', unitTextContent.trim());
@@ -2771,7 +2740,7 @@ A Day at the Beach ... 10`
                 try {
                   const fetched = await fetch(t.url);
                   b = await fetched.blob();
-                } catch {}
+                } catch { /* 缩略图拉取失败则跳过该图 */ }
               }
               if (b) {
                 fd.append('images', b, `page-${String(t.pageNum).padStart(2, '0')}.jpg`);
@@ -2865,12 +2834,6 @@ A Day at the Beach ... 10`
     }
   };
 
-  // 一键两步走 (切片 + AI 提取)
-  const handleStartOutlineExtraction = async () => {
-    await handleSliceOutlineUnits();
-    await handleStartAiExtraction();
-  };
-
   // 全部保存入库 (支持纯切片大纲入库，也支持带AI知识点的全量入库)
   // shouldClose: 为 true 时保存后关闭窗口，为 false 时保存但保留窗口以便继续进行批量 AI 提取
   const handleCommitAll = async (shouldClose = false) => {
@@ -2943,7 +2906,7 @@ A Day at the Beach ... 10`
       let json;
       try {
         json = JSON.parse(text);
-      } catch (pe) {
+      } catch {
         showToast('保存失败: 服务器响应异常 (' + text.substring(0, 100) + ')', 'error');
         setSavingAll(false);
         return;
@@ -2976,8 +2939,6 @@ A Day at the Beach ... 10`
     }
     setSavingAll(false);
   };
-
-  const successCount = outline.filter(u => u.status === 'success').length;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
@@ -4134,388 +4095,6 @@ function BooksManageModal({ books, onClose }) {
                 </div>
               ))}
             </div>
-          </div>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ============================================================
-// ⚙️ AI 视觉大模型设置 Modal (支持自由手动修改、实时拉取模型列表与连通性测试)
-// ============================================================
-const LLM_PRESETS = [
-  {
-    id: 'nvidia',
-    name: 'NVIDIA NIM (推荐 · 多模型自由切换)',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    model: 'minimaxai/minimax-m3.1-flash',
-    desc: 'NVIDIA 开发者平台，支持自由填入/切换任何官方开源或商用模型，响应极速'
-  },
-  {
-    id: 'gemini',
-    name: 'Google Gemini 2.0 Flash (推荐视觉OCR · 免费极速)',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.0-flash',
-    desc: '谷歌最新多模态视觉模型，支持扫描版高分辨率图片直接识别，速度极快'
-  },
-  {
-    id: 'zhipu',
-    name: '智谱 GLM-4V-Flash (国产视觉 · 免费额度)',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4v-flash',
-    desc: 'glm-4v-flash 提供免费调用额度，中英文教材识别与释义准确'
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI (GPT-4o)',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
-    desc: '业界顶级多模态视觉大模型 (支持 gpt-4o / gpt-4o-mini)，需自备 OpenAI Key'
-  },
-  {
-    id: 'qwen',
-    name: '阿里通义千问 Qwen-VL',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-vl-plus',
-    desc: '阿里云通义千问视觉大模型，识别速度快'
-  },
-  {
-    id: 'custom',
-    name: '自定义 OpenAI 兼容接口',
-    baseUrl: '',
-    model: '',
-    desc: '支持任何兼容 OpenAI 协议的自建或第三方中转服务'
-  }
-];
-
-const NVIDIA_RECOMMENDED_MODELS = [
-  { id: 'minimaxai/minimax-m3.1-flash', label: 'MiniMax M3.1 Flash (文本/极速)', badge: '文本极速' },
-  { id: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super-VL (视觉大模型)', badge: '视觉多模态' },
-  { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash (中文/推理)', badge: '中文推理' },
-  { id: 'google/gemma-3-12b-it', label: 'Gemma 3 12B (轻量多模态)', badge: '轻量多模态' },
-  { id: 'meta/llama-3.2-11b-vision-instruct', label: 'Llama 3.2 11B Vision (经典视觉)', badge: '经典视觉' },
-  { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (超长文本)', badge: '长文本' }
-];
-
-function LlmSettingsModal({ config, onSave, onClose }) {
-  const [form, setForm] = useState({ ...config });
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null); // { success: bool, msg: string }
-  const [fetchingModels, setFetchingModels] = useState(false);
-  const [availableModels, setAvailableModels] = useState([]);
-  const [modelFilter, setModelFilter] = useState('');
-  const [showModelPicker, setShowModelPicker] = useState(false);
-
-  // 切换预设
-  const handleSelectPreset = (preset) => {
-    if (preset.id === 'custom') {
-      setForm(prev => ({ ...prev, provider: 'custom' }));
-    } else {
-      setForm(prev => ({
-        ...prev,
-        provider: preset.id,
-        baseUrl: preset.baseUrl,
-        model: preset.model || prev.model
-      }));
-    }
-    setTestResult(null);
-  };
-
-  // 实时从当前提供商 API 拉取可用模型列表
-  const handleFetchModels = async () => {
-    setFetchingModels(true);
-    setTestResult(null);
-    try {
-      // 服务端托管：不带 base_url/api_key 覆盖参数（后端拒绝覆盖，密钥永不经浏览器）
-      const resp = await fetch(`${API_BASE_URL}/textbooks/llm-models`, {
-        headers: authHeaders()
-      });
-      if (resp.status === 401) notifyUnauthorized();
-      const json = await resp.json();
-      if (json.data) {
-        const list = Array.isArray(json.data) ? json.data : (json.data.data || []);
-        const modelIds = list.map(m => typeof m === 'string' ? m : (m.id || m.name)).filter(Boolean);
-        setAvailableModels(modelIds);
-        setShowModelPicker(true);
-      } else {
-        showToast('获取模型列表失败: ' + (json.error?.message || '未知错误'), 'error');
-      }
-    } catch (e) {
-      showToast('获取模型列表失败: ' + e.message, 'error');
-    } finally {
-      setFetchingModels(false);
-    }
-  };
-
-  // 测试连接性 (未填 Key 时自动使用服务端预置配置)
-  const handleTestConnection = async () => {
-    setTesting(true);
-    setTestResult(null);
-
-    try {
-      const resp = await fetch(`${API_BASE_URL}/textbooks/test-llm`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders()
-        },
-        body: JSON.stringify({}) // 测试服务端托管配置，不下发任何密钥/覆盖参数
-      });
-      if (resp.status === 401) notifyUnauthorized();
-      const json = await resp.json();
-
-      if (json.data?.success) {
-        const keyInfo = '服务端托管密钥';
-        setTestResult({
-          success: true,
-          msg: `✅ 连接成功！(使用: ${keyInfo})\n响应耗时: ${json.data.elapsed_ms}ms\n生效模型: ${json.data.model}\n模型回复: "${json.data.reply}"`
-        });
-      } else {
-        setTestResult({
-          success: false,
-          msg: `❌ 测试失败: ${json.error?.message || '未知错误'}`
-        });
-      }
-    } catch (e) {
-      setTestResult({
-        success: false,
-        msg: `❌ 网络异常: ${e.message}`
-      });
-    }
-    setTesting(false);
-  };
-
-  const handleSave = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    onSave({ ...form, apiKey: '' });
-    showToast('✅ 本地偏好已保存。密钥与生效模型由服务端托管，此处选择仅作本地记录、不下发。', 'success');
-    onClose();
-  };
-
-  const filteredModels = availableModels.filter(m => !modelFilter || m.toLowerCase().includes(modelFilter.toLowerCase()));
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <Card className="w-full max-w-3xl shadow-2xl border-0 overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <CardHeader className="px-6 py-4 border-b border-indigo-100 bg-indigo-50/50 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-700 font-bold border border-indigo-200">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-gray-900">AI 大模型配置中心</h2>
-              <p className="text-xs text-gray-500 font-medium">密钥与生效模型由服务端托管；此处仅记录本地偏好，测试连接测的是服务端配置</p>
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onClose} className="w-8 h-8 p-0 rounded-full bg-white hover:bg-gray-100">
-            <X className="w-5 h-5 text-gray-500" />
-          </Button>
-        </CardHeader>
-
-        {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-white">
-          {/* 预设平台快速切换 */}
-          <div className="space-y-3">
-            <label className="block text-sm font-bold text-gray-900">1. 选择模型服务商</label>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {LLM_PRESETS.map(p => {
-                const isSelected = form.provider === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(p)}
-                    className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between ${
-                      isSelected
-                        ? 'bg-indigo-50 border-indigo-500 shadow-md ring-2 ring-indigo-500/20 transform scale-[1.02]'
-                        : 'bg-white border-gray-200 hover:border-indigo-300 hover:shadow-sm'
-                    }`}
-                  >
-                    <div>
-                      <div className={`text-sm font-bold mb-1.5 ${isSelected ? 'text-indigo-900' : 'text-gray-800'}`}>
-                        {p.name}
-                      </div>
-                      <div className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{p.desc}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 详细参数配置 */}
-          <div className="space-y-4 p-5 bg-gray-50 rounded-xl border border-gray-200 shadow-inner">
-            <label className="block text-sm font-bold text-gray-900 mb-2">2. 配置模型接口参数 (支持手动任意修改)</label>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                API Base URL (接口地址)
-              </label>
-              <input
-                type="text"
-                value={form.baseUrl || ''}
-                onChange={e => setForm({ ...form, baseUrl: e.target.value })}
-                placeholder="如 https://integrate.api.nvidia.com/v1"
-                className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
-                required
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-gray-700">
-                  Model Name (模型名称 · 允许自由手动更改)
-                </label>
-                <button
-                  type="button"
-                  onClick={handleFetchModels}
-                  disabled={fetchingModels}
-                  className="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  title="实时从当前 API 接口查询有哪些最新可用模型"
-                >
-                  <RefreshCw className={`w-3 h-3 ${fetchingModels ? 'animate-spin' : ''}`} />
-                  <span>{fetchingModels ? '正在拉取...' : '🔍 实时获取 API 可用模型'}</span>
-                </button>
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={form.model || ''}
-                  onChange={e => setForm({ ...form, model: e.target.value })}
-                  placeholder="可在此自由输入任何模型名称，如 meta/llama-3.2-11b-vision-instruct"
-                  className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
-                  required
-                />
-              </div>
-
-              {/* 实时获取到的模型列表抽屉/折叠区 */}
-              {showModelPicker && availableModels.length > 0 && (
-                <div className="mt-3 p-3 bg-white border border-indigo-200 rounded-xl shadow-xs space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-indigo-900">
-                      📋 接口返回的实时可用模型 (共 {availableModels.length} 个，点击一键填入):
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowModelPicker(false)}
-                      className="text-gray-400 hover:text-gray-600 text-xs"
-                    >
-                      收起 ✕
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={modelFilter}
-                    onChange={e => setModelFilter(e.target.value)}
-                    placeholder="按名称关键词快速过滤模型 (如 vision, flash, llama)..."
-                    className="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                  />
-                  <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 pr-1 pt-1">
-                    {filteredModels.slice(0, 40).map(mId => (
-                      <button
-                        key={mId}
-                        type="button"
-                        onClick={() => {
-                          setForm(prev => ({ ...prev, model: mId }));
-                          setTestResult(null);
-                        }}
-                        className={`text-[11px] px-2 py-1 rounded-md border font-mono transition-colors text-left ${
-                          form.model === mId
-                            ? 'bg-indigo-600 text-white border-indigo-700 font-bold'
-                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-indigo-50 hover:border-indigo-300'
-                        }`}
-                      >
-                        {mId}
-                      </button>
-                    ))}
-                    {filteredModels.length === 0 && (
-                      <span className="text-xs text-gray-400 py-1">未找到匹配的模型</span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* 常用 NVIDIA 推荐模型快捷填入标签 */}
-              <div className="mt-2.5">
-                <div className="text-[11px] text-gray-500 font-medium mb-1.5 flex items-center gap-1">
-                  <span>⚡ 常用推荐模型（点击一键填入，也可手动自由编辑修改）：</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {NVIDIA_RECOMMENDED_MODELS.map(rm => (
-                    <button
-                      key={rm.id}
-                      type="button"
-                      onClick={() => {
-                        setForm(prev => ({ ...prev, model: rm.id }));
-                        setTestResult(null);
-                      }}
-                      className={`text-[11px] px-2.5 py-1 rounded-lg border font-mono transition-all ${
-                        form.model === rm.id
-                          ? 'bg-indigo-50 border-indigo-500 text-indigo-700 font-bold shadow-2xs'
-                          : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:bg-gray-50'
-                      }`}
-                      title={rm.label}
-                    >
-                      <span>{rm.id}</span>
-                      <span className="ml-1 text-[10px] text-gray-400 font-sans">({rm.badge})</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-gray-700">API Key (密钥)</span>
-                <Badge variant="secondary" className="text-[10px] bg-gray-200 text-gray-600 border-0">服务端托管 · 前端不持有密钥</Badge>
-              </label>
-              <PasswordInput
-                
-                value={form.apiKey || ''}
-                onChange={e => setForm({ ...form, apiKey: e.target.value })}
-                placeholder="密钥由服务端托管，无需也不可在此填写" disabled
-                className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-shadow"
-              />
-            </div>
-          </div>
-
-          {/* 连通性测试结果 */}
-          {testResult && (
-            <div className={`p-4 rounded-xl text-sm font-mono whitespace-pre-wrap border ${
-              testResult.success ? 'bg-success-50 border-success-200 text-success-800' : 'bg-danger-50 border-danger-200 text-danger-800'
-            }`}>
-              {testResult.msg}
-            </div>
-          )}
-        </div>
-        
-        {/* Footer Buttons */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 bg-gray-50 shrink-0">
-          <Button
-            variant="outline"
-            type="button"
-            onClick={handleTestConnection}
-            disabled={testing}
-            className="border-indigo-300 text-indigo-700 hover:bg-indigo-50 bg-white"
-          >
-            {testing ? <Loader className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
-            {testing ? '正在测试连接...' : '🧪 测试连接'}
-          </Button>
-
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" onClick={onClose}>
-              取消
-            </Button>
-            <Button
-              type="button"
-              onClick={handleSave}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md cursor-pointer"
-            >
-              <Save className="w-4 h-4 mr-2" />
-              保存配置并生效
-            </Button>
           </div>
         </div>
       </Card>
