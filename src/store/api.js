@@ -136,6 +136,8 @@ export async function request(endpoint, options = {}) {
     if (salaryToken) headers['X-Salary-Token'] = salaryToken;
   }
   const config = { credentials: 'include', ...options, headers };
+  // 性能 P0：任何写操作清参考数据/todos 缓存（同标签页口径即时一致）
+  if (config.method && config.method !== 'GET') clearRefCache();
 
   if (config.body && typeof config.body === 'object') {
     config.body = JSON.stringify(config.body);
@@ -219,14 +221,29 @@ export async function fetchAllPages(endpoint, params = {}, pick = (r) => r.data?
   return { rows: all, firstResult };
 }
 
+// 性能 P0：参考数据/todos 60s 内存缓存 + in-flight 去重（切页不重复全量拉取）。
+// 写操作由 request() 统一清缓存；失败不缓存（错误态照常抛给调用方）。
+const _refCache = new Map();
+export function clearRefCache() { _refCache.clear(); }
+export function cachedRef(key, loader, ttlMs = 60000) {
+  const hit = _refCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = Promise.resolve().then(loader).catch((e) => {
+    if (_refCache.get(key)?.promise === promise) _refCache.delete(key);
+    throw e;
+  });
+  _refCache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
 // ============================================
 // 学生相关操作
 // ============================================
 export const studentOps = {
-  getAll: async (params = {}) => {
+  getAll: async (params = {}) => cachedRef(`students:${JSON.stringify(params)}`, async () => {
     const { rows } = await fetchAllPages('/students', { page_size: 1000, ...params });
     return rows;
-  },
+  }),
   getById: async (id) => {
     const result = await request(`/students/${id}`);
     return result.data;
@@ -288,10 +305,10 @@ export const packageOps = {
     const result = await request(`/packages/student/${studentId}`);
     return result.data?.data || result.data || [];
   },
-  getAll: async () => {
+  getAll: async () => cachedRef('packages', async () => {
     const result = await request('/packages');
     return result.data?.data || result.data || [];
-  },
+  }),
   add: async (studentId, pkg) => {
     // 使用正确的路由: /packages/student/:student_id
     const result = await request(`/packages/student/${studentId}`, {
@@ -336,6 +353,13 @@ export const classOps = {
   // Returns full response including pagination meta
   // 分页/搜索契约（与后端协调）：page / pageSize / search；同时带 page_size 兼容旧后端。
   // extraParams 可含 org_id/status/teacher/date_from/date_to/feedback/sort，后端不支持时由调用方兜底。
+  // 性能 P0：KPI 计数后端回数（count_only），不再拉全量行数个数
+  getCount: async (params = {}) => {
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+    const query = new URLSearchParams({ ...clean, count_only: 1 }).toString();
+    const result = await request(`/classes?${query}`);
+    return result.data?.total ?? result.total ?? null;
+  },
   getPage: async (page = 1, pageSize = 20, extraParams = {}) => {
     const clean = Object.fromEntries(Object.entries(extraParams).filter(([, v]) => v !== '' && v != null));
     const queryParams = { page, pageSize, page_size: pageSize, ...clean };
@@ -447,11 +471,10 @@ export const hourChangeOps = {
 // 教师相关操作
 // ============================================
 export const teacherOps = {
-  getAll: async (params = {}) => {
-    // org_id 等过滤参数原样透传（后端教师列表按 org_id 过滤）
+  getAll: async (params = {}) => cachedRef(`teachers:${JSON.stringify(params)}`, async () => {
     const { rows } = await fetchAllPages('/teachers', params);
     return rows;
-  },
+  }),
   getById: async (id) => {
     const result = await request(`/teachers/${id}`);
     return result.data;
@@ -639,8 +662,10 @@ export async function getTodayClasses() {
 
 // 待办聚合（包E）：失败抛错由调用方显错误态，绝不回假 0
 export async function getTodos() {
-  const result = await request('/dashboard/todos');
-  return result.data;
+  return cachedRef('todos', async () => {
+    const result = await request('/dashboard/todos');
+    return result.data;
+  });
 }
 
 // ============================================
@@ -675,12 +700,12 @@ export const settingsOps = {
 // 机构管理相关操作
 // ============================================
 export const organizationOps = {
-  getAll: async (params = {}) => {
+  getAll: async (params = {}) => cachedRef(`orgs:${JSON.stringify(params)}`, async () => {
     const query = new URLSearchParams(params).toString();
     const endpoint = query ? `/organizations?${query}` : '/organizations';
     const result = await request(endpoint);
     return result.data?.data || result.data || [];
-  },
+  }),
   getById: async (id) => {
     const result = await request(`/organizations/${id}`);
     return result.data;
@@ -999,3 +1024,17 @@ export const commsOps = {
     return result.data?.data || result.data;
   },
 };
+
+// 性能 P0：评估按本页课程批量取（class_ids），替代全量拉取
+export async function getAssessmentsByClassIds(classIds) {
+  const ids = [...new Set((classIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return [];
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  const parts = await Promise.all(chunks.map(async (chunk) => {
+    const query = new URLSearchParams({ class_ids: chunk.join(','), page_size: 500 }).toString();
+    const result = await request(`/assessments?${query}`);
+    return result.data?.data || result.data || [];
+  }));
+  return parts.flat();
+}

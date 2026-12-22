@@ -9,7 +9,7 @@ import { escapeHtml as esc, newIdempotencyKey } from '../utils/escapeHtml';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
-import { fetchAllPages } from '../store/api';
+import { getAssessmentsByClassIds } from '../store/api';
 import { showToast } from '../components/toast';
 import { hasFeedback, hasFeedbackBody, hasAnyScore, scoreList, feedbackState } from '../utils/feedback';
 
@@ -95,47 +95,47 @@ function Classes({ forceOrgId } = {}) {
       const fullSet = hasQuickFilter || !!debouncedSearch;
       let classesData;
       let total = null;
-      const [studentsData, packagesData, ignores] = await Promise.all([
-        studentOps.getAll(),
-        packageOps.getAll(),
-        loadAlertIgnores()
-      ]);
-      setIgnoredFeedbackIds(ignores.overdueFeedback);
-      if (fullSet) {
-        classesData = await classOps.getAll(classParams);
-      } else {
-        const res = await classOps.getPage(currentPage, pageSize, { ...classParams, sort: sortBy });
-        classesData = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-        total = res?.pagination?.total ?? null;
-        // KPI/欠反馈计数走后端筛选 total；后端未支持时不编数，显 — / 不显数字
-        const orgParam = selectedOrg ? { org_id: selectedOrg } : {};
-        const countOf = async (params) => {
-          try { const r = await classOps.getPage(1, 1, { ...orgParam, ...params }); return r?.pagination?.total ?? null; }
-          catch { return null; }
-        };
-        // 欠反馈 KPI：后端参数是 feedback_status（旧写法 feedback=missing 被忽略、
-        // 返回全量 total，2026-12-21 误显 516）。口径同仪表盘：已完课+昨日及更早
-        // +反馈未完整（五维+正文），再扣已忽略报错的课。
-        const yday = new Date(); yday.setDate(yday.getDate() - 1);
-        const countMissing = async () => {
-          try {
-            const r = await classOps.getPage(1, 10000, { ...orgParam,
-              status: 'completed', date_to: localDateKey(yday), feedback_status: 'missing' });
-            const rows = Array.isArray(r?.data) ? r.data : [];
-            return rows.filter((c) => !ignores.overdueFeedback.has(Number(c.id))).length;
-          } catch { return null; }
-        };
-        const [missCount, completedCount, inProgressCount] = await Promise.all([
-          countMissing(), countOf({ status: 'completed' }), countOf({ status: 'in_progress' }),
+      // 性能 P0：参考数据（60s 缓存）与课程/计数/机构一轮并行，不再串行瀑布
+      const orgParam = selectedOrg ? { org_id: selectedOrg } : {};
+      const yday = new Date(); yday.setDate(yday.getDate() - 1);
+      const countOf = async (params) => {
+        try { return await classOps.getCount({ ...orgParam, ...params }); }
+        catch { return null; }
+      };
+      const [studentsData, packagesData, ignores, orgsResult, classesResult, countsResult] =
+        await Promise.all([
+          studentOps.getAll(),
+          packageOps.getAll(),
+          loadAlertIgnores(),
+          organizationOps.getAll().then((d) => ({ ok: true, d })).catch((e) => ({ ok: false, e })),
+          fullSet
+            ? classOps.getAll(classParams).then((d) => ({ d, total: null }))
+            : classOps.getPage(currentPage, pageSize, { ...classParams, sort: sortBy })
+                .then((res) => ({ d: Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []),
+                  total: res?.pagination?.total ?? null })),
+          fullSet ? Promise.resolve(null) : Promise.all([
+            // 欠反馈 KPI 后端回数并扣已忽略（口径同仪表盘）
+            countOf({ status: 'completed', date_to: localDateKey(yday),
+              feedback_status: 'missing', exclude_ignored_alert: 'overdue_feedback' }),
+            countOf({ status: 'completed' }),
+            countOf({ status: 'in_progress' }),
+          ]),
         ]);
-        setServerMissingCount(missCount);
-        setServerStatusCounts({ completed: completedCount, in_progress: inProgressCount });
+      setIgnoredFeedbackIds(ignores.overdueFeedback);
+      classesData = classesResult.d;
+      total = classesResult.total;
+      if (countsResult) {
+        setServerMissingCount(countsResult[0]);
+        setServerStatusCounts({ completed: countsResult[1], in_progress: countsResult[2] });
       }
+      if (orgsResult.ok) setOrgs(Array.isArray(orgsResult.d) ? orgsResult.d : []);
+      else warnings.push(`机构列表加载失败，所属机构可能显示为未知：${orgsResult.e.message || '未知错误'}`);
       if (!fullSet && Array.isArray(classesData) && classesData.length === 0 && currentPage > 1 && total > 0) { setCurrentPage(currentPage - 1); return; }
       setServerTotal(total);
 
       try {
-        const { rows: aData } = await fetchAllPages('/assessments', { page_size: 1000 });
+        const aData = await getAssessmentsByClassIds(
+          (Array.isArray(classesData) ? classesData : []).map((c) => c.id));
         setAssessments(Array.isArray(aData) ? aData : []);
       } catch(e) { warnings.push(`评估报告加载失败，欠反馈/报告口径可能不准：${e.message || '未知错误'}`); }
 
@@ -169,12 +169,6 @@ function Classes({ forceOrgId } = {}) {
       setStudents(normalizedStudents);
       setPackages(Array.isArray(packagesData) ? packagesData : []);
 
-      try {
-        const orgsData = await organizationOps.getAll();
-        setOrgs(Array.isArray(orgsData) ? orgsData : []);
-      } catch (e) {
-        warnings.push(`机构列表加载失败，所属机构可能显示为未知：${e.message || '未知错误'}`);
-      }
       setLoadWarnings(warnings);
     } catch (err) {
       console.error('Load error:', err);

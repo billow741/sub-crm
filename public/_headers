@@ -10,3 +10,7 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# 性能 P0：Vite 哈希资源一年 immutable（文件名带内容哈希，换版自动换名）
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

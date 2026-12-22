@@ -1,29 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import SessionGate from './components/SessionGate';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { ToastHost } from './components/toast';
 import { LayoutDashboard, BarChart2, Users, CreditCard, Settings, Calendar, GraduationCap, CalendarDays, Building2, Receipt, Package, Book, Menu, X, Inbox, MessageSquare, KeyRound, LogOut, Share2 } from 'lucide-react';
 
-import Dashboard from './pages/Dashboard';
-import Leads from './pages/Leads';
-import Comms from './pages/Comms';
-import Students from './pages/Students';
-import StudentDetail from './pages/StudentDetail';
-import Payments from './pages/Payments';
-import SettingsPage from './pages/Settings';
-import Classes from './pages/Classes';
-import Teachers from './pages/Teachers';
-import TeacherShare from './pages/TeacherShare';
-import Schedule from './pages/Schedule';
-import TeacherPortal from './pages/TeacherPortal';
-import Organizations from './pages/Organizations';
-import OrgLogin from './pages/OrgLogin';
-import OrgPortal from './pages/OrgPortal';
-import OrgSettlements from './pages/OrgSettlements';
-import OrgPackages from './pages/OrgPackages';
-import Textbooks from './pages/Textbooks';
-import Reports from './pages/Reports';
+const Dashboard = lazy(() => import('./pages/Dashboard')); // P0 路由代码分割
+const Leads = lazy(() => import('./pages/Leads')); // P0 路由代码分割
+const Comms = lazy(() => import('./pages/Comms')); // P0 路由代码分割
+const Students = lazy(() => import('./pages/Students')); // P0 路由代码分割
+const StudentDetail = lazy(() => import('./pages/StudentDetail')); // P0 路由代码分割
+const Payments = lazy(() => import('./pages/Payments')); // P0 路由代码分割
+const SettingsPage = lazy(() => import('./pages/Settings')); // P0 路由代码分割
+const Classes = lazy(() => import('./pages/Classes')); // P0 路由代码分割
+const Teachers = lazy(() => import('./pages/Teachers')); // P0 路由代码分割
+const TeacherShare = lazy(() => import('./pages/TeacherShare')); // P0 路由代码分割
+const Schedule = lazy(() => import('./pages/Schedule')); // P0 路由代码分割
+const TeacherPortal = lazy(() => import('./pages/TeacherPortal')); // P0 路由代码分割
+const Organizations = lazy(() => import('./pages/Organizations')); // P0 路由代码分割
+const OrgLogin = lazy(() => import('./pages/OrgLogin')); // P0 路由代码分割
+const OrgPortal = lazy(() => import('./pages/OrgPortal')); // P0 路由代码分割
+const OrgSettlements = lazy(() => import('./pages/OrgSettlements')); // P0 路由代码分割
+const OrgPackages = lazy(() => import('./pages/OrgPackages')); // P0 路由代码分割
+const Textbooks = lazy(() => import('./pages/Textbooks')); // P0 路由代码分割
+const Reports = lazy(() => import('./pages/Reports')); // P0 路由代码分割
 import { getUserRole, logout, getTodos } from './store';
 
 // 侧栏六域分组（包D）：现有路由全保留，学员详情 /students/:id 与
@@ -210,6 +210,7 @@ function App() {
   return (
     <BrowserRouter>
       <ToastHost />
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-gray-500">加载中…</div>}>
       <Routes>
         {/* ─── 机构端：独立路由，不经 SessionGate/Sidebar ─── */}
         <Route path="/org-login" element={<OrgLogin />} />
@@ -246,6 +247,7 @@ function App() {
           }
         />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
