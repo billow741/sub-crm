@@ -3,10 +3,13 @@
  *
  * 口径（Roger 定版，不动后端）：
  * - 里程碑 8/30/60/100 节完课自动生成 scheduled 报告，24h 后 cron 自动发布；
- *   本页只看状态、处理异常，并保留手动生成（ai-generate 预览 → 确认落库）。
+ *   待发布（scheduled）可直接编辑修改，保存不重置自动发送时间，到点仍自动
+ *   发送给家长，未手动发送也不丢；也可保存并立即发布。本页看状态、处理
+ *   异常，并保留手动生成（ai-generate 预览 → 确认落库）。
  * - 临近里程碑 = 差 ≤3 节到下一里程碑（或正好达标但报告未生成）。
  * - fallback 回落模板红标需复核；scheduled 已过自动发布时间仍未发红标（cron 异常）。
- * - 已发布只可纠错（须填原因、留审计、不可撤回）；待发布可立即发布；
+ * - 已发布只可纠错（须填原因、留审计、不可撤回）；待发布可编辑/立即发布，
+ *   编辑期间到点被自动发送的，保存时切到已发布视图、改走纠错；
  *   草稿可编辑/删除（删除仅草稿，前端先守卫，后端再守卫）。
  * - 不编数据：任一数据源失败显式报错，KPI 显示 —，不拿 0 冒充。
  *
@@ -104,20 +107,53 @@ function studentLabel(r) {
   return name || en || `学员 #${r.student_id}`;
 }
 
+// 自动发送时间：优先 scheduled_publish_at，缺失时按生成 +24h 兜底（与后端口径一致）
+function scheduledDue(r) {
+  const due = parseTime(r?.scheduled_publish_at);
+  if (due) return due;
+  const created = parseTime(r?.created_at);
+  return created ? new Date(created.getTime() + 24 * 3600 * 1000) : null;
+}
+
 function isOverdue(r, now) {
   if (r.status !== 'scheduled') return false;
-  const due = parseTime(r.scheduled_publish_at);
-  if (due) return due.getTime() < now;
-  const created = parseTime(r.created_at);
-  return !!created && created.getTime() + 24 * 3600 * 1000 < now;
+  const due = scheduledDue(r);
+  return !!due && due.getTime() < now;
 }
 
 function overdueText(r, now) {
-  const due = parseTime(r.scheduled_publish_at)
-    || (() => { const c = parseTime(r.created_at); return c ? new Date(c.getTime() + 24 * 3600 * 1000) : null; })();
+  const due = scheduledDue(r);
   if (!due) return '发布时间缺失 · 数据异常';
   const hours = Math.floor((now - due.getTime()) / 3600000);
   return hours >= 24 ? `超期 ${Math.floor(hours / 24)} 天未自动发布` : `已超期 ${Math.max(hours, 1)} 小时未自动发布`;
+}
+
+// 距自动发送还剩多久（打开抽屉时按 now 计算即可，不做秒级跳动）
+function remainingText(r, now) {
+  const due = scheduledDue(r);
+  if (!due) return '';
+  const mins = Math.ceil((due.getTime() - now) / 60000);
+  if (mins <= 0) return '';
+  if (mins < 60) return `剩约 ${mins} 分钟`;
+  const hours = Math.floor(mins / 60);
+  const rest = mins % 60;
+  if (hours < 24) return rest ? `剩约 ${hours} 小时 ${rest} 分钟` : `剩约 ${hours} 小时`;
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours ? `剩约 ${days} 天 ${restHours} 小时` : `剩约 ${days} 天`;
+}
+
+// 编辑期间到点被 cron 自动发布后，保存会撞「已发布纠错须填原因」类校验：
+// 认后端错误码 ALREADY_PUBLISHED，以及 correction_reason 字段校验（details/文案）
+function isAlreadyPublishedError(e) {
+  if (!e) return false;
+  if (e.code === 'ALREADY_PUBLISHED') return true;
+  const details = Array.isArray(e.details) ? e.details : [];
+  if (details.some((d) => d && (d.field === 'correction_reason'
+    || String(d.message || '').includes('correction_reason')))) return true;
+  const msg = String(e.message || e);
+  return msg.includes('ALREADY_PUBLISHED') || msg.includes('correction_reason')
+    || (msg.includes('已发布') && msg.includes('纠错'));
 }
 
 function bodyPresent(obj) {
@@ -148,7 +184,7 @@ export default function StageReports() {
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
-  const [drawer, setDrawer] = useState(null); // {report, editing, form, reason, error, saving}
+  const [drawer, setDrawer] = useState(null); // {report, editing, form, reason, error, notice, saving, publishing}
   const [genOpen, setGenOpen] = useState(false);
   const [genPreset, setGenPreset] = useState(null); // {studentId, reportType, teacherId}
   const [busyId, setBusyId] = useState(null);
@@ -282,7 +318,11 @@ export default function StageReports() {
 
   // ---- 操作 ----
   const openDrawer = async (row, editing) => {
-    setDrawer({ report: row, editing, form: { ...row }, reason: '', error: '', saving: false, loadingDetail: true });
+    setNow(Date.now()); // 抽屉倒计时按打开时刻算
+    setDrawer({
+      report: row, editing, form: { ...row }, reason: '', error: '', notice: '',
+      saving: false, publishing: false, loadingDetail: true,
+    });
     try {
       const detail = await stageReportOps.get(row.id);
       setDrawer((d) => (d && d.report.id === row.id
@@ -331,13 +371,50 @@ export default function StageReports() {
     }
   };
 
-  const saveDrawer = async () => {
-    if (!drawer) return;
+  // 保存失败且报告已被自动发送：刷新详情切到已发布视图，明示改走纠错，
+  // 不把后端原始校验错误直接抛给用户。刷新后仍非已发布则返回 false 走原报错。
+  const switchToPublishedAfterAutoSend = async (reportId, savedAlready = false) => {
+    try {
+      const detail = await stageReportOps.get(reportId);
+      if (detail?.status !== 'published') return false;
+      setDrawer((d) => (d && d.report.id === reportId ? {
+        ...d,
+        report: detail,
+        form: { ...detail },
+        editing: false,
+        reason: '',
+        error: '',
+        notice: savedAlready
+          ? '报告已到时间自动发送给家长（本次修改已保存并随报告发出）。如需再修改请走纠错（须填原因、留审计）。'
+          : '报告已到时间自动发送给家长，本次修改未保存。如需修改请走纠错（须填原因、留审计）。',
+        saving: false,
+        publishing: false,
+        loadingDetail: false,
+      } : d));
+      await load();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // thenPublish=true 为「保存并立即发布」：先 PATCH 保存、再 publish-now，
+  // 任一步失败都显式报错，不假成功（保存成功发布失败会明说已保存未发布）。
+  const saveDrawer = async (thenPublish = false) => {
+    if (!drawer || drawer.saving) return;
     const { report, form, reason } = drawer;
+    if (thenPublish && report.status === 'published') return;
     if (report.status === 'published' && !reason.trim()) {
       setDrawer((d) => ({ ...d, error: '已发布报告纠错须填写纠错原因（留审计）' }));
       return;
     }
+    if (thenPublish && !bodyPresent(form)) {
+      setDrawer((d) => ({ ...d, error: '报告正文为空，不可发布，请先填写正文' }));
+      return;
+    }
+    if (thenPublish && !window.confirm(
+      `保存并立即发布 ${studentLabel(report)} 的${REPORT_TYPE_META[report.report_type]?.label || ''}阶段报告？发布后家长可见、不可撤回。`,
+    )) return;
     const patch = { version: report.version ?? 1 };
     for (const f of TEXT_FIELDS) patch[f.key] = String(form[f.key] || '').trim() || null;
     for (const f of SCORE_FIELDS) {
@@ -349,15 +426,54 @@ export default function StageReports() {
     patch.badge_name = String(form.badge_name || '').trim() || null;
     patch.highlight_recording_url = String(form.highlight_recording_url || '').trim() || null;
     if (report.status === 'published') patch.correction_reason = reason.trim();
-    setDrawer((d) => ({ ...d, saving: true, error: '' }));
+    setDrawer((d) => ({ ...d, saving: true, publishing: thenPublish, error: '', notice: '' }));
     try {
       await stageReportOps.update(report.id, patch);
-      showToast(report.status === 'published' ? '纠错已保存（已留审计）' : '已保存', 'success');
+    } catch (e) {
+      if (report.status !== 'published' && isAlreadyPublishedError(e)
+        && await switchToPublishedAfterAutoSend(report.id)) return;
+      setDrawer((d) => (d ? {
+        ...d, saving: false, publishing: false, error: `保存失败：${e.message || e}`,
+      } : d));
+      return;
+    }
+    if (!thenPublish) {
+      const due = scheduledDue(report);
+      showToast(
+        report.status === 'published'
+          ? '纠错已保存（已留审计）'
+          : report.status === 'scheduled'
+            ? `已保存，将于 ${due ? fmtTime(due.toISOString()) : '计划时间'} 自动发送`
+            : '已保存',
+        'success',
+      );
       setDrawer(null);
       await load();
-    } catch (e) {
-      setDrawer((d) => (d ? { ...d, saving: false, error: `保存失败：${e.message || e}` } : d));
+      return;
     }
+    try {
+      await stageReportOps.publishNow(report.id);
+    } catch (e) {
+      if (isAlreadyPublishedError(e) && await switchToPublishedAfterAutoSend(report.id, true)) return;
+      // 已保存、未发布：刷新详情同步版本/状态，留在编辑态可重试，不假成功
+      let synced = null;
+      try { synced = await stageReportOps.get(report.id); } catch { synced = null; }
+      setDrawer((d) => (d ? {
+        ...d,
+        ...(synced ? { report: synced, form: { ...synced } } : {}),
+        editing: !!synced,
+        saving: false,
+        publishing: false,
+        error: synced
+          ? `已保存，但立即发布失败：${e.message || e}。报告尚未发布，可重试发布${report.status === 'scheduled' ? '或等自动发送' : ''}。`
+          : `已保存，但立即发布失败：${e.message || e}。详情刷新也失败，请关闭后重新打开再确认状态。`,
+      } : d));
+      await load();
+      return;
+    }
+    showToast('已保存并发布，家长可见', 'success');
+    setDrawer(null);
+    await load();
   };
 
   const openGenerate = (preset) => {
@@ -392,7 +508,7 @@ export default function StageReports() {
     <PageShell>
       <PageHeader
         title="智能教研 · 阶段评估报告"
-        subtitle="里程碑 8 / 30 / 60 / 100 节自动生成，24 小时后自动发布给家长；这里只看状态、处理异常。"
+        subtitle="里程碑 8 / 30 / 60 / 100 节自动生成，24 小时后自动发布给家长；待发布可直接修改，保存后仍按原时间自动发送。"
         icon={Sparkles}
         actions={(
           <>
@@ -518,8 +634,10 @@ export default function StageReports() {
         <DetailDrawer
           drawer={drawer}
           setDrawer={setDrawer}
+          now={now}
           busy={busyId === drawer.report.id}
-          onSave={saveDrawer}
+          onSave={() => saveDrawer(false)}
+          onSaveAndPublish={() => saveDrawer(true)}
           onPublish={() => publishNow(drawer.report)}
           onDelete={() => deleteDraft(drawer.report)}
         />
@@ -617,6 +735,7 @@ function ReportTable({ rows, now, busyId, onOpen, onPublish, onDelete }) {
                     {r.status === 'scheduled' && (
                       <>
                         <RowAction icon={Eye} label="预览" onClick={() => onOpen(r, false)} />
+                        <RowAction icon={Pencil} label="编辑" onClick={() => onOpen(r, true)} />
                         <RowAction
                           icon={Send} label="立即发布" primary
                           disabled={busyId === r.id}
@@ -724,16 +843,20 @@ function NearTable({ rows, onGenerate }) {
   );
 }
 
-function DetailDrawer({ drawer, setDrawer, busy, onSave, onPublish, onDelete }) {
+function DetailDrawer({ drawer, setDrawer, now, busy, onSave, onSaveAndPublish, onPublish, onDelete }) {
   const panelRef = useRef(null);
   const close = useCallback(() => setDrawer(null), [setDrawer]);
   useDialogA11y(true, close, panelRef);
-  const { report: r, editing, form, reason, error, saving, loadingDetail } = drawer;
+  const { report: r, editing, form, reason, error, notice, saving, publishing, loadingDetail } = drawer;
   const type = REPORT_TYPE_META[r.report_type] || { label: r.report_type || '—', medal: '' };
   const status = STATUS_META[r.status] || { label: r.status || '—', variant: 'default' };
   const source = SOURCE_META[r.generation_source]
     || { label: r.generation_source || '历史记录', variant: 'default' };
   const setField = (k, v) => setDrawer((d) => ({ ...d, form: { ...d.form, [k]: v } }));
+  const due = r.status === 'scheduled' ? scheduledDue(r) : null;
+  const overdue = r.status === 'scheduled' && isOverdue(r, now);
+  const remaining = r.status === 'scheduled' && !overdue ? remainingText(r, now) : '';
+  const canSaveAndPublish = editing && r.status !== 'published' && bodyPresent(form);
 
   return (
     <div className="fixed inset-0 z-50">
@@ -773,6 +896,36 @@ function DetailDrawer({ drawer, setDrawer, busy, onSave, onPublish, onDelete }) 
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {r.status === 'scheduled' && (
+            <div
+              className={`flex items-start gap-2 border text-sm rounded-xl px-3.5 py-3 ${overdue || !due
+                ? 'bg-danger-50 border-danger-100 text-danger-700'
+                : 'bg-primary-50 border-primary-100 text-primary-700'}`}
+              role={overdue || !due ? 'alert' : undefined}
+            >
+              {overdue || !due
+                ? <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                : <CalendarClock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}
+              <span>
+                {!due && '待发布 · 自动发送时间缺失（数据异常），仍可直接修改或立即发布，请联系管理员核查。'}
+                {due && overdue && (
+                  <>待发布已超期 · 原定 {fmtTime(due.toISOString())} 自动发送给家长，尚未发出；
+                    仍可直接修改，保存后将在下次自动发送时发出，也可立即发布。</>
+                )}
+                {due && !overdue && (
+                  <>待发布 · 将于 {fmtTime(due.toISOString())} 自动发送给家长
+                    {remaining ? `（${remaining}）` : ''}；
+                    可直接修改，保存后仍按原时间自动发送；也可立即发布。</>
+                )}
+              </span>
+            </div>
+          )}
+          {notice && (
+            <div className="flex items-start gap-2 bg-warning-50 border border-warning-100 text-warning-700 text-sm rounded-xl px-3.5 py-3" role="alert">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="break-words">{notice}</span>
+            </div>
+          )}
           {loadingDetail && (
             <p className="text-sm text-gray-400 flex items-center gap-2">
               <Loader2 size={15} className="animate-spin" aria-hidden="true" /> 刷新详情中…
@@ -890,13 +1043,24 @@ function DetailDrawer({ drawer, setDrawer, busy, onSave, onPublish, onDelete }) 
         <div className="px-5 py-4 border-t border-gray-100 flex flex-wrap items-center gap-2 shrink-0">
           {editing ? (
             <>
-              <Button onClick={onSave} disabled={saving}>
-                {saving
+              <Button variant={canSaveAndPublish ? 'outline' : 'primary'} onClick={onSave} disabled={saving}>
+                {saving && !publishing
                   ? <Loader2 size={15} className="animate-spin mr-1.5" aria-hidden="true" />
                   : <CheckCircle2 size={15} className="mr-1.5" aria-hidden="true" />}
                 {r.status === 'published' ? '保存纠错' : '保存'}
               </Button>
-              <Button variant="outline" onClick={() => setDrawer((d) => ({ ...d, editing: false, form: { ...d.report }, error: '' }))}>
+              {canSaveAndPublish && (
+                <Button onClick={onSaveAndPublish} disabled={saving}>
+                  {saving && publishing
+                    ? <Loader2 size={15} className="animate-spin mr-1.5" aria-hidden="true" />
+                    : <Send size={15} className="mr-1.5" aria-hidden="true" />}
+                  保存并立即发布
+                </Button>
+              )}
+              <Button
+                variant="outline" disabled={saving}
+                onClick={() => setDrawer((d) => ({ ...d, editing: false, form: { ...d.report }, error: '' }))}
+              >
                 取消编辑
               </Button>
             </>
