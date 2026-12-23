@@ -5456,8 +5456,10 @@ async function preloadTextbookTranslations(classes) {
       }
       if (sRes && sRes.data && sRes.data.patterns) {
         sRes.data.patterns.forEach(function(pat) {
-          if (pat.pattern && pat.translation) {
-            window_patternTranslations[pat.pattern.trim()] = pat.translation.trim();
+          // patterns 混排字符串形与对象形 {pattern,kp_id,translation?}
+          var patText = typeof pat === 'string' ? pat : (pat && pat.pattern);
+          if (patText && pat.translation) {
+            window_patternTranslations[patText.trim()] = pat.translation.trim();
           }
         });
       }

@@ -2641,6 +2641,34 @@ function renderPatternsPills(patternsList) {
   container.innerHTML = html;
 }
 
+// class_kp 接反馈（教材库指针修复期）：把已勾选 pill 映射回 suggest 的
+// kp_id 随反馈提交。suggest 无 kp_id（flag 关）返回 null 不发送、旧行为
+// 不变；任一已选条目映射不到（手填/页码范围外）也返回 null 不发送——
+// 后端把显式 kp_ids 当权威选择集同步，部分映射会误删已记录的 kp。
+function collectSelectedKpIds() {
+  if (!currentUnitContent) return null;
+  var lists = [
+    ['vocab', selectedVocabSet, function(v) { return typeof v === 'string' ? v : v.word; }],
+    ['patterns', selectedPatternsSet, function(p) { return typeof p === 'string' ? p : p.pattern; }],
+    ['grammar', selectedGrammarSet, function(g) { return typeof g === 'string' ? g : (g.point || g.grammar || g.title); }]
+  ];
+  var hasKp = false, ids = [], unmapped = 0;
+  lists.forEach(function(cfg) {
+    var byText = {};
+    (currentUnitContent[cfg[0]] || []).forEach(function(it) {
+      if (it && typeof it === 'object' && 'kp_id' in it) hasKp = true;
+      var t = cfg[2](it);
+      if (t && it && it.kp_id) byText[String(t).trim().toLowerCase()] = it.kp_id;
+    });
+    cfg[1].forEach(function(t) {
+      var id = byText[String(t).trim().toLowerCase()];
+      if (id) ids.push(id); else unmapped++;
+    });
+  });
+  if (!hasKp || unmapped > 0) return null;
+  return Array.from(new Set(ids));
+}
+
 var __suggestSeq = 0;
 async function refreshTextbookSuggestions(overrideUnit) {
   var __seq = ++__suggestSeq;
@@ -4981,6 +5009,8 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
   if (statusFieldVisible && status) {
     data.status = status;
   }
+  var __kpIds = collectSelectedKpIds();
+  if (__kpIds) data.kp_ids = __kpIds;
 
   try {
     // PATCH /classes/:id — backend handles hour deduction/rollback based on status
@@ -4989,6 +5019,12 @@ document.getElementById('feedback-form').addEventListener('submit', async functi
 
     closeModal();
     loadTeacherData();
+    var __ck = responseData && responseData.class_kp;
+    if (__ck && __ck.error) {
+      toast(__ck.message || 'Feedback saved, but key points could not be recorded.', 'error');
+    } else if (__ck && __ck.unknown_kp_ids && __ck.unknown_kp_ids.length) {
+      toast('Feedback saved. ' + __ck.unknown_kp_ids.length + ' selected key point(s) could not be recorded.', 'error');
+    }
 
     // Feedback message: only show hour deduction notice when status was submitted
     var msg;

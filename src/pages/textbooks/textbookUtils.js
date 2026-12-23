@@ -56,6 +56,46 @@ export function isEmptyContent(data) {
   return c.vocab + c.patterns + c.grammar + c.extra === 0;
 }
 
+// 知识点条目归一（教材库指针修复期）：content/suggest 的 vocab/patterns/
+// grammar 混排字符串形与对象形（flag 开 suggest patterns 转
+// {pattern,kp_id}、grammar 转 {point,kp_id}）。编辑面统一吃对象形，
+// 字符串条目不再渲染空白/保存被丢；kp_id/from_unit 是 suggest 附带字段，
+// 入编辑态即剥掉，防保存回写进 content 污染存量。
+const stripSuggestFields = (item) => {
+  const rest = { ...item };
+  delete rest.kp_id;
+  delete rest.from_unit;
+  return rest;
+};
+export function normalizeVocab(list) {
+  return (Array.isArray(list) ? list : []).map((v) => {
+    if (typeof v === 'string') return { word: v };
+    if (!v || typeof v !== 'object') return { word: '' };
+    return { ...stripSuggestFields(v), word: v.word || v.term || '' };
+  });
+}
+export function normalizePatterns(list) {
+  return (Array.isArray(list) ? list : []).map((p) => {
+    if (typeof p === 'string') return { pattern: p };
+    if (!p || typeof p !== 'object') return { pattern: '' };
+    return { ...stripSuggestFields(p), pattern: p.pattern || p.term || p.sentence || '' };
+  });
+}
+export function normalizeGrammar(list) {
+  return (Array.isArray(list) ? list : []).map((g) => {
+    if (typeof g === 'string') return { point: g };
+    if (!g || typeof g !== 'object') return { point: '' };
+    return { ...stripSuggestFields(g), point: g.point || g.term || g.title || g.grammar || '' };
+  });
+}
+export function normalizeContentLists(data) {
+  return {
+    vocab: normalizeVocab(data?.vocab),
+    patterns: normalizePatterns(data?.patterns),
+    grammar: normalizeGrammar(data?.grammar),
+  };
+}
+
 // 切片上传真校验：HTTP 成功还不够，后端回的保存张数必须与发出张数一致。
 // 兼容后端不同字段名（uploaded / pages_saved / saved / count 等）；
 // 一个计数都拿不到 = 无法证实入库，按失败处理，不假成功。

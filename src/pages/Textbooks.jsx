@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { aiSettingsOps, getUserRole } from '../store/api';
 import { tb } from './textbooks/textbookApi';
-import { presetOutlineForBook, makeOutlineItem, contentCounts, isEmptyContent, verifySliceUpload, verifyCommit, validatePageRange, filterByQuery, paginate, isValidBookCode } from './textbooks/textbookUtils';
+import { presetOutlineForBook, makeOutlineItem, contentCounts, isEmptyContent, verifySliceUpload, verifyCommit, validatePageRange, filterByQuery, paginate, isValidBookCode, normalizeContentLists } from './textbooks/textbookUtils';
 import { LoadErrorBanner, PaginationBar } from './textbooks/TextbookWidgets';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -345,9 +345,7 @@ export default function Textbooks() {
         setUnitDetail({
           unit_number: unitNum,
           unit_title: resp.data.unit_title || u?.unit_title || `Unit ${unitNum}`,
-          vocab: resp.data.vocab || [],
-          patterns: resp.data.patterns || [],
-          grammar: resp.data.grammar || [],
+          ...normalizeContentLists(resp.data),
           extra_content: resp.data.extra_content || {}
         });
       }
@@ -501,9 +499,7 @@ export default function Textbooks() {
       setUnitDetail({
         unit_number: unitNum,
         unit_title: d.unit_title || u?.unit_title || `Unit ${unitNum}`,
-        vocab: d.vocab || [],
-        patterns: d.patterns || [],
-        grammar: d.grammar || [],
+        ...normalizeContentLists(d),
         extra_content: d.extra_content || {}
       });
       setIsDirty(true); // 提取结果未入库，明确标未保存
@@ -2841,9 +2837,7 @@ A Day at the Beach ... 10`
                 unit_title: d.unit_title || item.unit_title,
                 page_from: item.page_from,
                 page_to: item.page_to,
-                vocab: d.vocab || [],
-                patterns: d.patterns || [],
-                grammar: d.grammar || [],
+                ...normalizeContentLists(d),
                 extra_content: d.extra_content || {}
               }
             };
@@ -2897,9 +2891,7 @@ A Day at the Beach ... 10`
           page_from: pFrom,
           page_to: pTo,
           page_offset: pOffset,
-          vocab: data.vocab || [],
-          patterns: data.patterns || [],
-          grammar: data.grammar || [],
+          ...normalizeContentLists(data),
           extra_content: {
             ...(data.extra_content || {}),
             page_from: pFrom,
