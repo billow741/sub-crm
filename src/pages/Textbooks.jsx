@@ -43,6 +43,7 @@ export default function Textbooks() {
   // 竞态序号：切书/切单元递增，迟到响应与旧单元提取结果一律丢弃，防串单元
   const navSeqRef = useRef(0);
   const extractSeqRef = useRef(0);
+  const renderSeqRef = useRef(0); // A止血：单单元PDF渲染绑定序号，切走即作废
   const savingRef = useRef(false);
 
   // R2 切图列表与本地渲染
@@ -175,6 +176,10 @@ export default function Textbooks() {
     if (!opts.skipDirtyCheck && !confirmDiscardDirty('切换教材')) return;
     const seq = ++navSeqRef.current;
     extractSeqRef.current += 1;
+    renderSeqRef.current += 1;
+    setExtracting(false); // A止血：提取中切走不永久卡死
+    setRendering(false);
+    setRenderProgress('');
     setIsDirty(false);
     setLastSavedTime(null);
     setSelectedBookCode(code);
@@ -311,6 +316,10 @@ export default function Textbooks() {
     if (!opts.skipDirtyCheck && unitNum !== selectedUnitNum && !confirmDiscardDirty('切换单元')) return;
     const seq = ++navSeqRef.current;
     extractSeqRef.current += 1;
+    renderSeqRef.current += 1;
+    setExtracting(false); // A止血：提取中切走不永久卡死
+    setRendering(false);
+    setRenderProgress('');
     setIsDirty(false);
     setLastSavedTime(null);
     setSelectedUnitNum(unitNum);
@@ -371,7 +380,10 @@ export default function Textbooks() {
   const handlePdfUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
+    // A止血：渲染绑定当前书/单元序号，切走后旧切片一律丢弃防串单元入库
+    const seq = ++renderSeqRef.current;
+    const navSeq = navSeqRef.current;
+    const stale = () => seq !== renderSeqRef.current || navSeq !== navSeqRef.current;
     setRendering(true);
     setRenderProgress('正在加载 PDF 解析引擎...');
     try {
@@ -385,6 +397,7 @@ export default function Textbooks() {
       const imgs = [];
 
       for (let i = 1; i <= numPages; i++) {
+        if (stale()) return;
         setRenderProgress(`正在渲染第 ${i} / ${numPages} 页...`);
         const page = await pdf.getPage(i);
         const viewport = page.getViewport({ scale: 1.5 });
@@ -399,8 +412,10 @@ export default function Textbooks() {
         imgs.push({ blob, url: URL.createObjectURL(blob) });
       }
 
+      if (stale()) return;
       setRenderedImages(imgs);
     } catch (err) {
+      if (stale()) return;
       if (err.message && (err.message.includes('dynamically imported module') || err.message.includes('MIME type'))) {
         if (confirm('系统已发布更新版本，需要刷新浏览器以载入最新组件。是否立即刷新？')) {
           window.location.reload();
@@ -409,8 +424,7 @@ export default function Textbooks() {
       }
       showToast('PDF 解析失败: ' + err.message, 'error');
     }
-    setRendering(false);
-    setRenderProgress('');
+    if (!stale()) { setRendering(false); setRenderProgress(''); }
   };
 
   // 扩展维度编辑辅助函数
@@ -569,6 +583,14 @@ export default function Textbooks() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedBookCode, selectedUnitNum, unitDetail, isDirty]);
+
+  // A止血 dirty出口统一：关窗/刷新时未保存拦截
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
 
   // 删除单张切图：只走受限路径 code/单元/页码，不传任意 R2 key（旧死按钮修复）
   const handleDeletePageImg = async (pageObj) => {
@@ -1743,6 +1765,7 @@ export default function Textbooks() {
                             readOnly={readOnly || !detailLoaded}
                             onChange={e => {
                               if (!canWrite || !detailLoaded) return;
+                              setIsDirty(true);
                               const val = e.target.value;
                               setUnitDetail(prev => ({
                                 ...prev,
