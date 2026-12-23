@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { 
   Book, FileText, Upload, Sparkles, Loader, CheckCircle, XCircle, 
   Trash2, Plus, Edit3, Save, Eye, RefreshCw, AlertCircle, 
-  ExternalLink, Layers, ChevronLeft, ChevronRight, Check, X, ArrowRight, CheckCheck, BookOpen, Camera
+  ExternalLink, Layers, Settings, MoreHorizontal, ChevronLeft, ChevronRight, Check, X, ArrowRight, CheckCheck, BookOpen, Camera
 } from 'lucide-react';
 import { aiSettingsOps, getUserRole } from '../store/api';
 import { tb } from './textbooks/textbookApi';
@@ -62,7 +62,7 @@ export default function Textbooks() {
   const [activeTab, setActiveTab] = useState('vocab'); // 'vocab' | 'patterns' | 'phonics' | 'reading' | 'grammar'
 
   // 弹窗状态
-  const [showBooksManage, setShowBooksManage] = useState(false);
+  const [showBooksManage, setShowBooksManage] = useState(false); // 编辑教材信息（书卡菜单拆解，原管理弹窗退役）
   const [showAddWizard, setShowAddWizard] = useState(false);
   const [showBatchBookModal, setShowBatchBookModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -106,8 +106,12 @@ export default function Textbooks() {
   const [selectedSeries, setSelectedSeries] = useState('ALL');
   // 手机单栏分段导航：教材 / 目录 / 内容（桌面三栏并排，此状态不影响）
   const [mobilePane, setMobilePane] = useState('content');
-  // 统一管理界面四 Tab：书架与内容 / 新增教材向导 / 健康与授权 / AI 设置
-  const [unifiedTab, setUnifiedTab] = useState('shelf');
+  // 一页三栏重整：系统级收页头设置菜单，健康与授权按需抽屉，教材/目录操作归位各栏菜单
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [healthDrawerOpen, setHealthDrawerOpen] = useState(false);
+  const [bookMenuOpen, setBookMenuOpen] = useState(false);
+  const [unitMenuOpen, setUnitMenuOpen] = useState(false);
+  const [manageBookCode, setManageBookCode] = useState(null);
   const [health, setHealth] = useState(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthError, setHealthError] = useState('');
@@ -736,6 +740,11 @@ export default function Textbooks() {
     }));
   };
 
+  const handleDeleteBookFromMenu = async (code) => {
+    if (!canWrite || !confirm(`确定删除教材 ${code} 及其所有单元内容吗？`)) return;
+    try { await tb.deleteBook(code); showToast(`✅ 已删除教材 ${code}`, 'success'); loadBooks(false); }
+    catch (err) { showToast('删除失败: ' + err.message, 'error'); }
+  };
   const selectedBook = books.find(b => b.code === selectedBookCode);
   const searchedUnits = filterByQuery(bookUnits, unitQuery, ['unit_title', 'unit_number']);
   const unitPaging = paginate(searchedUnits, unitPage, 20);
@@ -775,46 +784,46 @@ export default function Textbooks() {
           </span>
         )}
         <div className="flex-1" />
+        <div className="relative shrink-0">
+          <button type="button" aria-haspopup="menu" aria-expanded={settingsMenuOpen} onClick={() => setSettingsMenuOpen(v => !v)}
+            className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#e2e8f2] bg-white px-3 text-[13px] font-semibold text-gray-600 hover:bg-[#f4f8fd]">
+            <Settings className="w-4 h-4" /> 设置
+          </button>
+          {settingsMenuOpen && (
+            <div role="menu" className="absolute right-0 top-[calc(100%+6px)] z-30 w-52 rounded-xl border border-[#e2e8f2] bg-white p-1.5 shadow-lg">
+              {canWrite && <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setShowAiSettingsModal(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-gray-700 hover:bg-[#f4f8fd]">AI 设置</button>}
+              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setHealthDrawerOpen(true); loadHealth(); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-gray-700 hover:bg-[#f4f8fd]">健康与授权</button>
+              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setHealthDrawerOpen(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-gray-700 hover:bg-[#f4f8fd]">授权口径说明</button>
+            </div>
+          )}
+        </div>
         {readOnly && <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">机构账号只读：可查看教材与知识点，写操作与 AI 设置仅管理员可用</span>}
       </div>
       <LoadErrorBanner message={booksError} onRetry={() => loadBooks(false)} className="mb-3 shrink-0" />
-      {/* 统一界面四 Tab（书架与内容/新增教材向导/健康与授权/AI 设置；org 只读仅书架与健康口径） */}
-      <div className="mb-3 flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" role="tablist" aria-label="教材库统一管理">
-        {[['shelf','书架与内容'],['wizard','新增教材向导'],['health','健康与授权'],['ai','AI 设置']].map(([key,label]) => (
-          <button key={key} type="button" role="tab" aria-selected={unifiedTab===key}
-            onClick={() => { setUnifiedTab(key); if (key==='wizard' && canWrite) setShowAddWizard(true); if (key==='ai' && canWrite) setShowAiSettingsModal(true); if (key==='health') loadHealth(); }}
-            className={`min-h-10 shrink-0 whitespace-nowrap rounded-[9px] px-3.5 text-sm font-semibold ${unifiedTab===key ? 'bg-brand-gradient text-white shadow-sm' : 'text-gray-600 hover:bg-[#f4f8fd]'}`}>{label}</button>
-        ))}
-        {canWrite && <span className="flex-1" />}
-        {canWrite && (
-          <button type="button" onClick={() => setShowBatchBookModal(true)} className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-[9px] px-3 text-[13px] font-semibold text-primary-700 hover:bg-primary-50">
-            <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
-          </button>
-        )}
-        {canWrite && (
-          <button type="button" onClick={() => setShowBooksManage(true)} className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-[9px] px-3 text-[13px] font-semibold text-gray-600 hover:bg-[#f4f8fd]">
-            <Layers className="w-4 h-4 mr-1.5" /> 管理教材
-          </button>
-        )}
-      </div>
-      {unifiedTab==='health' && (
-        <section className="mb-3 shrink-0 rounded-2xl border border-[#e2e8f2] bg-white p-4 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" aria-label="健康与授权">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-gray-900">健康与授权</h2>
-            {['教师全库通用','在读可见','退课回收','WB 不互通','org 只读不下 PDF','无日期 90 天'].map(t => <span key={t} className="whitespace-nowrap rounded-full bg-[#f4f8fd] px-2.5 py-1 text-[11.5px] font-semibold text-gray-600">{t}</span>)}
-            <span className="flex-1" />
-            {canWrite && <Button variant="outline" size="sm" onClick={loadHealth} disabled={healthLoading} className="min-h-10 whitespace-nowrap rounded-[11px]">{healthLoading ? '加载中…' : '刷新健康数据'}</Button>}
-          </div>
-          {readOnly && <p className="mt-2 text-xs text-gray-500">机构账号只读：健康明细仅管理员可加载。</p>}
-          {healthError && <p className="mt-2 text-xs font-semibold text-danger-600">{healthError}</p>}
-          {health && <div className="mt-3 grid gap-2 text-xs text-gray-600 sm:grid-cols-2 lg:grid-cols-4">
-            <div>双读校验 diff：<b>{health.dual?.diff_items ?? '—'}</b> · ready：<b>{String(health.dual?.ready_for_cutover ?? '—')}</b></div>
-            <div>orphan：<b>{healthOrphan ?? '—'}</b> · kp 警告：<b>{health.dual?.kp_warnings ?? '—'}</b></div>
-            <div>知识点 kp：<b>{healthKp ?? '—'}</b> · class_kp：<b>{health.readiness?.counts?.class_kp ?? '—'}</b></div>
-            <div>legacy 观察：<b>{health.legacy?.days ?? 30} 天</b> · 下一步：{health.readiness?.next_step || '—'}</div>
-          </div>}
-          {!health && canWrite && !healthLoading && <p className="mt-2 text-xs text-gray-500">点「刷新健康数据」加载双读 / orphan / legacy-usage（只读）。知识点待补抽以健康数据为准，不编数。</p>}
-        </section>
+      {/* 健康与授权抽屉（按需打开，不占常驻版面；org 只看授权口径） */}
+      {healthDrawerOpen && (
+        <div className="fixed inset-0 z-40 bg-slate-900/40" onClick={() => setHealthDrawerOpen(false)}>
+          <aside className="absolute right-0 top-0 flex h-full w-[min(420px,92vw)] flex-col overflow-y-auto bg-white p-5 shadow-2xl" aria-label="健康与授权" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-gray-900">健康与授权</h2>
+              <span className="flex-1" />
+              <button type="button" aria-label="关闭健康与授权" onClick={() => setHealthDrawerOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-[11px] text-gray-400 hover:bg-[#f4f8fd]"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {['教师全库通用','在读可见','退课回收','WB 不互通','org 只读不下 PDF','无日期 90 天'].map(t => <span key={t} className="whitespace-nowrap rounded-full bg-[#f4f8fd] px-2.5 py-1 text-[11.5px] font-semibold text-gray-600">{t}</span>)}
+            </div>
+            {canWrite && <Button variant="outline" size="sm" onClick={loadHealth} disabled={healthLoading} className="mt-4 min-h-10 self-start whitespace-nowrap rounded-[11px]">{healthLoading ? '加载中…' : '刷新健康数据'}</Button>}
+            {readOnly && <p className="mt-3 text-xs text-gray-500">机构账号只读：健康明细仅管理员可加载。</p>}
+            {healthError && <p className="mt-3 text-xs font-semibold text-danger-600">{healthError}</p>}
+            {health && <div className="mt-4 grid gap-2.5 text-xs text-gray-600">
+              <div>双读校验 diff：<b>{health.dual?.diff_items ?? '—'}</b> · ready：<b>{String(health.dual?.ready_for_cutover ?? '—')}</b></div>
+              <div>orphan：<b>{healthOrphan ?? '—'}</b> · kp 警告：<b>{health.dual?.kp_warnings ?? '—'}</b></div>
+              <div>知识点 kp：<b>{healthKp ?? '—'}</b> · class_kp：<b>{health.readiness?.counts?.class_kp ?? '—'}</b></div>
+              <div>legacy 观察：<b>{health.legacy?.days ?? 30} 天</b> · 下一步：{health.readiness?.next_step || '—'}</div>
+            </div>}
+            {!health && canWrite && !healthLoading && <p className="mt-3 text-xs text-gray-500">点「刷新健康数据」加载双读 / orphan / legacy-usage（只读）。知识点待补抽以健康数据为准，不编数。</p>}
+          </aside>
+        </div>
       )}
 
       {/* 手机分段导航（桌面隐藏，三栏并排） */}
@@ -892,7 +901,7 @@ export default function Textbooks() {
                 <div
                   key={b.code}
                   onClick={() => { selectBook(b.code); setMobilePane('units'); }}
-                  className={`cursor-pointer rounded-[13px] border-[1.5px] p-3 text-left transition-all ${
+                  className={`relative cursor-pointer rounded-[13px] border-[1.5px] p-3 text-left transition-all ${
                     isSelected
                       ? 'border-primary-600 bg-[#f2f8ff] shadow-[0_0_0_3px_rgba(29,111,184,0.10)]'
                       : 'border-[#e2e8f2] bg-white hover:border-primary-300 hover:bg-gray-50'
@@ -900,8 +909,24 @@ export default function Textbooks() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-[14.5px] font-bold leading-tight text-gray-900">{b.name}</span>
-                    <span className="h-fit shrink-0 whitespace-nowrap rounded-md bg-[#eef2f7] px-1.5 py-0.5 text-[11px] font-bold uppercase text-gray-500">{b.level || '未设等级'}</span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span className="h-fit whitespace-nowrap rounded-md bg-[#eef2f7] px-1.5 py-0.5 text-[11px] font-bold uppercase text-gray-500">{b.level || '未设等级'}</span>
+                      {canWrite && isSelected && (
+                        <button type="button" aria-label={`${b.name} 更多操作`} aria-haspopup="menu" aria-expanded={bookMenuOpen}
+                          onClick={(e) => { e.stopPropagation(); setBookMenuOpen(v => !v); }}
+                          className="flex h-10 w-10 items-center justify-center rounded-[9px] text-gray-400 hover:bg-white hover:text-gray-700">
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
+                    </span>
                   </div>
+                  {canWrite && isSelected && bookMenuOpen && (
+                    <div role="menu" className="absolute right-2 top-12 z-20 w-52 rounded-xl border border-[#e2e8f2] bg-white p-1.5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" role="menuitem" onClick={() => { setBookMenuOpen(false); setShowBatchBookModal(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-gray-700 hover:bg-[#f4f8fd]">整本 PDF 批量导入…</button>
+                      <button type="button" role="menuitem" onClick={() => { setBookMenuOpen(false); setManageBookCode(b.code); setShowBooksManage(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-gray-700 hover:bg-[#f4f8fd]">编辑教材信息…</button>
+                      <button type="button" role="menuitem" onClick={() => { setBookMenuOpen(false); handleDeleteBookFromMenu(b.code); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger-600 hover:bg-danger-50">删除教材…</button>
+                    </div>
+                  )}
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-500">
                     <span className="min-w-0 truncate" title={`${b.code} · ${b.series || '未分类系列'}`}>{b.code}</span>
                     <span className="shrink-0 whitespace-nowrap"><b className="text-primary-600">{b.unit_count || 0} / {b.total_units}</b> 单元已录入</span>
@@ -947,15 +972,19 @@ export default function Textbooks() {
                   >
                     <Plus className="w-4 h-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteModal(true)}
-                    className="flex h-10 w-10 items-center justify-center rounded-[11px] border border-[#e2e8f2] bg-white text-danger-600 transition-colors hover:bg-danger-50"
-                    title="删除单元"
-                    aria-label="删除单元"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="relative">
+                    <button type="button" aria-label="目录更多操作" aria-haspopup="menu" aria-expanded={unitMenuOpen}
+                      onClick={() => setUnitMenuOpen(v => !v)}
+                      className="flex h-10 w-10 items-center justify-center rounded-[11px] border border-[#e2e8f2] bg-white text-gray-500 transition-colors hover:bg-[#f4f8fd] hover:text-gray-700">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                    {unitMenuOpen && (
+                      <div role="menu" className="absolute right-0 top-[calc(100%+6px)] z-20 w-48 rounded-xl border border-[#e2e8f2] bg-white p-1.5 shadow-lg">
+                        <button type="button" role="menuitem" onClick={() => { setUnitMenuOpen(false); setShowDeleteModal(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger-600 hover:bg-danger-50">批量删除单元…</button>
+                        <button type="button" role="menuitem" onClick={() => { setUnitMenuOpen(false); setShowDeleteModal(true); }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger-600 hover:bg-danger-50">清空整本目录…</button>
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -1133,7 +1162,11 @@ export default function Textbooks() {
                 )}
                 <div className="flex-1" />
                 {canWrite && (
-                <div className="ml-auto hidden flex-wrap items-center gap-2 lg:flex">
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <label className={`inline-flex min-h-10 cursor-pointer items-center whitespace-nowrap rounded-[11px] border border-[#e2e8f2] bg-white px-3 text-[13px] font-semibold text-gray-700 hover:bg-[#f4f8fd] ${rendering ? 'opacity-70' : ''}`} title="上传本单元 PDF 切片">
+                    <Upload className="w-4 h-4 mr-1.5" />{rendering ? renderProgress : '上传切片'}
+                    <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="hidden" disabled={rendering} />
+                  </label>
                   <Button
                     variant="outline"
                     onClick={handleAiExtract}
@@ -1304,20 +1337,10 @@ export default function Textbooks() {
                         </div>
                       </div>
                     ))}
-                    {canWrite && (
-                      <label className={`flex h-[132px] w-[104px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[11px] border-[1.5px] border-dashed border-primary-200 bg-[#f7fbff] px-2 text-center text-[12.5px] font-bold text-primary-700 transition-colors hover:bg-primary-50 ${rendering ? 'opacity-70' : ''}`}>
-                        <Upload className="w-5 h-5" />
-                        <span>{rendering ? renderProgress : '上传 PDF 切片'}</span>
-                        <input
-                          type="file" accept="application/pdf"
-                          onChange={handlePdfUpload} className="hidden" disabled={rendering}
-                        />
-                      </label>
-                    )}
                     {renderedImages.length === 0 && r2Pages.length === 0 && (
                       <div className="flex min-w-[180px] flex-1 flex-col items-start justify-center gap-1 px-2 text-gray-400">
                         <p className="text-sm font-medium text-gray-600">该单元暂无切片图片</p>
-                        <p className="text-xs">{readOnly ? '该单元暂无可查看的切片' : '点「上传 PDF 切片」自动切图并 AI 提取'}</p>
+                        <p className="text-xs">{readOnly ? '该单元暂无可查看的切片' : '点上方「上传切片」自动切图并 AI 提取'}</p>
                       </div>
                     )}
                   </div>
@@ -1447,18 +1470,6 @@ export default function Textbooks() {
                           <Plus className="w-4 h-4 mr-1" /> 添加语法
                         </Button>
                       )}
-
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-tb-write="" onClick={handleSaveUnitContent}
-                        disabled={saving}
-                        className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50"
-                        title="保存当前单元修改 (快捷键 Ctrl+S)"
-                      >
-                        {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                        {saving ? '保存中...' : '保存修改'}
-                      </Button>
                     </div>
                   </div>
 
@@ -1533,20 +1544,9 @@ export default function Textbooks() {
 
                         {/* 词汇列表底部快速操作条 */}
                         {(unitDetail.vocab || []).length > 0 && (
-                          <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
+                          <div className="pt-2 flex items-center border-t border-gray-200/80 mt-4">
                             <Button variant="ghost" size="sm" data-tb-write="" onClick={addVocabItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加词汇
-                            </Button>
-                            <Button
-                              variant={isDirty ? "success" : "secondary"}
-                              size="sm"
-                              data-tb-write="" onClick={handleSaveUnitContent}
-                              disabled={saving}
-                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
-                              title="保存当前单元词汇 (快捷键 Ctrl+S)"
-                            >
-                              {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '保存词汇修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
@@ -1605,20 +1605,9 @@ export default function Textbooks() {
 
                         {/* 句型列表底部快速操作条 */}
                         {(unitDetail.patterns || []).length > 0 && (
-                          <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
+                          <div className="pt-2 flex items-center border-t border-gray-200/80 mt-4">
                             <Button variant="ghost" size="sm" data-tb-write="" onClick={addPatternItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加句型
-                            </Button>
-                            <Button
-                              variant={isDirty ? "success" : "secondary"}
-                              size="sm"
-                              data-tb-write="" onClick={handleSaveUnitContent}
-                              disabled={saving}
-                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
-                              title="保存当前单元句型 (快捷键 Ctrl+S)"
-                            >
-                              {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '保存句型修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
@@ -1918,20 +1907,9 @@ export default function Textbooks() {
 
                         {/* 语法列表底部快速操作条 */}
                         {(unitDetail.grammar || []).length > 0 && (
-                          <div className="pt-2 flex items-center justify-between border-t border-gray-200/80 mt-4">
+                          <div className="pt-2 flex items-center border-t border-gray-200/80 mt-4">
                             <Button variant="ghost" size="sm" data-tb-write="" onClick={addGrammarItem} className="min-h-10 whitespace-nowrap rounded-[11px] font-bold text-primary-600 hover:bg-primary-50">
                               <Plus className="w-4 h-4 mr-1" /> 继续添加语法
-                            </Button>
-                            <Button
-                              variant={isDirty ? "success" : "secondary"}
-                              size="sm"
-                              data-tb-write="" onClick={handleSaveUnitContent}
-                              disabled={saving}
-                              className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient font-bold text-white shadow-sm hover:opacity-95"
-                              title="保存当前单元语法 (快捷键 Ctrl+S)"
-                            >
-                              {saving ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                              {saving ? '保存中...' : '保存语法修改 (Ctrl+S)'}
                             </Button>
                           </div>
                         )}
@@ -2076,6 +2054,7 @@ export default function Textbooks() {
       {canWrite && showBooksManage && (
         <BooksManageModal
           books={books}
+          initialBookCode={manageBookCode}
           onClose={() => {
             setShowBooksManage(false);
             loadBooks();
@@ -3845,23 +3824,24 @@ Big and Small`}
 }
 
 // 教材库管理子组件
-function BooksManageModal({ books, onClose }) {
+function BooksManageModal({ books, initialBookCode, onClose }) {
   const [list, setList] = useState(books || []);
-  const [editingCode, setEditingCode] = useState(null);
-  const [form, setForm] = useState({
-    code: '',
-    name: '',
-    series: '',
-    structure_type: 'unit',
-    workbook_align: '',
-    level: '',
-    publisher: '',
-    total_units: 8,
-    description: '',
-    schema_type: 'general_english',
-    target_age: ''
+  const initialBook = (books || []).find(b => b.code === initialBookCode) || null;
+  const [editingCode, setEditingCode] = useState(initialBook ? initialBook.code : null);
+  const [form, setForm] = useState(initialBook ? {
+    code: initialBook.code, name: initialBook.name || '', series: initialBook.series || '',
+    structure_type: initialBook.content_schema?.structure_type || initialBook.structure_type || (initialBook.code?.startsWith('WE-') ? 'lesson' : 'unit'),
+    workbook_align: initialBook.content_schema?.workbook_align || '', level: initialBook.level || '',
+    publisher: initialBook.publisher || '', total_units: initialBook.total_units || 8,
+    description: initialBook.description || '',
+    schema_type: initialBook.content_schema?.type || (initialBook.name?.toLowerCase().includes('phonics') ? 'phonics' : 'general_english'),
+    target_age: initialBook.content_schema?.target_age || ''
+  } : {
+    code: '', name: '', series: '', structure_type: 'unit', workbook_align: '', level: '',
+    publisher: '', total_units: 8, description: '', schema_type: 'general_english', target_age: ''
   });
 
+  const [initialFormJson] = useState(() => JSON.stringify(form));
   // 提取现有系列列表
   const existingSeries = Array.from(new Set(list.map(b => b.series).filter(Boolean)));
 
@@ -3895,25 +3875,15 @@ function BooksManageModal({ books, onClose }) {
       setEditingCode(null);
       setForm({ code: '', name: '', series: '', structure_type: 'unit', workbook_align: '', level: '', publisher: '', total_units: 8, description: '', schema_type: 'general_english', target_age: '' });
       showToast('✅ 教材已保存', 'success');
+      onClose();
     } catch (err) {
       showToast('保存失败: ' + err.message, 'error');
     }
   };
 
-  const handleDeleteBook = async (code) => {
-    if (!confirm(`确定删除教材 ${code} 及其所有单元内容吗？`)) return;
-    try {
-      await tb.deleteBook(code);
-      const resp = await tb.listBooks();
-      setList(resp.data || []);
-      showToast(`✅ 已删除教材 ${code}`, 'success');
-    } catch (err) {
-      showToast('删除失败: ' + err.message, 'error');
-    }
-  };
 
   const requestClose = () => {
-    const dirty = editingCode || form.code?.trim() || form.name?.trim();
+    const dirty = JSON.stringify(form) !== initialFormJson;
     if (dirty && !confirm('教材表单有未保存内容，关闭将丢失。确定关闭？')) return;
     onClose();
   };
@@ -3924,7 +3894,7 @@ function BooksManageModal({ books, onClose }) {
         <CardHeader className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
           <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
             <Layers className="w-5 h-5 text-primary-600" />
-            教材系列与目录管理
+            编辑教材信息
           </h2>
           <Button variant="ghost" size="sm" onClick={requestClose} className="w-8 h-8 p-0 rounded-full" aria-label="关闭教材管理">
             <X className="w-5 h-5 text-gray-400" />
@@ -3934,7 +3904,7 @@ function BooksManageModal({ books, onClose }) {
         <div className="p-6 overflow-y-auto space-y-6 bg-gray-50/50">
           <form onSubmit={handleSaveBook} className="p-5 bg-white border border-gray-200 rounded-xl space-y-4 shadow-sm">
             <div className="text-sm font-bold text-gray-900 border-b border-gray-100 pb-2">
-              {editingCode ? `编辑教材: ${editingCode}` : '➕ 新增教材 / 系列'}
+              {editingCode ? `编辑教材: ${editingCode}` : '教材信息'}
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -4072,10 +4042,7 @@ function BooksManageModal({ books, onClose }) {
               {editingCode && (
                 <Button
                   variant="outline" size="sm"
-                  onClick={() => {
-                    setEditingCode(null);
-                    setForm({ code: '', name: '', series: '', structure_type: 'unit', workbook_align: '', level: '', publisher: '', total_units: 8, description: '', schema_type: 'general_english', target_age: '' });
-                  }}
+                  onClick={requestClose}
                 >
                   取消
                 </Button>
@@ -4086,65 +4053,6 @@ function BooksManageModal({ books, onClose }) {
             </div>
           </form>
 
-          <div className="space-y-3">
-            <div className="text-sm font-bold text-gray-900 px-1">现有教材列表 ({list.length})</div>
-            <div className="grid gap-2">
-              {list.map(b => (
-                <div key={b.code} className="flex items-center justify-between p-4 bg-white border border-gray-200 rounded-xl hover:shadow-md transition-shadow group">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-primary-50 rounded-lg flex items-center justify-center text-primary-600">
-                      <Book className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="font-bold text-gray-900 text-sm">{b.name}</span>
-                        <Badge variant="secondary" className="px-1.5 py-0 text-[10px] bg-gray-100 uppercase">{b.level}</Badge>
-                        {b.series && <Badge variant="outline" className="px-1.5 py-0 text-[10px] border-primary-200 text-primary-700 bg-primary-50/50">{b.series}</Badge>}
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] border-blue-200 text-blue-700 bg-blue-50/60">
-                          {b.content_schema?.type === 'phonics' ? '🔤 自然拼读' : (b.content_schema?.type === 'graded_reader' ? '📚 分级阅读' : (b.content_schema?.type === 'grammar' ? '📝 语法课本' : '📖 综合英语'))}
-                        </Badge>
-                        {(b.content_schema?.workbook_align === 'unit' || b.code?.startsWith('OPW')) && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] border-purple-200 text-purple-700 bg-purple-50/70">
-                            📦 练习册按单元对齐
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-xs text-gray-500 font-mono">{b.code} · 共 {b.total_units || 8} 单元</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                    <button
-                      onClick={() => {
-                        setEditingCode(b.code);
-                        setForm({
-                          code: b.code,
-                          name: b.name,
-                          series: b.series || '',
-                          structure_type: b.content_schema?.structure_type || b.structure_type || (b.code?.startsWith('WE-') ? 'lesson' : 'unit'),
-                          workbook_align: b.content_schema?.workbook_align || '',
-                          level: b.level || '',
-                          publisher: b.publisher || '',
-                          total_units: b.total_units || 8,
-                          description: b.description || '',
-                          schema_type: b.content_schema?.type || (b.name?.toLowerCase().includes('phonics') ? 'phonics' : 'general_english'),
-                          target_age: b.content_schema?.target_age || ''
-                        });
-                      }}
-                      className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteBook(b.code)}
-                      className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </Card>
     </div>
