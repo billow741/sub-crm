@@ -85,6 +85,12 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
   const [warnAck, setWarnAck] = useState(false);
   const [published, setPublished] = useState(false);
   const [previewImg, setPreviewImg] = useState(null);
+  const [tocFocus, setTocFocus] = useState('start'); // start|end：定位预览跟随哪个目录页字段
+  const [tocPreview, setTocPreview] = useState(null); // {pdfPage,url}
+  const [tocPreviewBusy, setTocPreviewBusy] = useState(false);
+  const [printedOnPage, setPrintedOnPage] = useState(''); // 用户在图上读到的印刷页码，用于反推偏移
+  const tocCacheRef = useRef(new Map());
+  const tocSeqRef = useRef(0);
   const cancelRef = useRef(false);
   const runSeqRef = useRef(0);
 
@@ -165,6 +171,45 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
     return blob ? URL.createObjectURL(blob) : '';
   };
 
+  const clampPdfPage = (v) => Math.min(Math.max(1, Number(v) || 1), totalPages || Number(v) || 1);
+  const tocFocusPage = clampPdfPage(tocFocus === 'start' ? tocStart : tocEnd);
+  const printedOf = (pdfPage) => pdfPage - pageOffset;
+  const printedLabel = (pdfPage) => (printedOf(pdfPage) > 0 ? `印刷页 ${printedOf(pdfPage)}` : '前置页（无印刷页码）');
+
+  // 目录页定位预览：起止字段聚焦/改值即渲染该 PDF 页大图，偏移改动只换算不重渲染
+  useEffect(() => {
+    if (!pdfDoc || step !== 2) return undefined;
+    const page = tocFocusPage;
+    const cached = tocCacheRef.current.get(page);
+    if (cached) { setTocPreview({ pdfPage: page, url: cached }); return undefined; }
+    const seq = ++tocSeqRef.current;
+    setTocPreviewBusy(true);
+    const timer = setTimeout(async () => {
+      try {
+        const url = await renderThumb(pdfDoc, page, 1.35);
+        if (tocSeqRef.current !== seq) return;
+        if (url) tocCacheRef.current.set(page, url);
+        setTocPreview({ pdfPage: page, url });
+      } catch { if (tocSeqRef.current === seq) setTocPreview({ pdfPage: page, url: '' }); }
+      finally { if (tocSeqRef.current === seq) setTocPreviewBusy(false); }
+    }, 180);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfDoc, step, tocFocus, tocStart, tocEnd, totalPages]);
+
+  const stepTocPage = (delta) => {
+    const next = clampPdfPage(tocFocusPage + delta);
+    if (tocFocus === 'start') setTocStart(next); else setTocEnd(next);
+    touch();
+  };
+  const applyPrintedOnPage = () => {
+    const printed = Number(printedOnPage);
+    if (!Number.isFinite(printed) || printed < 0) { showToast('先填图上看到的印刷页码', 'error'); return; }
+    setPageOffset(Math.max(0, tocFocusPage - printed));
+    touch();
+    showToast(`偏移已按 PDF页 ${tocFocusPage} − 印刷页 ${printed} 设为 ${Math.max(0, tocFocusPage - printed)}`, 'success');
+  };
+
   const scanKeywords = async (doc) => {
     const WORD_NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
     const numPat = '\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty';
@@ -232,6 +277,7 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
       pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
       const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
       cancelRef.current = false;
+      tocCacheRef.current.clear(); setTocPreview(null); setPrintedOnPage('');
       setPdfDoc(doc);
       setPdfName(file.name);
       setTotalPages(doc.numPages);
@@ -838,11 +884,11 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
                 <div className="mt-4 grid gap-3 sm:grid-cols-4">
                   <div>
                     <label className={labelCls} htmlFor="wz-toc-from">目录起始页（PDF 页）</label>
-                    <input id="wz-toc-from" type="number" min="1" className={inputCls} value={tocStart} onChange={(e) => setTocStart(e.target.value)} />
+                    <input id="wz-toc-from" type="number" min="1" max={totalPages || undefined} className={`${inputCls} ${tocFocus === 'start' ? 'ring-2 ring-primary-500' : ''}`} value={tocStart} onFocus={() => setTocFocus('start')} onChange={(e) => { setTocFocus('start'); setTocStart(e.target.value); }} />
                   </div>
                   <div>
                     <label className={labelCls} htmlFor="wz-toc-to">目录结束页</label>
-                    <input id="wz-toc-to" type="number" min="1" className={inputCls} value={tocEnd} onChange={(e) => setTocEnd(e.target.value)} />
+                    <input id="wz-toc-to" type="number" min="1" max={totalPages || undefined} className={`${inputCls} ${tocFocus === 'end' ? 'ring-2 ring-primary-500' : ''}`} value={tocEnd} onFocus={() => setTocFocus('end')} onChange={(e) => { setTocFocus('end'); setTocEnd(e.target.value); }} />
                   </div>
                   <div>
                     <label className={labelCls} htmlFor="wz-offset">页码偏移（PDF页−印刷页）</label>
@@ -854,6 +900,49 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
                     </button>
                   </div>
                 </div>
+                {pdfDoc && (
+                  <div className="mt-4 rounded-[14px] border border-[#cfe4fa] bg-white p-4">
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <b className="text-sm text-gray-900">目录页定位预览</b>
+                      <span className="rounded-full bg-[#e3f0ff] px-2.5 py-1 text-xs font-bold text-primary-700">
+                        {tocFocus === 'start' ? '起始页' : '结束页'} · PDF 第 {tocFocusPage} 页
+                      </span>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                        偏移 {pageOffset} → {printedLabel(tocFocusPage)}
+                      </span>
+                      <div className="flex-1" />
+                      <button type="button" className={btnSmCls} disabled={tocFocusPage <= 1} onClick={() => stepTocPage(-1)}><ChevronLeft className="h-4 w-4" /> 上一页</button>
+                      <button type="button" className={btnSmCls} disabled={tocFocusPage >= totalPages} onClick={() => stepTocPage(1)}>下一页 <ChevronRight className="h-4 w-4" /></button>
+                      <button type="button" className={btnSmCls} onClick={() => { setTocStart(tocFocusPage); setTocFocus('start'); touch(); }}>设为起始</button>
+                      <button type="button" className={btnSmCls} onClick={() => { setTocEnd(tocFocusPage); setTocFocus('end'); touch(); }}>设为结束</button>
+                    </div>
+                    <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_250px]">
+                      <button type="button" className="relative block w-full overflow-hidden rounded-xl border border-[#d7e1ef] bg-[#f7fafd]"
+                        onClick={() => tocPreview?.url && setPreviewImg({ url: tocPreview.url, title: `目录${tocFocus === 'start' ? '起始' : '结束'}页 · PDF 第 ${tocFocusPage} 页 · ${printedLabel(tocFocusPage)}（偏移 ${pageOffset}）` })}>
+                        {tocPreviewBusy && <span className="absolute inset-0 z-10 grid place-items-center bg-white/70 text-sm text-gray-500"><Loader className="h-5 w-5 animate-spin" /></span>}
+                        {tocPreview?.url
+                          ? <img src={tocPreview.url} alt={`PDF 第 ${tocFocusPage} 页`} className="mx-auto max-h-[560px] w-auto object-contain" />
+                          : <span className="grid min-h-[320px] place-items-center text-sm text-gray-400">页图渲染中…</span>}
+                        <span className="absolute left-2 top-2 rounded-md bg-slate-900/80 px-2 py-1 text-xs font-bold text-white">PDF {tocFocusPage}</span>
+                        <span className="absolute bottom-2 right-2 rounded-md bg-emerald-600/90 px-2 py-1 text-xs font-bold text-white">{printedLabel(tocFocusPage)}</span>
+                      </button>
+                      <div className="space-y-3 text-[13px] leading-relaxed text-gray-600">
+                        <p>看图页脚/页角印的页码，应等于 <b className="text-emerald-700">{printedOf(tocFocusPage) > 0 ? printedOf(tocFocusPage) : '无（前置页）'}</b>；对不上就改偏移，或在下面填图上读到的印刷页码反推。</p>
+                        <p>目录范围：PDF {clampPdfPage(tocStart)}–{clampPdfPage(tocEnd)} 页<br />对应{printedLabel(clampPdfPage(tocStart))} – {printedLabel(clampPdfPage(tocEnd))}</p>
+                        {Number(tocEnd) < Number(tocStart) && <p className="font-semibold text-amber-700">结束页小于起始页，AI 识别时会按起始页起算，请核对。</p>}
+                        <div>
+                          <label className={labelCls} htmlFor="wz-printed-on-page">图上印刷页码</label>
+                          <div className="flex gap-2">
+                            <input id="wz-printed-on-page" type="number" min="0" className={inputCls} value={printedOnPage} onChange={(e) => setPrintedOnPage(e.target.value)} placeholder="如 1" />
+                            <button type="button" className={btnCls} onClick={applyPrintedOnPage}>反推偏移</button>
+                          </div>
+                          <p className={hintCls}>偏移 = PDF页 − 印刷页，改完上方换算实时更新。</p>
+                        </div>
+                        <p className="text-xs text-gray-400">点大图可全屏放大；改起始/结束页数字，预览自动定位到那一页。</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <p className={hintCls}>识别不准没关系：下一步可改编排方式、标题与页码范围，也可新增/合并/拆分/重新识别。</p>
               </section>
             )}
