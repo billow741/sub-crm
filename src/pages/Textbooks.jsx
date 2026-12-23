@@ -8,6 +8,7 @@ import { aiSettingsOps, getUserRole } from '../store/api';
 import { tb } from './textbooks/textbookApi';
 import { presetOutlineForBook, makeOutlineItem, contentCounts, isEmptyContent, verifySliceUpload, verifyCommit, validatePageRange, filterByQuery, paginate, isValidBookCode, normalizeContentLists } from './textbooks/textbookUtils';
 import { LoadErrorBanner, PaginationBar } from './textbooks/TextbookWidgets';
+import TextbookAddWizard from './textbooks/TextbookAddWizard';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -62,6 +63,7 @@ export default function Textbooks() {
 
   // 弹窗状态
   const [showBooksManage, setShowBooksManage] = useState(false);
+  const [showAddWizard, setShowAddWizard] = useState(false);
   const [showBatchBookModal, setShowBatchBookModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAiSettingsModal, setShowAiSettingsModal] = useState(false);
@@ -762,8 +764,11 @@ export default function Textbooks() {
           <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
             <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setShowBooksManage(true)} className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] font-bold hover:opacity-95">
-            <Plus className="w-4 h-4 mr-1.5" /> 新增 / 管理教材
+          <Button variant="outline" size="sm" onClick={() => setShowBooksManage(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50">
+            <Layers className="w-4 h-4 mr-1.5" /> 管理教材
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setShowAddWizard(true)} className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] font-bold hover:opacity-95">
+            <Plus className="w-4 h-4 mr-1.5" /> 新增教材
           </Button>
         </div>
         )}
@@ -797,7 +802,7 @@ export default function Textbooks() {
               教材系列 <span className="text-xs font-semibold text-gray-400">{books.length} 册</span>
             </h2>
             {canWrite && (
-            <button type="button" className="inline-flex min-h-10 items-center whitespace-nowrap rounded-[11px] px-2 text-[13px] font-semibold text-primary-600 hover:bg-primary-50" onClick={() => setShowBooksManage(true)}>
+            <button type="button" className="inline-flex min-h-10 items-center whitespace-nowrap rounded-[11px] px-2 text-[13px] font-semibold text-primary-600 hover:bg-primary-50" onClick={() => setShowAddWizard(true)}>
               <Plus className="w-3.5 h-3.5 mr-0.5" /> 新增教材
             </button>
             )}
@@ -2012,6 +2017,17 @@ export default function Textbooks() {
           scope="textbooks"
           onClose={() => setShowAiSettingsModal(false)}
           onChanged={handleAiSettingsChanged}
+        />
+      )}
+
+      {/* 新增教材六步向导 v2（admin only，org 只读不显示入口） */}
+      {canWrite && showAddWizard && (
+        <TextbookAddWizard
+          books={books}
+          aiStatusText={aiStatusText}
+          aiConfigured={Boolean(aiStatus?.configured && !aiStatusError)}
+          onClose={() => { setShowAddWizard(false); loadBooks(); }}
+          onDone={(code) => { loadBooks(false); if (code) selectBook(code, { skipDirtyCheck: true, force: true }); }}
         />
       )}
 
