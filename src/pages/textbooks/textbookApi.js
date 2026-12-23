@@ -32,6 +32,10 @@ export const tb = {
     editingCode
       ? request(`/textbooks/books-manage/${encodeBookCode(editingCode)}`, { method: 'PATCH', body: payload })
       : request('/textbooks/books-manage', { method: 'POST', body: payload }),
+  dualReadCheck: () => request('/textbooks/dual-read-check?limit=2000'),
+  orphans: () => request('/textbooks/orphans'),
+  legacyUsage: () => request('/textbooks/legacy-usage'),
+  flagReadiness: () => request('/textbooks/flag-readiness'),
   deleteBook: (code) => request(`/textbooks/books-manage/${encodeBookCode(code)}`, { method: 'DELETE' }),
 
   // 以下为 FormData / 大载荷端点，统一 fetchChecked 真校验。
