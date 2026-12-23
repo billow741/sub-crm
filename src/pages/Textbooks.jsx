@@ -741,10 +741,8 @@ export default function Textbooks() {
   const unitPaging = paginate(searchedUnits, unitPage, 20);
   const schemaType = selectedBook?.content_schema?.type || (selectedBookCode?.toLowerCase().includes('phonics') ? 'phonics' : 'general_english');
 
-  const kpiUnits = books.reduce((n, b) => n + (Number(b.total_units) || 0), 0);
-  const kpiRecorded = books.reduce((n, b) => n + (Number(b.unit_count) || 0), 0);
-  const kpiKp = health?.readiness?.counts?.kp_active;
-  const kpiOrphan = health?.orphans?.total ?? health?.orphans?.summary?.total ?? health?.dual?.orphan_assets;
+  const healthKp = health?.readiness?.counts?.kp_active;
+  const healthOrphan = health?.orphans?.total ?? health?.orphans?.summary?.total ?? health?.dual?.orphan_assets;
   const aiSourceLabel = aiStatus?.source === 'database'
     ? ' · 服务端保存'
     : aiStatus?.source === 'environment' ? ' · 环境变量' : '';
@@ -777,41 +775,27 @@ export default function Textbooks() {
           </span>
         )}
         <div className="flex-1" />
-        {canWrite && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowAiSettingsModal(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50">
-            <Sparkles className="w-4 h-4 mr-1.5" /> 教材库 AI 设置
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setShowBatchBookModal(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-primary-200 bg-white font-semibold text-primary-700 hover:bg-primary-50">
-            <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setShowBooksManage(true)} className="min-h-10 whitespace-nowrap rounded-[11px] border-[#e2e8f2] bg-white font-semibold text-gray-700 hover:bg-gray-50">
-            <Layers className="w-4 h-4 mr-1.5" /> 管理教材
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setShowAddWizard(true)} className="min-h-10 whitespace-nowrap rounded-[11px] bg-brand-gradient text-white shadow-[0_4px_14px_rgba(29,111,184,0.28)] font-bold hover:opacity-95">
-            <Plus className="w-4 h-4 mr-1.5" /> 新增教材
-          </Button>
-        </div>
-        )}
         {readOnly && <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">机构账号只读：可查看教材与知识点，写操作与 AI 设置仅管理员可用</span>}
       </div>
       <LoadErrorBanner message={booksError} onRetry={() => loadBooks(false)} className="mb-3 shrink-0" />
-      {/* 统一界面四 Tab（Roger 定版全保留；org 只读仅书架与健康口径） */}
+      {/* 统一界面四 Tab（书架与内容/新增教材向导/健康与授权/AI 设置；org 只读仅书架与健康口径） */}
       <div className="mb-3 flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" role="tablist" aria-label="教材库统一管理">
         {[['shelf','书架与内容'],['wizard','新增教材向导'],['health','健康与授权'],['ai','AI 设置']].map(([key,label]) => (
           <button key={key} type="button" role="tab" aria-selected={unifiedTab===key}
             onClick={() => { setUnifiedTab(key); if (key==='wizard' && canWrite) setShowAddWizard(true); if (key==='ai' && canWrite) setShowAiSettingsModal(true); if (key==='health') loadHealth(); }}
             className={`min-h-10 shrink-0 whitespace-nowrap rounded-[9px] px-3.5 text-sm font-semibold ${unifiedTab===key ? 'bg-brand-gradient text-white shadow-sm' : 'text-gray-600 hover:bg-[#f4f8fd]'}`}>{label}</button>
         ))}
-      </div>
-      {/* KPI 带 5 个（真数：教材/单元/已录入来自书单，kp/orphan 来自健康端点，未加载明示） */}
-      <div className="mb-3 grid shrink-0 grid-cols-3 gap-2.5 lg:grid-cols-5">
-        {[[books.length,'教材（全部）'],[kpiUnits,'单元 / 节'],[kpiRecorded,'已录入单元'],[kpiKp ?? '—','知识点 kp'],[kpiOrphan ?? '—','orphan']].map(([v,label],i) => (
-          <div key={label} className={`rounded-2xl border border-[#e2e8f2] bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(22,35,58,0.05)] ${i>2 ? 'hidden lg:block' : ''}`}>
-            <div className="text-xl font-extrabold text-gray-900">{typeof v==='number' ? v.toLocaleString() : v}</div>
-            <div className="text-xs text-gray-500">{label}{(i>2 && v==='—') ? ' · 健康页加载' : ''}</div>
-          </div>
-        ))}
+        {canWrite && <span className="flex-1" />}
+        {canWrite && (
+          <button type="button" onClick={() => setShowBatchBookModal(true)} className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-[9px] px-3 text-[13px] font-semibold text-primary-700 hover:bg-primary-50">
+            <Book className="w-4 h-4 mr-1.5" /> 整本 PDF 批量导入
+          </button>
+        )}
+        {canWrite && (
+          <button type="button" onClick={() => setShowBooksManage(true)} className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-[9px] px-3 text-[13px] font-semibold text-gray-600 hover:bg-[#f4f8fd]">
+            <Layers className="w-4 h-4 mr-1.5" /> 管理教材
+          </button>
+        )}
       </div>
       {unifiedTab==='health' && (
         <section className="mb-3 shrink-0 rounded-2xl border border-[#e2e8f2] bg-white p-4 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" aria-label="健康与授权">
@@ -825,8 +809,8 @@ export default function Textbooks() {
           {healthError && <p className="mt-2 text-xs font-semibold text-danger-600">{healthError}</p>}
           {health && <div className="mt-3 grid gap-2 text-xs text-gray-600 sm:grid-cols-2 lg:grid-cols-4">
             <div>双读校验 diff：<b>{health.dual?.diff_items ?? '—'}</b> · ready：<b>{String(health.dual?.ready_for_cutover ?? '—')}</b></div>
-            <div>orphan：<b>{kpiOrphan ?? '—'}</b> · kp 警告：<b>{health.dual?.kp_warnings ?? '—'}</b></div>
-            <div>知识点 kp：<b>{kpiKp ?? '—'}</b> · class_kp：<b>{health.readiness?.counts?.class_kp ?? '—'}</b></div>
+            <div>orphan：<b>{healthOrphan ?? '—'}</b> · kp 警告：<b>{health.dual?.kp_warnings ?? '—'}</b></div>
+            <div>知识点 kp：<b>{healthKp ?? '—'}</b> · class_kp：<b>{health.readiness?.counts?.class_kp ?? '—'}</b></div>
             <div>legacy 观察：<b>{health.legacy?.days ?? 30} 天</b> · 下一步：{health.readiness?.next_step || '—'}</div>
           </div>}
           {!health && canWrite && !healthLoading && <p className="mt-2 text-xs text-gray-500">点「刷新健康数据」加载双读 / orphan / legacy-usage（只读）。知识点待补抽以健康数据为准，不编数。</p>}
@@ -1959,23 +1943,6 @@ export default function Textbooks() {
           )}
         </div>
 
-      </div>
-
-      {/* 底部双面板常驻书架页（Roger 定版）：向导六步 + 健康待办 */}
-      <div className="mt-3 grid shrink-0 gap-3 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[#e2e8f2] bg-white p-4 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" aria-label="新增教材向导进度">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-gray-900">新增教材向导</h2>
-          {canWrite && <button type="button" onClick={() => { setUnifiedTab('wizard'); setShowAddWizard(true); }} className="min-h-10 whitespace-nowrap rounded-[11px] px-2 text-[13px] font-semibold text-primary-600 hover:bg-primary-50">继续草稿 / 新增</button>}</div>
-          <ol className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-semibold text-gray-600">
-            {['基本信息','PDF 切片识别','结构确认','AI 提取','知识点确认','发布'].map((t,i) => <li key={t} className="whitespace-nowrap rounded-full bg-[#f4f8fd] px-2.5 py-1">{i+1} {t}</li>)}
-          </ol>
-          <p className="mt-2 text-xs text-gray-500">编排 Unit/Lesson/Chapter/自定义 · 目录页定位验偏移 · 低置信带警告继续 · 发布警告勾选确认</p>
-        </section>
-        <section className="rounded-2xl border border-[#e2e8f2] bg-white p-4 shadow-[0_1px_3px_rgba(22,35,58,0.05)]" aria-label="健康与待办">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-gray-900">健康与待办</h2>
-          <button type="button" onClick={() => { setUnifiedTab('health'); loadHealth(); }} className="min-h-10 whitespace-nowrap rounded-[11px] px-2 text-[13px] font-semibold text-primary-600 hover:bg-primary-50">查看健康与授权</button></div>
-          <p className="mt-2 text-xs leading-5 text-gray-600">双读 diff {health?.dual?.diff_items ?? '未加载'} · orphan {kpiOrphan ?? '未加载'} · 知识点 kp {kpiKp ?? '未加载'} · legacy-usage 观察中。未加载不编数，点上方加载只读健康数据。</p>
-        </section>
       </div>
 
       {/* 手机底部操作条：AI 提取 / 保存入库（48px，org 只读不显示） */}
