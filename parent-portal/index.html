@@ -1870,8 +1870,24 @@ window.__authHeaders=function(x){var h=Object.assign({},x||{});var t=window.__cr
 window.__pageImgMsg=function(s){return s===401?'⚠ 登录已过期，请重新登录':s===404?'⚠ 未找到该页图片':'⚠ 图片加载失败';};
 /* Page images: fetch with Bearer -> blob (bare <img> relied on cookie, 401 silently hid pages) */
 window.__pageImgErr=function(s){return s===401?'ERR401':s===404?'ERR404':'ERRNET';};
+window.__pageImgFailedUrls=window.__pageImgFailedUrls||{};
+window.__showPageImgErr=function(img,s){
+  img.setAttribute('data-page-img-error',s||'network');
+  var msg=window.__pageImgMsg(s);
+  var card=img.closest('.tb-thumb-card')||img.parentElement;
+  img.style.display='none';
+  if(card&&!card.querySelector('.page-img-err')){
+    var d=document.createElement('div'); d.className='page-img-err';
+    d.setAttribute('role','alert');
+    d.style.cssText='font-size:11px;line-height:1.4;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;padding:6px 4px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;';
+    d.textContent=msg; card.appendChild(d);
+  }
+};
 window.__loadPageImg=function(img){
-  var url=img.getAttribute('data-page-img'); if(!url||img.__piLoading)return; img.__piLoading=1;
+  var url=img.getAttribute('data-page-img');
+  if(!url||img.__piLoading||img.getAttribute('data-page-img-error'))return;
+  if(window.__pageImgFailedUrls[url]){window.__showPageImgErr(img,window.__pageImgFailedUrls[url]);return;}
+  img.__piLoading=1;
   fetch(url,{headers:window.__authHeaders(),credentials:'include'}).then(function(r){
     if(!r.ok){var e=new Error('http');e.status=r.status;throw e;} return r.blob();
   }).then(function(b){
@@ -1879,21 +1895,14 @@ window.__loadPageImg=function(img){
     var card=img.closest('.tb-thumb-card')||img.parentElement;
     if(card){var old=card.querySelector('.page-img-err'); if(old)old.remove();}
   }).catch(function(e){
-    var s=e&&e.status; img.setAttribute('data-page-img-error',s||'network');
-    var msg=window.__pageImgMsg(s);
-    var card=img.closest('.tb-thumb-card')||img.parentElement;
-    img.style.display='none';
-    if(card&&!card.querySelector('.page-img-err')){
-      var d=document.createElement('div'); d.className='page-img-err';
-      d.setAttribute('role','alert');
-      d.style.cssText='font-size:11px;line-height:1.4;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;padding:6px 4px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;';
-      d.textContent=msg; card.appendChild(d);
-    }
+    var s=e&&e.status;
+    window.__pageImgFailedUrls[url]=s||'network';
+    window.__showPageImgErr(img,s);
   }).then(function(){img.__piLoading=0;});
 };
 window.__scanPageImgs=function(root){
   (root||document).querySelectorAll('img[data-page-img]').forEach(function(img){
-    if(!img.getAttribute('src'))window.__loadPageImg(img);
+    if(!img.getAttribute('src')&&!img.getAttribute('data-page-img-error'))window.__loadPageImg(img);
   });
 };
 (function(){
@@ -3477,7 +3486,7 @@ async function loadStudentData() {
     window_allPastClasses = past;
 
     // 异步加载教材库与单元翻译字典
-    preloadTextbookTranslations(classesData);
+    var tbPreloadPromise = preloadTextbookTranslations(classesData);
 
     // 异步加载教材学习进度
     apiGet('/textbooks/progress/' + studentId).then(function(res) {
@@ -3492,7 +3501,7 @@ async function loadStudentData() {
     }).catch(function(err) { if (window.toast) window.toast('课前预习/课后复习加载失败：' + (err.message || '未知错误'), 'error'); });
 
     // 加载评估报告数据（供成长报告Tab和学习轨迹Tab使用）
-    loadAssessments(studentId).then(function() {
+    Promise.all([loadAssessments(studentId), tbPreloadPromise]).then(function() {
       renderStudyProfile(student, classesData);
     });
 
@@ -4057,17 +4066,22 @@ function showViewFeedback(idx) {
   if (wbContainer && wbThumbs) {
     var tbCode = cls.textbook_code || '';
     var uVal = cls.unit_number || cls.fb_unit || '';
-    // 如果教材本身带有 -WB，或找不到教材代码，则隐藏
-    if (!tbCode || tbCode.endsWith('-WB') || (!uVal && isWorkbookUnitAligned(tbCode))) {
-      wbContainer.style.display = 'none';
-    } else {
+    var loadModalWb = function() {
+      var hasWb = hasWorkbookForCode(tbCode);
+      if (hasWb !== true) {
+        wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">暂无练习册</div>';
+        return;
+      }
+      if (!tbCode || tbCode.endsWith('-WB') || (!uVal && isWorkbookUnitAligned(tbCode))) {
+        wbContainer.style.display = 'none';
+        return;
+      }
       var wbCode = tbCode + '-WB';
       var isUnitAligned = isWorkbookUnitAligned(tbCode);
       var API_TXT = (typeof API_BASE !== 'undefined') ? API_BASE : 'https://api.sunnybridge.qzz.io/api/v1';
       var wbName = getBookName(wbCode) || wbCode;
 
       if (isUnitAligned) {
-        // Oxford Phonics World: 按单元对齐练习册切片
         var cached = window_unitPagesCache[wbCode + ':' + uVal];
         if (cached && cached.length > 0) {
           wbThumbs.innerHTML = renderWbPageThumbsHtml(wbCode, uVal, cached, wbName, displayUnit);
@@ -4076,18 +4090,17 @@ function showViewFeedback(idx) {
             .then(function(res) {
               var pages = (res && res.data && res.data.pages) ? res.data.pages : [];
               if (pages.length === 0) {
-                wbContainer.style.display = 'none';
+                wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">暂无练习册</div>';
                 return;
               }
               window_unitPagesCache[wbCode + ':' + uVal] = pages;
               wbThumbs.innerHTML = renderWbPageThumbsHtml(wbCode, uVal, pages, wbName, displayUnit);
             })
             .catch(function() {
-              wbContainer.style.display = 'none';
+              wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">暂无练习册</div>';
             });
         }
       } else {
-        // Everybody Up: 按页码严格对齐
         var wbFrom = null, wbTo = null;
         if (cls.page_from && cls.page_to) {
           wbFrom = parseInt(cls.page_from, 10);
@@ -4119,16 +4132,24 @@ function showViewFeedback(idx) {
             .then(function(res) {
               var pages = (res.data && res.data.pages) ? res.data.pages : [];
               if (pages.length === 0) {
-                wbContainer.style.display = 'none';
+                wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">暂无练习册</div>';
                 return;
               }
               wbThumbs.innerHTML = renderWbPageThumbsHtml(wbCode, uVal, pages, wbName, displayUnit);
             })
             .catch(function() {
-              wbContainer.style.display = 'none';
+              wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">暂无练习册</div>';
             });
         }
       }
+    };
+    if (!tbCode || tbCode.endsWith('-WB') || (!uVal && isWorkbookUnitAligned(tbCode))) {
+      wbContainer.style.display = 'none';
+    } else if (hasWorkbookForCode(tbCode) === null) {
+      wbThumbs.innerHTML = '<div style="font-size:12px;color:var(--sb-muted);padding:6px 0;">⏳ 正在加载教材信息...</div>';
+      ensureTextbooksLoaded().then(loadModalWb);
+    } else {
+      loadModalWb();
     }
   }
 }
@@ -5081,7 +5102,8 @@ function renderHomeworkTab(pastClasses) {
   }
 
   // Workbook 切片
-  var wbCode = latest.textbook_code ? (latest.textbook_code + '-WB') : null;
+  var heroHasWb = hasWorkbookForCode(latest.textbook_code) === true;
+  var wbCode = (heroHasWb && latest.textbook_code) ? (latest.textbook_code + '-WB') : null;
   var wbUnit = latest.unit_number || latest.fb_unit || 0;
   var isUnitAligned = isWorkbookUnitAligned(latest.textbook_code);
   var wbFrom = null, wbTo = null;
@@ -5137,6 +5159,8 @@ function renderHomeworkTab(pastClasses) {
       h += '</div>';
     }
     h += '</div></div>';
+  } else if (latest.textbook_code && !latest.textbook_code.endsWith('-WB') && hasWorkbookForCode(latest.textbook_code) === false) {
+    h += '<div style="margin-bottom:14px;background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;font-size:12px;color:var(--sb-muted);">📖 配套练习册：暂无练习册</div>';
   }
 
   // Student Book 切片
@@ -5189,7 +5213,8 @@ function renderHomeworkTab(pastClasses) {
       }
       
       // Workbook 切片
-      var pWbCode = pastHw.textbook_code ? (pastHw.textbook_code + '-WB') : null;
+      var pHasWb = hasWorkbookForCode(pastHw.textbook_code) === true;
+      var pWbCode = (pHasWb && pastHw.textbook_code) ? (pastHw.textbook_code + '-WB') : null;
       var pWbUnit = pastHw.unit_number || pastHw.fb_unit || 0;
       var isPastUnitAligned = isWorkbookUnitAligned(pastHw.textbook_code);
       var pWbFrom = null, pWbTo = null;
@@ -5237,6 +5262,8 @@ function renderHomeworkTab(pastClasses) {
           h += '</div>';
         }
         h += '</div></div>';
+      } else if (pastHw.textbook_code && !pastHw.textbook_code.endsWith('-WB') && hasWorkbookForCode(pastHw.textbook_code) === false) {
+        h += '<div style="margin-bottom:8px;font-size:12px;color:var(--sb-muted);">📖 练习册：暂无练习册</div>';
       }
 
       // Student book
@@ -5328,7 +5355,44 @@ var window_patternTranslations = {
 
 var window_textbookNames = {};
 var window_textbookSchemas = {};
+var window_textbookHasWb = {};
+var window_textbooksLoaded = false;
+var window_textbooksPromise = null;
 var window_unitPagesCache = {};
+
+function hasWorkbookForCode(code) {
+  if (!code || code.endsWith('-WB')) return false;
+  if (!window_textbooksLoaded) return null;
+  return !!window_textbookHasWb[code];
+}
+
+async function ensureTextbooksLoaded() {
+  if (window_textbooksLoaded) return true;
+  if (window_textbooksPromise) return window_textbooksPromise;
+  window_textbooksPromise = (async function() {
+    try {
+      var bRes = await apiGet('/textbooks');
+      if (bRes && bRes.data && Array.isArray(bRes.data)) {
+        var codeSet = {};
+        bRes.data.forEach(function(b) {
+          if (b.code) {
+            codeSet[b.code] = true;
+            window_textbookNames[b.code] = b.name || b.code;
+            if (b.content_schema) window_textbookSchemas[b.code] = b.content_schema;
+          }
+        });
+        bRes.data.forEach(function(b) {
+          if (b.code) {
+            window_textbookHasWb[b.code] = (b.has_workbook === true) || (!b.code.endsWith('-WB') && !!codeSet[b.code + '-WB']);
+          }
+        });
+        window_textbooksLoaded = true;
+      }
+    } catch(e) {}
+    return window_textbooksLoaded;
+  })();
+  return window_textbooksPromise;
+}
 
 function isWorkbookUnitAligned(code) {
   if (!code) return false;
@@ -5404,18 +5468,7 @@ function fetchUnitPagesForContainer(containerId, wbCode, unit, wbName, displayUn
 
 // 动态预加载教材列表与词汇翻译字典
 async function preloadTextbookTranslations(classes) {
-  try {
-    // 1. 获取所有教材名称与配置
-    var bRes = await apiGet('/textbooks');
-    if (bRes && bRes.data && Array.isArray(bRes.data)) {
-      bRes.data.forEach(function(b) {
-        if (b.code) {
-          window_textbookNames[b.code] = b.name || b.code;
-          if (b.content_schema) window_textbookSchemas[b.code] = b.content_schema;
-        }
-      });
-    }
-  } catch(e) {}
+  await ensureTextbooksLoaded();
 
   // 2. 收集所有出现过的教材+单元
   if (!Array.isArray(classes)) return;
@@ -5434,8 +5487,8 @@ async function preloadTextbookTranslations(classes) {
     var unit = parts[1];
     var wbCode = code + '-WB';
 
-    // 如果该教材练习册是按单元对齐的，预先拉取该单元的切片列表
-    if (isWorkbookUnitAligned(code)) {
+    // 如果该教材练习册是按单元对齐的，且确实存在练习册，预先拉取该单元的切片列表
+    if (hasWorkbookForCode(code) === true && isWorkbookUnitAligned(code)) {
       try {
         var wRes = await apiGet('/textbooks/unit-pages/' + encodeURIComponent(wbCode) + '/' + encodeURIComponent(unit));
         if (wRes && wRes.data && Array.isArray(wRes.data.pages) && wRes.data.pages.length > 0) {
@@ -5823,7 +5876,8 @@ function renderStudyProfile(student, allClasses) {
         var tbPageCount = hasTbPages ? (tbPTo - tbPFrom + 1) : 0;
 
         // Workbook 切片
-        var wbCodeCard = c.textbook_code ? (c.textbook_code + '-WB') : null;
+        var cardHasWb = hasWorkbookForCode(c.textbook_code) === true;
+        var wbCodeCard = (cardHasWb && c.textbook_code) ? (c.textbook_code + '-WB') : null;
         var wbUnitCard = c.unit_number || c.fb_unit || 0;
         var isCardUnitAligned = isWorkbookUnitAligned(c.textbook_code);
         var wbFrom = null, wbTo = null;
@@ -6051,6 +6105,8 @@ function renderStudyProfile(student, allClasses) {
               }
               histHtml += '</div></div>';
             }
+          } else if (c.textbook_code && !c.textbook_code.endsWith('-WB') && hasWorkbookForCode(c.textbook_code) === false) {
+            histHtml += '<div style="background:#FAF5FF;padding:10px 12px;border-radius:10px;border:1px solid #E9D5FF;font-size:12px;color:var(--sb-muted);">📝 练习册作业：暂无练习册</div>';
           }
 
           histHtml += '</div>'; // End card-pane-materials
