@@ -2934,30 +2934,8 @@ async function spFetchAllPages(basePath, pageSize) {
   }
   return all;
 }
-// 五维评分展示（与管理端同口径，未评显未评级，不编星）
-var SP_SCORE_DIMS = [
-  ['fb_score_phonics','🔤 自然拼读与发音'],['fb_score_vocab','📚 词汇掌握'],
-  ['fb_score_speaking','🗣️ 开口表达'],['fb_score_listening','🎧 听力理解'],
-  ['fb_score_engagement','🌟 课堂参与']
-];
-function spHasAnyScore(c) { return SP_SCORE_DIMS.some(function(d){ return Number(c[d[0]]) > 0; }); }
-function spScoreHtml(c) {
-  if (!spHasAnyScore(c)) return '';
-  var h = '<div class="sp-feedback-group"><div class="sp-feedback-label">⭐ 五维评分</div><div class="sp-feedback-text">';
-  SP_SCORE_DIMS.forEach(function(d) {
-    var v = Number(c[d[0]]);
-    h += '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>' + d[1] + '</span>';
-    if (!(v > 0)) h += '<span style="color:var(--sb-muted);">未评级</span>';
-    else {
-      h += '<span aria-label="' + d[1] + ' ' + Math.min(5,v) + ' 星">';
-      for (var i = 1; i <= 5; i++) h += '<span aria-hidden="true" style="color:' + (i <= v ? '#F5A623' : '#D1D5DB') + ';">★</span>';
-      h += '</span>';
-    }
-    h += '</div>';
-  });
-  return h + '</div></div>';
-}
-// 已反馈统一口径（与 src/utils/feedback.js 一致）：正文/旧字段/五维/提交标记/报告任一
+// 五维是阶段评分用，家长日常不可见（2026-12-24 Roger 口径）：不渲染逐课五维，阶段报告雷达另行展示。
+// 已反馈统一口径：正文/旧字段/提交标记/报告任一（五维不下发家长，不作判定）
 function spHasFeedback(c, hasReport) {
   if (hasReport || c.feedback_filled === true || c.fb_submitted_at) return true;
   var fields = ['content','homework','fb_vocab','fb_patterns','fb_grammar','fb_pronunciation_errors',
@@ -2966,7 +2944,7 @@ function spHasFeedback(c, hasReport) {
     var v = String(c[fields[i]] == null ? '' : c[fields[i]]).trim();
     if (v && v !== '[]' && v !== '{}' && v.toLowerCase() !== 'null') return true;
   }
-  return spHasAnyScore(c);
+  return false;
 }
 // 纠错入口：跳家校沟通并预填该课信息，家长补充后发送
 function spRequestCorrection(date, teacher, classId) {
@@ -4047,7 +4025,6 @@ function showViewFeedback(idx) {
     }
   }
 
-  html += spScoreHtml(cls);
 
   // 兼容旧格式 / 补充内容: content
   if (cls.content && cls.content !== teacherMsg) {
@@ -5915,7 +5892,6 @@ function renderStudyProfile(student, allClasses) {
 
         // ==================== PANE 1: 📝 课后总结 (默认激活，纯文本与重点高亮，无大图干扰) ====================
         histHtml += '<div id="card-pane-summary-' + c.id + '" class="card-pane-summary">';
-        histHtml += spScoreHtml(c);
 
         // 📚 词汇
         if (c.fb_vocab) {
