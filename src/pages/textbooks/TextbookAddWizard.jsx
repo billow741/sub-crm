@@ -19,6 +19,7 @@ import {
 } from './textbookUtils';
 import { showToast } from '../../components/toast';
 import { parseBase64Payload } from '../../utils/imagePayload';
+import { PdfDropzone } from './PdfDropzone.jsx';
 
 const STEPS = ['基本信息', 'PDF 切片识别', '结构确认', 'AI 提取', '知识点确认', '发布'];
 const STRUCTURE_OPTIONS = [
@@ -65,6 +66,7 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
   const [createdCode, setCreatedCode] = useState('');
   const [pdfDoc, setPdfDoc] = useState(null);
   const [pdfName, setPdfName] = useState('');
+  const [pdfFile, setPdfFile] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
   const [pageOffset, setPageOffset] = useState(0);
   const [tocStart, setTocStart] = useState(2);
@@ -265,10 +267,10 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
     return { outline, detectedType, offset };
   };
 
-  const handleSelectPdf = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const handleSelectPdf = async (file) => {
     if (!file) return;
+    if (!file.size) { showToast('PDF 文件为空（0 字节），请重新选择', 'error'); return; }
+    setPdfFile(file);
     setBusy('pdf');
     setDetectMsg('正在解析 PDF…');
     try {
@@ -856,12 +858,13 @@ export default function TextbookAddWizard({ books, aiStatusText, aiConfigured, o
               <section>
                 <h2 className="text-[19px] font-bold text-gray-900">② PDF 切片识别</h2>
                 <p className="mb-4 mt-1 text-[13px] leading-relaxed text-gray-500">整本 PDF 在浏览器内切成页图，自动识别目录与标题页：按什么编排、有多少节、每节从哪页到哪页。切图按节存 R2，结构确认后在第④步逐节上传并校验张数。</p>
-                <label className="block cursor-pointer rounded-2xl border-[1.5px] border-dashed border-[#9fc3ea] bg-[#f2f8ff] p-6 text-center text-primary-700 hover:bg-[#e8f3ff]">
-                  <Upload className="mx-auto mb-2 h-6 w-6" />
-                  <b>{pdfDoc ? `✓ ${pdfName} · ${totalPages} 页（点击换一本，旧识别作废）` : '选择整本 PDF 上传'}</b>
-                  <span className="mt-1 block text-xs text-gray-500">任务绑定本书 {createdCode || form.code}，切走不串；点页图放大核对</span>
-                  <input type="file" accept="application/pdf" className="hidden" onChange={handleSelectPdf} />
-                </label>
+                <PdfDropzone
+                  onFile={handleSelectPdf}
+                  busyLabel={busy === 'pdf' ? '解析识别中…' : null}
+                  fileLabel={pdfDoc ? `✓ ${pdfName} · ${totalPages} 页（点击或拖入换一本，旧识别作废）` : null}
+                  selectedFile={pdfFile}
+                  hint={`拖入整本 PDF，或点击选择 · 任务绑定本书 ${createdCode || form.code}，切走不串`}
+                />
                 {busy === 'pdf' && <p className="mt-3 flex items-center gap-2 text-sm text-gray-500"><Loader className="h-4 w-4 animate-spin" />解析识别中…</p>}
                 {thumbs.length > 0 && (
                   <div className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-6">

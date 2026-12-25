@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button';
 import ListState from '../components/ListState';
 import { showToast } from '../components/toast';
 import Modal from '../components/Modal';
+import { useLeadsTable } from '../components/leads/useLeadsTable.js';
+import { SortableTh, TablePagination } from '../components/leads/LeadsTableChrome.jsx';
 
 const LEAD_STATUS = [
   { key: 'new', label: '新线索' },
@@ -175,6 +177,10 @@ export default function Leads() {
     return matchesSearch && matchesSource && matchesStatus;
   });
 
+  // TanStack Table 单页试点（HUB-016）：排序+分页只进 Leads 路由 chunk
+  const { pageRows, toggleSort, sortState, pageIndex, pageCount, total, setPageIndex, resetPage } = useLeadsTable(filteredLeads);
+  useEffect(() => { resetPage(); }, [searchTerm, sourceFilter, statusFilter, resetPage]);
+
   return (
     <div className="space-y-6">
       {/* 顶部标题区 */}
@@ -294,18 +300,18 @@ export default function Leads() {
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
                   <tr>
-                    <th className="py-3.5 px-4">客户信息</th>
+                    <SortableTh label="客户信息" state={sortState('name')} onToggle={() => toggleSort('name')} />
                     <th className="py-3.5 px-4">联系方式</th>
                     <th className="py-3.5 px-4">意向课程 / 交流</th>
-                    <th className="py-3.5 px-4">渠道来源</th>
-                    <th className="py-3.5 px-4">状态 / 跟进</th>
+                    <SortableTh label="渠道来源" state={sortState('source')} onToggle={() => toggleSort('source')} />
+                    <SortableTh label="状态 / 跟进" state={sortState('status')} onToggle={() => toggleSort('status')} />
                     <th className="py-3.5 px-4">需求留言</th>
-                    <th className="py-3.5 px-4" title="马尼拉时间 (GMT+8)">提交时间 (马尼拉)</th>
+                    <SortableTh label="提交时间 (马尼拉)" state={sortState('created_at')} onToggle={() => toggleSort('created_at')} />
                     <th className="py-3.5 px-4 text-right sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filteredLeads.map((lead) => {
+                  {pageRows.map((lead) => {
                     const isWeapp = (lead.source || '').includes('小程序');
                     return (
                       <tr key={lead.id} className="hover:bg-gray-50/70 transition-colors">
@@ -427,6 +433,7 @@ export default function Leads() {
                 </tbody>
               </table>
             </div>
+            <TablePagination pageIndex={pageIndex} pageCount={pageCount} total={total} onPage={setPageIndex} />
           </ListState>
         </CardContent>
       </Card>
